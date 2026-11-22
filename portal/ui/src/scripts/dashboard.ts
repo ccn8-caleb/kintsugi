@@ -37,6 +37,13 @@ interface AuditEntry {
   createdAt: string;
 }
 
+interface PortMapping {
+  ip?: string;
+  privatePort: number;
+  publicPort?: number;
+  type: string;
+}
+
 interface WatchedContainer {
   id: string;
   name: string;
@@ -44,11 +51,17 @@ interface WatchedContainer {
   tier: string;
   state: string;
   status: string;
+  createdAt?: string;
+  ports?: PortMapping[];
+  labels?: Record<string, string>;
   logsCommand: string;
+  inspectCommand?: string;
+  statsCommand?: string;
 }
 
 interface DockerWatchReport {
   daemonStatus: string;
+  totalScanned?: number;
   containers: WatchedContainer[];
 }
 
@@ -57,6 +70,31 @@ interface TemplateCatalogItem {
   name: string;
   description: string;
   sourcePath: string;
+}
+
+interface PolicyFinding {
+  id: string;
+  ruleId: string;
+  environment: string;
+  resourceKind: string;
+  resourceName: string;
+  status: 'pass' | 'drift' | 'violation';
+  missingKeys: string[];
+  details?: Record<string, unknown>;
+  source: string;
+  observedAt: string;
+}
+
+interface FleetSnapshot {
+  id: string;
+  clusterName: string;
+  environment: string;
+  desiredRevision: string;
+  observedRevision: string;
+  k8sVersion: string;
+  alignmentState: 'aligned' | 'drifted' | 'sleeping' | 'degraded';
+  summary?: Record<string, unknown>;
+  recordedAt: string;
 }
 
 interface OverviewResponse {
@@ -75,6 +113,15 @@ interface OverviewResponse {
   auditLogs?: AuditEntry[];
   dockerWatch?: DockerWatchReport;
   watchedContainers?: WatchedContainer[];
+  compliance?: {
+    counts: {
+      passing: number;
+      drifted: number;
+      violations: number;
+    };
+    findings: PolicyFinding[];
+  };
+  fleetSnapshots?: FleetSnapshot[];
 }
 
 const DEFAULT_TEMPLATES: TemplateCatalogItem[] = [
@@ -100,6 +147,7 @@ const DEFAULT_TEMPLATES: TemplateCatalogItem[] = [
 
 let state: OverviewResponse | null = null;
 let sortAsc = true;
+let policyFilter: 'all' | 'issues' | 'pass' = 'all';
 let activeCommand = '';
 
 async function loadOverview(): Promise<void> {
@@ -124,7 +172,7 @@ function render(): void {
       ? `${current.operator.email} (${current.operator.role})`
       : 'admin@kintsugi.local';
   }
-  
+
   const twoFaBadge = document.getElementById('twofa-status-badge');
   if (twoFaBadge) {
     const enforced = current.operator?.twoFaEnforced ?? current.twoFaEnforced ?? true;
@@ -204,29 +252,79 @@ function render(): void {
       watchedGrid.innerHTML = `<p class="muted" style="grid-column: 1 / -1; margin: 0;">No containers labeled <code>kintsugi.watch=true</code> detected.</p>`;
     } else {
       watchedGrid.innerHTML = containers
-        .map(
-          (c) => `
-          <div class="container-tile">
-            <div class="container-tile-name">${c.name}</div>
-            <div class="container-tile-meta">${c.tier} · ${c.state}</div>
-            <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
-          </div>
-        `
-        )
+        .map((c) => {
+          const pillClass = c.state === 'running' ? 'pill-ok' : 'pill-sleep';
+          const portSummary = formatPorts(c.ports);
+          return `
+            <div class="container-tile">
+              <div class="container-tile-name">${c.name}</div>
+              <span class="pill ${pillClass}">${c.tier} · ${c.state}</span>
+              <div class="container-tile-meta" title="${c.image}">${c.status}</div>
+              <div class="container-tile-meta mono">${portSummary}</div>
+              <button type="button" class="btn-ceramic" data-inspect-container="${c.name}">CLI &amp; Inspect</button>
+            </div>
+          `;
+        })
         .join('');
 
-      watchedGrid.querySelectorAll<HTMLButtonElement>('button[data-logs]').forEach((btn) => {
+      watchedGrid.querySelectorAll<HTMLButtonElement>('button[data-inspect-container]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const item = containers.find((x) => x.name === btn.dataset.logs);
+          const item = containers.find((x) => x.name === btn.dataset.inspectContainer);
           if (!item) return;
+
+          const cmds: Record<'logs' | 'stats' | 'inspect', string> = {
+            logs: item.logsCommand,
+            stats: item.statsCommand ?? `docker stats --no-stream ${item.name}`,
+            inspect: item.inspectCommand ?? `docker inspect ${item.name}`,
+          };
+
+          const modeBar = document.getElementById('container-cmd-modes');
+          if (modeBar) {
+            modeBar.style.display = 'flex';
+            modeBar.querySelectorAll<HTMLButtonElement>('button[data-cmd-mode]').forEach((modeBtn) => {
+              const mode = modeBtn.dataset.cmdMode as 'logs' | 'stats' | 'inspect' | undefined;
+              if (!mode) return;
+              modeBtn.classList.toggle('btn-subtle', mode !== 'logs');
+              modeBtn.onclick = () => {
+                modeBar.querySelectorAll<HTMLButtonElement>('button[data-cmd-mode]').forEach((b) => {
+                  b.classList.toggle('btn-subtle', b !== modeBtn);
+                });
+                activeCommand = cmds[mode];
+                document.getElementById('connect-snippet')!.textContent = activeCommand;
+              };
+            });
+          }
+
+          const labelEntries = Object.entries(item.labels ?? {})
+            .map(([k, v]) => `${k}=${v}`)
+            .join(', ');
+          const detailLine = [
+            `Image: ${item.image}`,
+            `Ports: ${formatPorts(item.ports)}`,
+            labelEntries ? `Labels: ${labelEntries}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+
           showCommandDrawer(
-            `Tail Logs — ${item.name}`,
-            `Container ${item.id} (${item.image}) · ${item.status}`,
-            item.logsCommand
+            `Container — ${item.name} (${item.id})`,
+            detailLine,
+            cmds.logs
           );
         });
       });
     }
+  }
+
+  function formatPorts(ports?: PortMapping[]): string {
+  if (!ports || ports.length === 0) return 'no exposed ports';
+  return ports
+    .map((p) =>
+      p.publicPort
+        ? `${p.ip ? `${p.ip}:` : ''}${p.publicPort}→${p.privatePort}/${p.type}`
+        : `${p.privatePort}/${p.type}`
+    )
+    .join(', ');
   }
 
   // 3. Configs & Secrets
@@ -315,6 +413,92 @@ function render(): void {
         </div>
       `;
     }).join('');
+  }
+
+  // 6. Fleet Alignment Snapshots
+  const fleetTbody = document.getElementById('fleet-alignment-tbody');
+  if (fleetTbody) {
+    const snapshots = (current.fleetSnapshots ?? []).filter(
+      (s) => envFilter === 'all' || s.environment === envFilter
+    );
+
+    if (snapshots.length === 0) {
+      fleetTbody.innerHTML = `<tr><td colspan="6" class="muted">No fleet alignment snapshots recorded yet. Run <code>kintsugi-audit</code> or click <strong>Run Audit Scan</strong>.</td></tr>`;
+    } else {
+      fleetTbody.innerHTML = snapshots
+        .map((s) => {
+          const isAligned = s.alignmentState === 'aligned' && s.desiredRevision === s.observedRevision;
+          const pillClass = isAligned
+            ? 'pill-ok'
+            : s.alignmentState === 'sleeping'
+              ? 'pill-sleep'
+              : 'pill-fail';
+          return `
+            <tr>
+              <td><strong>${s.clusterName}</strong> <span class="muted">(K8s ${s.k8sVersion})</span></td>
+              <td>${s.environment}</td>
+              <td><code>${s.desiredRevision}</code></td>
+              <td><code>${s.observedRevision}</code></td>
+              <td><span class="pill ${pillClass}">${s.alignmentState}</span></td>
+              <td class="muted">${new Date(s.recordedAt).toLocaleString()}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  // 7. Tagging & Label Policy Compliance
+  const counts = current.compliance?.counts ?? { passing: 0, drifted: 0, violations: 0 };
+  const passPill = document.getElementById('pill-policy-pass');
+  const driftPill = document.getElementById('pill-policy-drift');
+  const failPill = document.getElementById('pill-policy-fail');
+  if (passPill) passPill.textContent = `${counts.passing} Passing`;
+  if (driftPill) driftPill.textContent = `${counts.drifted} Drift`;
+  if (failPill) failPill.textContent = `${counts.violations} Violations`;
+
+  const findingsTbody = document.getElementById('policy-findings-tbody');
+  if (findingsTbody) {
+    const filteredFindings = (current.compliance?.findings ?? []).filter((f) => {
+      if (envFilter !== 'all' && f.environment !== envFilter) return false;
+      if (policyFilter === 'issues') return f.status !== 'pass';
+      if (policyFilter === 'pass') return f.status === 'pass';
+      return true;
+    });
+
+    if (filteredFindings.length === 0) {
+      findingsTbody.innerHTML = `<tr><td colspan="5" class="muted">No policy findings match the current filter.</td></tr>`;
+    } else {
+      findingsTbody.innerHTML = filteredFindings
+        .map((f) => {
+          const pillClass =
+            f.status === 'pass' ? 'pill-ok' : f.status === 'drift' ? 'pill-sleep' : 'pill-fail';
+          const missingText =
+            f.missingKeys && f.missingKeys.length > 0
+              ? f.missingKeys.map((k) => `<code>${k}</code>`).join(', ')
+              : '<span class="muted">—</span>';
+
+          // File-based findings (gitops_manifest / terraform_file) get a direct VSCode link
+          const isRepoFile = f.resourceKind === 'gitops_manifest' || f.resourceKind === 'terraform_file';
+          const actionHtml = isRepoFile
+            ? `<a href="${buildVscodeFileUri(f.resourceName)}" class="btn-ceramic">Open in VSCode ↗</a>`
+            : `<span class="muted">${f.source}</span>`;
+
+          return `
+            <tr>
+              <td>
+                <code>${f.resourceName}</code>
+                <div class="muted" style="font-size: 0.72rem;">${f.resourceKind} · ${f.environment}</div>
+              </td>
+              <td><code>${f.ruleId}</code></td>
+              <td><span class="pill ${pillClass}">${f.status}</span></td>
+              <td>${missingText}</td>
+              <td>${actionHtml}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
   }
 }
 
@@ -420,6 +604,35 @@ document.getElementById('dock-logs-btn')?.addEventListener('click', () => {
     showCommandDrawer(`Tail Logs — ${first.name}`, `${first.image} · ${first.status}`, first.logsCommand);
   } else {
     document.getElementById('sec-containers')?.scrollIntoView({ behavior: 'smooth' });
+  }
+});
+
+document.querySelectorAll<HTMLButtonElement>('button[data-policy-filter]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.policyFilter as 'all' | 'issues' | 'pass' | undefined;
+    if (!next) return;
+    policyFilter = next;
+    document.querySelectorAll<HTMLButtonElement>('button[data-policy-filter]').forEach((b) => {
+      b.classList.toggle('btn-subtle', b !== btn);
+    });
+    render();
+  });
+});
+
+document.getElementById('run-audit-btn')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget as HTMLButtonElement;
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Scanning...';
+
+  try {
+    const res = await fetch('/api/v1/audit/run', { method: 'POST' });
+    if (res.ok) {
+      await loadOverview();
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
   }
 });
 

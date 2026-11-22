@@ -14,10 +14,12 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
 )
@@ -124,15 +126,33 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
 	})
 
-	// 2. Protected Control-Tower Overview + Persistent Audit Log
+	// 2. Protected Control-Tower Overview + Persistent Audit Log + Policy Compliance
 	mux.HandleFunc("GET /api/v1/overview", require2FA(store, func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(userCtxKey).(*db.User)
-		audits, err := store.ListRecentAudits(r.Context(), 10)
 		devBypass := os.Getenv("DEV_BYPASS_2FA") == "true"
 		twoFaEnforced := !devBypass && user.TOTPEnabled
+
+		audits, err := store.ListRecentAudits(r.Context(), 15)
 		if err != nil {
 			logger.Error("failed to fetch audit logs", "error", err)
 			audits = []db.AuditEntry{}
+		}
+
+		complianceCounts, err := store.GetComplianceCounts(r.Context())
+		if err != nil {
+			logger.Error("failed to get compliance counts", "error", err)
+		}
+
+		latestFindings, err := store.ListLatestFindings(r.Context(), 30)
+		if err != nil {
+			logger.Error("failed to list policy findings", "error", err)
+			latestFindings = []db.PolicyFinding{}
+		}
+
+		fleetSnapshots, err := store.ListLatestFleetSnapshots(r.Context())
+		if err != nil {
+			logger.Error("failed to list fleet snapshots", "error", err)
+			fleetSnapshots = []db.FleetSnapshot{}
 		}
 
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -145,7 +165,7 @@ func main() {
 			"summary": map[string]any{
 				"clustersHealthy": "2 / 3 Active",
 				"gitopsStatus":    "In Sync",
-				"activeAlerts":    0,
+				"activeAlerts":    complianceCounts.Violations,
 				"monthlySpendUsd": 412,
 			},
 			"clusters": []map[string]any{
@@ -192,8 +212,13 @@ func main() {
 				{"key": "DATABASE_URL", "vaultPath": "aws-sm://kintsugi/prod/db-url", "esoStatus": "SecretSynced"},
 				{"key": "GRAFANA_PROXY_TOKEN", "vaultPath": "aws-sm://kintsugi/prod/grafana", "esoStatus": "SecretSynced"},
 			},
-			"auditLogs":   audits,
-			"dockerWatch": docker.InspectWatched(r.Context()),
+			"compliance": map[string]any{
+				"counts":   complianceCounts,
+				"findings": latestFindings,
+			},
+			"fleetSnapshots": fleetSnapshots,
+			"auditLogs":      audits,
+			"dockerWatch":    docker.InspectWatched(r.Context()),
 		})
 	}))
 
@@ -216,12 +241,108 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "rotated", "key": req.Key})
 	}))
 
+	// 5. Two-Way CLI / Go Audit Reporter Endpoint
+	mux.HandleFunc("POST /api/v1/cli/report", func(w http.ResponseWriter, r *http.Request) {
+		expectedToken := envOrDefault("CLI_API_TOKEN", "kintsugi-local-cli-token")
+		authHeader := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if authHeader == "" || authHeader != expectedToken {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid CLI bearer token"})
+			return
+		}
+
+		var req audit.ReportPayload
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Command == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "command is required"})
+			return
+		}
+
+		if req.Actor == "" {
+			req.Actor = envOrDefault("ADMIN_EMAIL", "admin@kintsugi.local")
+		}
+		if req.Environment == "" {
+			req.Environment = "development"
+		}
+		if req.Source == "" {
+			req.Source = "go-cli"
+		}
+
+		if err := store.RecordPolicyFindings(r.Context(), req.Source, req.Findings); err != nil {
+			logger.Error("failed to record policy findings", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to persist policy findings"})
+			return
+		}
+
+		for _, snap := range req.FleetSnapshots {
+			if err := store.RecordFleetSnapshot(r.Context(), snap); err != nil {
+				logger.Error("failed to record fleet snapshot", "error", err)
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to persist fleet snapshot"})
+				return
+			}
+		}
+
+		action := "cli.run.passed"
+		if req.ExitCode != 0 {
+			action = "cli.run.failed"
+		}
+
+		meta := map[string]any{
+			"exit_code":      req.ExitCode,
+			"duration_ms":    req.DurationMs,
+			"output_tail":    req.OutputTail,
+			"findings_count": len(req.Findings),
+			"fleet_count":    len(req.FleetSnapshots),
+		}
+		if err := store.RecordAudit(r.Context(), req.Actor, action, req.Command, req.Environment, meta); err != nil {
+			logger.Error("failed to record CLI report", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to persist report"})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":        "recorded",
+			"action":        action,
+			"findingsSaved": len(req.Findings),
+			"fleetSaved":    len(req.FleetSnapshots),
+		})
+	})
+
+	// 6. On-Demand Server-Side Local Audit Trigger
+	mux.HandleFunc("POST /api/v1/audit/run", require2FA(store, func(w http.ResponseWriter, r *http.Request) {
+		user := r.Context().Value(userCtxKey).(*db.User)
+		repoRoot := envOrDefault("KINTSUGI_REPO_ROOT", filepath.Clean(".."))
+		report := audit.RunScan(r.Context(), repoRoot, "development")
+
+		if err := store.RecordPolicyFindings(r.Context(), "portal-scan", report.Findings); err != nil {
+			logger.Error("failed to save policy findings", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save findings"})
+			return
+		}
+		for _, snap := range report.FleetSnapshots {
+			if err := store.RecordFleetSnapshot(r.Context(), snap); err != nil {
+				logger.Error("failed to save fleet snapshot", "error", err)
+			}
+		}
+
+		action := "cli.run.passed"
+		if report.ExitCode != 0 {
+			action = "cli.run.failed"
+		}
+		_ = store.RecordAudit(r.Context(), user.Email, action, report.Command, report.Environment, map[string]any{
+			"exit_code":      report.ExitCode,
+			"duration_ms":    report.DurationMs,
+			"output_tail":    report.OutputTail,
+			"findings_count": len(report.Findings),
+		})
+
+		writeJSON(w, http.StatusOK, report)
+	}))
+
 	// 4. Embedded Astro Static UI with PostgreSQL Session Guard
 	fileServer := http.FileServer(http.FS(distFS))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
-		if strings.HasPrefix(path, "/_astro/") || path == "/favicon.svg" {
+		if strings.HasPrefix(path, "/_astro/") || path == "/favicon.ico" || path == "/favicon.svg" {
 			fileServer.ServeHTTP(w, r)
 			return
 		}

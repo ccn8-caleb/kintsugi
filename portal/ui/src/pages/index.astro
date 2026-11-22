@@ -8,6 +8,7 @@ import '../styles/global.css';
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Control Tower — Kintsugi Infrastructure Portal</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -76,6 +77,7 @@ import '../styles/global.css';
           <button type="button" class="nav-item" data-nav="secrets">⚷ Configs &amp; Secrets</button>
           <button type="button" class="nav-item" data-nav="templates">❐ Template Catalog</button>
           <button type="button" class="nav-item" data-nav="audit">☰ Audit Logs</button>
+          <button type="button" class="nav-item" data-nav="governance">◈ Policy &amp; Alignment</button>
         </nav>
 
         <div class="sidebar-footer">
@@ -111,19 +113,26 @@ import '../styles/global.css';
 
         <!-- CLI / Logs Command Handoff Drawer -->
         <section class="card" id="connect-panel" style="margin-bottom: 1.25rem; display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-            <h3 id="connect-title" style="margin: 0; font-size: 0.96rem;">Connect to Cluster</h3>
-            <button id="close-connect" type="button" class="btn-ceramic btn-subtle">Close</button>
-          </div>
-          <p class="muted" id="connect-prereq" style="margin: 0.4rem 0 0;"></p>
-          <pre id="connect-snippet"></pre>
-          <div class="btn-row">
-            <button type="button" class="btn-ceramic" id="copy-snippet-btn">Copy Command</button>
-            <button type="button" class="btn-ceramic" id="vscode-terminal-btn">
-              Run in VSCode ↗
-            </button>
-          </div>
-        </section>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+          <h3 id="connect-title" style="margin: 0; font-size: 0.96rem;">Connect to Cluster</h3>
+          <button id="close-connect" type="button" class="btn-ceramic btn-subtle">Close</button>
+        </div>
+        <p class="muted" id="connect-prereq" style="margin: 0.4rem 0 0;"></p>
+
+        <div id="container-cmd-modes" class="btn-row" style="margin-top: 0.65rem; display: none;">
+          <button type="button" class="btn-ceramic" data-cmd-mode="logs">Logs (-f)</button>
+          <button type="button" class="btn-ceramic btn-subtle" data-cmd-mode="stats">Stats (--no-stream)</button>
+          <button type="button" class="btn-ceramic btn-subtle" data-cmd-mode="inspect">Inspect</button>
+        </div>
+
+        <pre id="connect-snippet"></pre>
+        <div class="btn-row">
+          <button type="button" class="btn-ceramic" id="copy-snippet-btn">Copy Command</button>
+          <button type="button" class="btn-ceramic" id="vscode-terminal-btn">
+            Run in VSCode ↗
+          </button>
+        </div>
+      </section>
 
         <div class="content-split">
           <!-- Left Column: Infrastructure, Containers, Configs/Secrets & Audit -->
@@ -164,6 +173,70 @@ import '../styles/global.css';
                 <span class="badge" id="docker-daemon-status">checking...</span>
               </div>
               <div class="container-tiles" id="watched-containers-grid"></div>
+            </section>
+
+            <!-- Governance: Fleet Alignment & Tag/Label Policy Ledger -->
+            <section class="stack-col" id="sec-governance">
+              <!-- Fleet Alignment Matrix -->
+              <div class="card">
+                <div class="section-heading">
+                  <span>Fleet Alignment (Desired vs. Observed)</span>
+                  <button type="button" id="run-audit-btn" class="btn-ceramic">
+                    ↻ Run Audit Scan
+                  </button>
+                </div>
+                <p class="muted" style="margin-top: 0;">
+                  Compares desired Git revisions against latest cluster and local environment snapshots.
+                </p>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Target</th>
+                        <th>Env</th>
+                        <th>Desired Rev</th>
+                        <th>Observed Rev</th>
+                        <th>Alignment</th>
+                        <th>Recorded</th>
+                      </tr>
+                    </thead>
+                    <tbody id="fleet-alignment-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Tagging & Label Policy Compliance -->
+              <div class="card">
+                <div class="section-heading">
+                  <span>Tagging &amp; Label Policy Compliance</span>
+                  <div class="btn-row" id="compliance-summary-pills">
+                    <span class="pill pill-ok" id="pill-policy-pass">0 Passing</span>
+                    <span class="pill pill-sleep" id="pill-policy-drift">0 Drift</span>
+                    <span class="pill pill-fail" id="pill-policy-fail">0 Violations</span>
+                  </div>
+                </div>
+
+                <div class="btn-row" style="margin-bottom: 0.75rem;">
+                  <button type="button" class="btn-ceramic" data-policy-filter="all">All</button>
+                  <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="issues">Issues Only</button>
+                  <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="pass">Passing</button>
+                </div>
+
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Resource</th>
+                        <th>Rule / Scope</th>
+                        <th>Status</th>
+                        <th>Missing Tags / Labels</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="policy-findings-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
             </section>
 
             <!-- Configs vs Secrets Split -->
