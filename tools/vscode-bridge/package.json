@@ -3,7 +3,7 @@
   "displayName": "Kintsugi Portal Bridge",
   "description": "Receives CLI execution and workspace scaffolding URIs from the Kintsugi portal.",
   "version": "0.1.0",
-  "publisher": "ccn8-caleb",
+  "publisher": "concatn8",
   "engines": {
     "vscode": "^1.85.0"
   },
