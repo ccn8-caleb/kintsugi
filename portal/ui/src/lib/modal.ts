@@ -1,0 +1,193 @@
+import {
+  buildVscodeFileUri,
+  getHostOS,
+  getRepoRoot,
+  setRepoRoot,
+  type HostOS,
+} from './vscode';
+
+function getModalElements() {
+  const dialog = document.getElementById('kintsugi-modal') as HTMLDialogElement | null;
+  const form = document.getElementById('modal-form') as HTMLFormElement | null;
+  const titleEl = document.getElementById('modal-title');
+  const descEl = document.getElementById('modal-desc');
+  const fieldsEl = document.getElementById('modal-fields');
+  const submitBtn = document.getElementById('modal-submit-btn') as HTMLButtonElement | null;
+  const cancelBtn = document.getElementById('modal-cancel-btn') as HTMLButtonElement | null;
+  const closeXBtn = document.getElementById('modal-cancel-x') as HTMLButtonElement | null;
+
+  if (!dialog || !form || !titleEl || !descEl || !fieldsEl || !submitBtn || !cancelBtn || !closeXBtn) {
+    throw new Error('Missing #kintsugi-modal elements in DOM');
+  }
+
+  return { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn };
+}
+
+/**
+ * Opens the Local Repository Path + Host OS modal with a live vscode://file URI preview.
+ */
+export function openRepoSettingsModal(): Promise<boolean> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = 'Local Repository & Host OS';
+  descEl.textContent = 'Configure where your Kintsugi repository lives so VSCode links match your local filesystem.';
+  submitBtn.textContent = 'Save Path Settings';
+
+  const currentOS = getHostOS();
+  const currentRoot = getRepoRoot();
+
+  fieldsEl.innerHTML = `
+    <label style="display: grid; gap: 0.3rem;">
+      <span class="muted">Local Host Operating System</span>
+      <select id="modal-host-os">
+        <option value="posix" ${currentOS === 'posix' ? 'selected' : ''}>Linux / macOS (POSIX — /home/...)</option>
+        <option value="windows" ${currentOS === 'windows' ? 'selected' : ''}>Windows (Drive Letter — C:/...)</option>
+      </select>
+    </label>
+
+    <label style="display: grid; gap: 0.3rem;">
+      <span class="muted">Local Repository Root Path</span>
+      <input
+        type="text"
+        id="modal-repo-path"
+        class="mono"
+        spellcheck="false"
+        required
+      />
+    </label>
+
+    <div style="display: grid; gap: 0.25rem;">
+      <span class="muted">Generated VSCode URI Preview</span>
+      <code id="modal-uri-preview" class="uri-preview-box"></code>
+    </div>
+  `;
+
+  const osInput = document.getElementById('modal-host-os') as HTMLSelectElement;
+  const pathInput = document.getElementById('modal-repo-path') as HTMLInputElement;
+  const previewEl = document.getElementById('modal-uri-preview') as HTMLElement;
+
+  pathInput.value = currentRoot;
+
+  const updatePreview = () => {
+    const selectedOS: HostOS = osInput.value === 'windows' ? 'windows' : 'posix';
+    previewEl.textContent = buildVscodeFileUri(
+      'gitops/clusters/prod/kustomization.yaml',
+      pathInput.value || (selectedOS === 'windows' ? 'C:/Users/dev/kintsugi' : '/home/dev/kintsugi'),
+      selectedOS
+    );
+  };
+
+  updatePreview();
+
+  pathInput.addEventListener('input', () => {
+    const val = pathInput.value.trim();
+    if (/^[a-zA-Z]:[\\/]/.test(val)) osInput.value = 'windows';
+    else if (val.startsWith('/')) osInput.value = 'posix';
+    updatePreview();
+  });
+
+  osInput.addEventListener('change', updatePreview);
+
+  return new Promise((resolve) => {
+    const cleanup = (saved: boolean) => {
+      fieldsEl.innerHTML = '';
+      form.onsubmit = null;
+      cancelBtn.onclick = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(saved);
+    };
+
+    cancelBtn.onclick = () => cleanup(false);
+    closeXBtn.onclick = () => cleanup(false);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup(false);
+    };
+
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const raw = pathInput.value.trim();
+      if (!raw) return;
+      const chosenOS: HostOS = osInput.value === 'windows' ? 'windows' : 'posix';
+      setRepoRoot(raw, chosenOS);
+      window.dispatchEvent(new CustomEvent('kintsugi:repo-settings-changed'));
+      cleanup(true);
+    };
+
+    dialog.showModal();
+    pathInput.focus();
+    pathInput.select();
+  });
+}
+
+/**
+ * Opens a masked, write-only secret rotation modal and wipes the input from DOM on close.
+ */
+export function openSecretRotateModal(secretKey: string, vaultPath: string): Promise<string | null> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = `Rotate Secret — ${secretKey}`;
+  descEl.textContent = `Target: ${vaultPath}. Write-only submission; value is wiped from memory immediately after dispatch.`;
+  submitBtn.textContent = 'Rotate Secret';
+
+  fieldsEl.innerHTML = `
+    <label style="display: grid; gap: 0.3rem;">
+      <span class="muted">New Secret Value</span>
+      <div style="display: flex; gap: 0.45rem;">
+        <input
+          type="password"
+          id="modal-secret-value"
+          class="mono"
+          autocomplete="new-password"
+          spellcheck="false"
+          placeholder="Enter new credential value..."
+          style="flex: 1;"
+          required
+        />
+        <button type="button" id="modal-toggle-secret" class="btn-ceramic btn-subtle">Show</button>
+      </div>
+    </label>
+  `;
+
+  const secretInput = document.getElementById('modal-secret-value') as HTMLInputElement;
+  const toggleBtn = document.getElementById('modal-toggle-secret') as HTMLButtonElement;
+
+  toggleBtn.addEventListener('click', () => {
+    const isHidden = secretInput.type === 'password';
+    secretInput.type = isHidden ? 'text' : 'password';
+    toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
+  });
+
+  return new Promise((resolve) => {
+    const cleanup = (value: string | null) => {
+      // Zero out input and remove nodes so secret never persists in DOM
+      secretInput.value = '';
+      fieldsEl.innerHTML = '';
+      form.onsubmit = null;
+      cancelBtn.onclick = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+
+    cancelBtn.onclick = () => cleanup(null);
+    closeXBtn.onclick = () => cleanup(null);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup(null);
+    };
+
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const val = secretInput.value;
+      if (!val) return;
+      cleanup(val);
+    };
+
+    dialog.showModal();
+    secretInput.focus();
+  });
+}

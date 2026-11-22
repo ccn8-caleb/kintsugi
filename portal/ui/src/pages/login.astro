@@ -1,4 +1,5 @@
 ---
+import KintsugiLogo from '../components/KintsugiLogo.astro';
 import '../styles/global.css';
 ---
 <!doctype html>
@@ -7,6 +8,12 @@ import '../styles/global.css';
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sign In — Kintsugi Infrastructure Portal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <script is:inline>
       (() => {
         const saved = localStorage.getItem('kintsugi_theme');
@@ -16,22 +23,18 @@ import '../styles/global.css';
     </script>
   </head>
   <body>
-    <main class="container" style="max-width: 430px; margin-top: 8vh;">
-      <div class="card stat-card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem;">
-          <div class="brand">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <span>KINTSUGI</span>
-            <span class="badge">2FA Enforced</span>
-          </div>
-          <button id="login-theme-toggle" type="button" aria-label="Toggle color theme">☀ Light</button>
+    <main style="max-width: 440px; margin: 9vh auto; padding: 0 1rem;">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+          <KintsugiLogo size={32} showWordmark={true} badgeText="2FA Enforced" />
+          <button id="login-theme-toggle" type="button" class="btn-ceramic">☀ Light</button>
         </div>
 
         <p class="muted" style="margin-top: 0;">
           Authenticate with your operator credentials and a 6-digit TOTP authenticator code.
         </p>
 
-        <form id="login-form" style="display: grid; gap: 0.9rem; margin-top: 1.25rem;">
+        <form id="login-form" style="display: grid; gap: 0.9rem; margin-top: 1.15rem;">
           <label style="display: grid; gap: 0.3rem;">
             <span class="muted">Operator Email</span>
             <input type="email" id="email" value="admin@kintsugi.local" required />
@@ -47,6 +50,7 @@ import '../styles/global.css';
             <input
               type="text"
               id="totp"
+              class="mono"
               inputmode="numeric"
               pattern="[0-9]{6}"
               maxlength="6"
@@ -55,15 +59,15 @@ import '../styles/global.css';
             />
           </label>
 
-          <p id="login-error" style="color: var(--danger); font-size: 0.85rem; margin: 0; display: none;"></p>
+          <p id="login-error" style="color: var(--danger); font-size: 0.84rem; margin: 0; display: none;"></p>
 
-          <button type="submit" class="primary" style="margin-top: 0.35rem; padding: 0.6rem;">
-            Verify & Enter Portal
+          <button type="submit" class="btn-ceramic" style="margin-top: 0.25rem; padding: 0.6rem;">
+            Verify &amp; Enter Control Tower
           </button>
         </form>
 
-        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
-          <p class="muted" style="margin: 0; font-size: 0.78rem;">
+        <div style="margin-top: 1.15rem; padding-top: 0.9rem; border-top: 1px solid var(--rim-side);">
+          <p class="muted" style="margin: 0; font-size: 0.76rem;">
             Local dev TOTP seed: <code>JBSWY3DPEHPK3PXP</code> (or <code>000000</code> with <code>DEV_BYPASS_2FA=true</code>).
           </p>
         </div>
@@ -71,26 +75,28 @@ import '../styles/global.css';
     </main>
 
     <script>
-      const themeBtn = document.getElementById('login-theme-toggle') as HTMLButtonElement;
+      const themeBtn = document.getElementById('login-theme-toggle') as HTMLButtonElement | null;
       const syncThemeLabel = () => {
-        const isDark = document.documentElement.dataset.theme === 'dark';
+        if (!themeBtn) return;
+        const isDark = document.documentElement.dataset.theme !== 'light';
         themeBtn.textContent = isDark ? '☀ Light' : '☾ Dark';
       };
       syncThemeLabel();
 
-      themeBtn.addEventListener('click', () => {
-        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      themeBtn?.addEventListener('click', () => {
+        const isDark = document.documentElement.dataset.theme !== 'light';
+        const next = isDark ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
         localStorage.setItem('kintsugi_theme', next);
         syncThemeLabel();
       });
 
-      const form = document.getElementById('login-form') as HTMLFormElement;
-      const errEl = document.getElementById('login-error') as HTMLParagraphElement;
+      const form = document.getElementById('login-form') as HTMLFormElement | null;
+      const errEl = document.getElementById('login-error') as HTMLParagraphElement | null;
 
-      form.addEventListener('submit', async (e) => {
+      form?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        errEl.style.display = 'none';
+        if (errEl) errEl.style.display = 'none';
 
         const email = (document.getElementById('email') as HTMLInputElement).value;
         const password = (document.getElementById('password') as HTMLInputElement).value;
@@ -108,9 +114,29 @@ import '../styles/global.css';
         }
 
         const data = await res.json().catch(() => ({ error: 'Authentication failed' }));
-        errEl.textContent = data.error || 'Invalid credentials or 2FA code';
-        errEl.style.display = 'block';
+        if (errEl) {
+          errEl.textContent = data.error || 'Invalid credentials or 2FA code';
+          errEl.style.display = 'block';
+        }
       });
+
+      const twoFaBadge = document.getElementById('twofa-status-badge');
+      const syncTwoFaBadge = (enforced: boolean) => {
+        if (!twoFaBadge) return;
+        twoFaBadge.textContent = enforced ? '2FA Enforced' : '2FA Off (Dev Bypass)';
+        twoFaBadge.classList.toggle('badge-2fa-off', !enforced);
+      };
+
+      fetch('/api/v1/auth/config')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { twoFaEnforced?: boolean } | null) => {
+          if (typeof data?.twoFaEnforced === 'boolean') {
+            syncTwoFaBadge(data.twoFaEnforced);
+          }
+        })
+        .catch(() => {
+          // Keep default badge state on network error
+        });
     </script>
   </body>
 </html>

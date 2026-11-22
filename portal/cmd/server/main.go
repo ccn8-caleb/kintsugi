@@ -109,6 +109,13 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "authenticated"})
 	})
 
+	mux.HandleFunc("GET /api/v1/auth/config", func(w http.ResponseWriter, r *http.Request) {
+		twoFaEnforced := os.Getenv("DEV_BYPASS_2FA") != "true"
+		writeJSON(w, http.StatusOK, map[string]any{
+			"twoFaEnforced": twoFaEnforced,
+		})
+	})
+
 	mux.HandleFunc("POST /api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		if c, err := r.Cookie("kintsugi_session"); err == nil {
 			_ = store.DeleteSession(r.Context(), c.Value)
@@ -121,15 +128,18 @@ func main() {
 	mux.HandleFunc("GET /api/v1/overview", require2FA(store, func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(userCtxKey).(*db.User)
 		audits, err := store.ListRecentAudits(r.Context(), 10)
+		devBypass := os.Getenv("DEV_BYPASS_2FA") == "true"
+		twoFaEnforced := !devBypass && user.TOTPEnabled
 		if err != nil {
 			logger.Error("failed to fetch audit logs", "error", err)
 			audits = []db.AuditEntry{}
 		}
 
 		writeJSON(w, http.StatusOK, map[string]any{
-			"operator": map[string]string{
-				"email": user.Email,
-				"role":  user.Role,
+			"operator": map[string]any{
+				"email":         user.Email,
+				"role":          user.Role,
+				"twoFaEnforced": twoFaEnforced,
 			},
 			"grafanaBaseUrl": envOrDefault("GRAFANA_URL", "http://localhost:3000"),
 			"summary": map[string]any{
