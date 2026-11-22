@@ -1,0 +1,14 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Template Catalog" activePage="templates">
+  <section class="card">
+    <h3 class="section-heading">Centralized Template Catalog</h3>
+    <p class="muted" style="margin-top: 0;">
+      Jump directly into repository golden-path bases in VSCode across <code>infra/modules/</code>, <code>gitops/apps/bases/</code>, and <code>gitops/infrastructure/bases/</code>.
+    </p>
+    <div class="stack-col" id="template-catalog-list" style="gap: 0.85rem;"></div>
+  </section>
+
+  <script src="../scripts/templates.ts"></script>
+</ControlTowerLayout>

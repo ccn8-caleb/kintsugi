@@ -337,11 +337,20 @@ func main() {
 		writeJSON(w, http.StatusOK, report)
 	}))
 
-	// 4. Embedded Astro Static UI with PostgreSQL Session Guard
+	// 4. Embedded Astro Static UI with 2FA Route Guard
 	fileServer := http.FileServer(http.FS(distFS))
+	cleanPageRoutes := map[string]string{
+		"/clusters":   "clusters.html",
+		"/containers": "containers.html",
+		"/audits":     "audits.html",
+		"/secrets":    "secrets.html",
+		"/templates":  "templates.html",
+	}
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
+		// Allow static assets and login page without authentication
 		if strings.HasPrefix(path, "/_astro/") || path == "/favicon.ico" || path == "/favicon.svg" {
 			fileServer.ServeHTTP(w, r)
 			return
@@ -351,11 +360,19 @@ func main() {
 			return
 		}
 
+		// Gate all dashboard pages behind mandatory PostgreSQL 2FA session
 		if currentSessionUser(r, store) == nil {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
+		// Serve clean extensionless routes (e.g. /audits -> audits.html)
+		if htmlFile, ok := cleanPageRoutes[strings.TrimSuffix(path, "/")]; ok {
+			http.ServeFileFS(w, r, distFS, htmlFile)
+			return
+		}
+
+		// Leave "/" intact so http.FileServer serves index.html without a 301 redirect loop
 		fileServer.ServeHTTP(w, r)
 	})
 

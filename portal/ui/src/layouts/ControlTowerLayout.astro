@@ -1,0 +1,234 @@
+---
+import KintsugiLogo from '../components/KintsugiLogo.astro';
+import '../styles/global.css';
+
+export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates';
+
+interface Props {
+  title: string;
+  activePage: ActivePage;
+}
+
+const { title, activePage } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title} — Kintsugi Infrastructure Portal</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script is:inline>
+      (() => {
+        const saved = localStorage.getItem('kintsugi_theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+      })();
+    </script>
+  </head>
+  <body>
+    <!-- Top Glazed Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          class="btn-ceramic mobile-only"
+          aria-label="Open navigation menu"
+        >
+          ☰
+        </button>
+        <a href="/" style="text-decoration: none; color: inherit; display: inline-flex;">
+          <KintsugiLogo size={32} showWordmark={true} badgeText="2FA Enforced" />
+        </a>
+      </div>
+
+      <div class="topbar-right">
+        <select id="env-filter" aria-label="Filter by environment">
+          <option value="all">All Envs</option>
+          <option value="development">Development</option>
+          <option value="staging">Staging</option>
+          <option value="production">Production</option>
+        </select>
+
+        <div class="repo-control-group hide-mobile" role="group" aria-label="Local repository path and host OS">
+          <button id="vscode-root-btn" type="button" class="btn-ceramic">
+            Local Path
+          </button>
+          <select id="host-os-select" aria-label="Local host operating system" title="Host OS path format">
+            <option value="posix">Linux / macOS</option>
+            <option value="windows">Windows</option>
+          </select>
+        </div>
+
+        <button id="theme-toggle" type="button" class="btn-ceramic" aria-label="Toggle color theme">
+          ☀ Light
+        </button>
+        <button id="logout-btn" type="button" class="btn-ceramic" title="Sign out">
+          ↪
+        </button>
+      </div>
+    </header>
+
+    <div id="drawer-backdrop" class="drawer-backdrop"></div>
+
+    <div class="app-shell">
+      <!-- Control-Plane Sidebar / Mobile Slide-Over -->
+      <aside id="app-sidebar" class="sidebar" aria-label="Primary Navigation">
+        <nav class="nav-list">
+          <a href="/" class={`nav-item ${activePage === 'overview' ? 'active' : ''}`}>⌂ Overview</a>
+          <a href="/clusters" class={`nav-item ${activePage === 'clusters' ? 'active' : ''}`}>☸ Clusters</a>
+          <a href="/containers" class={`nav-item ${activePage === 'containers' ? 'active' : ''}`}>▤ Platform Containers</a>
+          <a href="/audits" class={`nav-item ${activePage === 'audits' ? 'active' : ''}`}>◈ Audits &amp; Policy</a>
+          <a href="/secrets" class={`nav-item ${activePage === 'secrets' ? 'active' : ''}`}>⚷ Configs &amp; Secrets</a>
+          <a href="/templates" class={`nav-item ${activePage === 'templates' ? 'active' : ''}`}>❐ Template Catalog</a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.2rem;">
+            Active Session
+          </div>
+          <div id="operator-badge" class="mono">authenticating...</div>
+        </div>
+      </aside>
+
+      <!-- Main Control Tower Workspace -->
+      <main class="workspace">
+        <!-- Shared CLI / Logs Command Handoff Drawer -->
+        <section class="card" id="connect-panel" style="margin-bottom: 1.25rem; display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <h3 id="connect-title" style="margin: 0; font-size: 0.96rem;">Connect to Cluster</h3>
+            <button id="close-connect" type="button" class="btn-ceramic btn-subtle">Close</button>
+          </div>
+          <p class="muted" id="connect-prereq" style="margin: 0.4rem 0 0;"></p>
+
+          <div id="container-cmd-modes" class="btn-row" style="margin-top: 0.65rem; display: none;">
+            <button type="button" class="btn-ceramic" data-cmd-mode="logs">Logs (-f)</button>
+            <button type="button" class="btn-ceramic btn-subtle" data-cmd-mode="stats">Stats (--no-stream)</button>
+            <button type="button" class="btn-ceramic btn-subtle" data-cmd-mode="inspect">Inspect</button>
+          </div>
+
+          <pre id="connect-snippet"></pre>
+          <div class="btn-row">
+            <button type="button" class="btn-ceramic" id="copy-snippet-btn">Copy Command</button>
+            <button type="button" class="btn-ceramic" id="vscode-terminal-btn">
+              Run in VSCode ↗
+            </button>
+          </div>
+        </section>
+
+        <slot />
+      </main>
+    </div>
+
+    <!-- Sticky Two-Row Mobile Quick-Action Dock -->
+    <div class="mobile-dock" aria-label="Quick Actions">
+      <button type="button" id="dock-connect-btn" class="btn-ceramic" style="width: 100%;">
+        Connect CLI
+      </button>
+      <div class="mobile-dock-row">
+        <button type="button" id="dock-logs-btn" class="btn-ceramic">Logs CLI</button>
+        <button type="button" id="dock-vscode-btn" class="btn-ceramic">VSCode ↗</button>
+      </div>
+    </div>
+
+    <!-- Reusable Ceramic Modal (<dialog>) -->
+    <dialog id="kintsugi-modal" class="ceramic-dialog" aria-labelledby="modal-title">
+      <form method="dialog" id="modal-form" class="card" style="margin: 0; width: min(460px, 92vw);">
+        <div class="section-heading">
+          <span id="modal-title">Modal Title</span>
+          <button type="button" id="modal-cancel-x" class="btn-ceramic btn-subtle" aria-label="Close">✕</button>
+        </div>
+
+        <p id="modal-desc" class="muted" style="margin-top: 0;"></p>
+        <div id="modal-fields" style="display: grid; gap: 0.85rem; margin: 1rem 0;"></div>
+
+        <div class="btn-row" style="justify-content: flex-end; margin-top: 0.5rem;">
+          <button type="button" id="modal-cancel-btn" class="btn-ceramic btn-subtle">Cancel</button>
+          <button type="submit" id="modal-submit-btn" class="btn-ceramic">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script is:inline>
+      (() => {
+        const btn = document.getElementById('theme-toggle');
+        if (!btn || btn.dataset.themeBound === 'true') return;
+        btn.dataset.themeBound = 'true';
+
+        const syncLabel = () => {
+          const isDark = document.documentElement.dataset.theme !== 'light';
+          btn.textContent = isDark ? '☀ Light' : '☾ Dark';
+        };
+        syncLabel();
+
+        btn.addEventListener('click', () => {
+          const isDark = document.documentElement.dataset.theme !== 'light';
+          const next = isDark ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          localStorage.setItem('kintsugi_theme', next);
+          syncLabel();
+        });
+      })();
+    </script>
+
+    <script>
+      import { getHostOS, getRepoRoot, setHostOS, buildVscodeFileUri, type HostOS } from '../lib/vscode';
+      import { openRepoSettingsModal } from '../lib/modal';
+
+      const rootBtn = document.getElementById('vscode-root-btn') as HTMLButtonElement | null;
+      const osSelect = document.getElementById('host-os-select') as HTMLSelectElement | null;
+
+      function syncRepoControlUI(): void {
+        const os = getHostOS();
+        const root = getRepoRoot();
+        if (osSelect) osSelect.value = os;
+        if (rootBtn) rootBtn.title = `Local path (${os}): ${root}`;
+      }
+
+      syncRepoControlUI();
+      window.addEventListener('kintsugi:repo-settings-changed', syncRepoControlUI);
+
+      osSelect?.addEventListener('change', () => {
+        const nextOS: HostOS = osSelect.value === 'windows' ? 'windows' : 'posix';
+        setHostOS(nextOS);
+        syncRepoControlUI();
+        window.dispatchEvent(new CustomEvent('kintsugi:repo-settings-changed'));
+      });
+
+      rootBtn?.addEventListener('click', async () => {
+        await openRepoSettingsModal();
+      });
+
+      // Mobile slide-over drawer
+      const sidebar = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('drawer-backdrop');
+      const closeDrawer = () => {
+        sidebar?.classList.remove('open');
+        backdrop?.classList.remove('open');
+      };
+      document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+        sidebar?.classList.toggle('open');
+        backdrop?.classList.toggle('open');
+      });
+      backdrop?.addEventListener('click', closeDrawer);
+
+      // Mobile dock VSCode button
+      document.getElementById('dock-vscode-btn')?.addEventListener('click', () => {
+        window.location.href = buildVscodeFileUri();
+      });
+
+      document.getElementById('logout-btn')?.addEventListener('click', async () => {
+        await fetch('/api/v1/auth/logout', { method: 'POST' });
+        window.location.href = '/login';
+      });
+    </script>
+  </body>
+</html>
