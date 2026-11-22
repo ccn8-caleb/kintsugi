@@ -1,0 +1,133 @@
+---
+import '../styles/global.css';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Control Tower — Kintsugi Infrastructure Portal</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span>KINTSUGI</span>
+        <span class="badge">Control Tower</span>
+        <span class="muted" id="operator-badge" style="margin-left: 0.5rem;"></span>
+      </div>
+      <div class="btn-row" style="align-items: center;">
+        <label class="muted" for="env-filter">Env:</label>
+        <select id="env-filter">
+          <option value="all">All Environments</option>
+          <option value="development">Development</option>
+          <option value="staging">Staging</option>
+          <option value="production">Production</option>
+        </select>
+        <button id="vscode-root-btn" title="Set local repository root for vscode:// links">Set Local Repo Path</button>
+        <button id="logout-btn">Sign Out</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="grid-4" id="summary-cards">
+        <div class="card"><div class="muted">Clusters Healthy</div><div class="metric-val" id="stat-clusters">—</div></div>
+        <div class="card"><div class="muted">GitOps Sync Status</div><div class="metric-val" id="stat-gitops">—</div></div>
+        <div class="card"><div class="muted">Active Alerts</div><div class="metric-val" id="stat-alerts">—</div></div>
+        <div class="card"><div class="muted">Est. Monthly Spend</div><div class="metric-val" id="stat-spend">—</div></div>
+      </section>
+
+      <section class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+          <h2 style="margin: 0;">Assigned Infrastructure & Clusters</h2>
+          <a id="grafana-global-link" href="#" target="_blank" rel="noreferrer">Open Grafana Explore ↗</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Cluster</th>
+              <th>Environment</th>
+              <th>K8s</th>
+              <th>Nodes</th>
+              <th>GitOps Revision</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="cluster-tbody"></tbody>
+        </table>
+      </section>
+
+        <section class="card" style="margin-top: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+            <h2 style="margin: 0;">Self-Hosted Platform Containers (Local Docker)</h2>
+            <span class="badge" id="docker-daemon-status">checking...</span>
+        </div>
+        <table>
+            <thead>
+            <tr>
+                <th>Container</th>
+                <th>Tier</th>
+                <th>Image</th>
+                <th>State</th>
+                <th>Uptime / Health</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
+            <tbody id="watched-containers-tbody"></tbody>
+        </table>
+        </section>
+
+      <section class="card" id="connect-panel" style="margin-top: 1rem; display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 id="connect-title">Connect to Cluster</h3>
+          <button id="close-connect">Close</button>
+        </div>
+        <p class="muted" id="connect-prereq"></p>
+        <pre id="connect-snippet"></pre>
+        <div class="btn-row">
+          <button class="primary" id="copy-snippet-btn">Copy Command</button>
+          <a id="terminal-uri-btn" href="#"><button type="button">Launch in Terminal (Warp) ↗</button></a>
+        </div>
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <h3>Non-Sensitive Configuration (SSM / ConfigMaps)</h3>
+          <p class="muted">Read-only view; edits open a GitOps pull request.</p>
+          <table>
+            <thead><tr><th>Key</th><th>Environment</th><th>Value</th></tr></thead>
+            <tbody id="configs-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Secrets Metadata (ESO / Vault — Write-Only)</h3>
+          <p class="muted">Plaintext values are never exposed to the browser.</p>
+          <table>
+            <thead><tr><th>Secret Key</th><th>Vault Path</th><th>Sync</th><th>Rotate</th></tr></thead>
+            <tbody id="secrets-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Persistent PostgreSQL Audit Log -->
+      <section class="card" style="margin-top: 1.5rem;">
+        <h2>Immutable Audit Log (PostgreSQL)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Actor</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Environment</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <script src="../scripts/dashboard.ts"></script>
+  </body>
+</html>
