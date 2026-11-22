@@ -1,0 +1,22 @@
+{
+  "name": "kintsugi-bridge",
+  "displayName": "Kintsugi Portal Bridge",
+  "description": "Receives CLI execution and workspace scaffolding URIs from the Kintsugi portal.",
+  "version": "0.1.0",
+  "publisher": "ccn8-caleb",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "activationEvents": [
+    "onUri"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.8.0"
+  }
+}
