@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="./kintsugi192.png" width="96" alt="Kintsugi emblem">
+</p>
+
 # Kintsugi — Multi-Environment Cloud & Kubernetes Platform
 
 > **Intentional, resilient cloud infrastructure.** Kintsugi provides a modular, GitOps-driven platform that balances rapid self-service in `Development` with strict isolation, observability, and FinOps cost controls in `Staging` and `Production`.
