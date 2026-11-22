@@ -1,0 +1,88 @@
+---
+import '../styles/global.css';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign In — Kintsugi Infrastructure Portal</title>
+  </head>
+  <body>
+    <main class="container" style="max-width: 420px; margin-top: 8vh;">
+      <div class="card">
+        <div class="brand" style="margin-bottom: 0.5rem;">
+          <span>KINTSUGI</span>
+          <span class="badge">2FA Enforced</span>
+        </div>
+        <p class="muted" style="margin-top: 0;">
+          Authenticate with your operator credentials and a 6-digit TOTP authenticator code.
+        </p>
+
+        <form id="login-form" style="display: grid; gap: 0.85rem; margin-top: 1.25rem;">
+          <label style="display: grid; gap: 0.3rem;">
+            <span class="muted">Operator Email</span>
+            <input type="email" id="email" value="admin@kintsugi.local" required />
+          </label>
+
+          <label style="display: grid; gap: 0.3rem;">
+            <span class="muted">Password</span>
+            <input type="password" id="password" value="kintsugi-dev" required />
+          </label>
+
+          <label style="display: grid; gap: 0.3rem;">
+            <span class="muted">2FA Authenticator Code (TOTP)</span>
+            <input
+              type="text"
+              id="totp"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              placeholder="123456"
+              required
+            />
+          </label>
+
+          <p id="login-error" style="color: var(--danger); font-size: 0.85rem; margin: 0; display: none;"></p>
+
+          <button type="submit" class="primary" style="margin-top: 0.35rem;">Verify & Enter Portal</button>
+        </form>
+
+        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+          <p class="muted" style="margin: 0; font-size: 0.78rem;">
+            Local dev TOTP seed: <code>JBSWY3DPEHPK3PXP</code> (or enter <code>000000</code> when <code>DEV_BYPASS_2FA=true</code>).
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      const form = document.getElementById('login-form') as HTMLFormElement;
+      const errEl = document.getElementById('login-error') as HTMLParagraphElement;
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errEl.style.display = 'none';
+
+        const email = (document.getElementById('email') as HTMLInputElement).value;
+        const password = (document.getElementById('password') as HTMLInputElement).value;
+        const totp = (document.getElementById('totp') as HTMLInputElement).value;
+
+        const res = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, totp }),
+        });
+
+        if (res.ok) {
+          window.location.href = '/';
+          return;
+        }
+
+        const data = await res.json().catch(() => ({ error: 'Authentication failed' }));
+        errEl.textContent = data.error || 'Invalid credentials or 2FA code';
+        errEl.style.display = 'block';
+      });
+    </script>
+  </body>
+</html>
