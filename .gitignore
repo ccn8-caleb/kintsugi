@@ -1,1 +1,18 @@
-*/node_modules/
+# Node / Astro dependencies and generated artifacts
+node_modules/
+.astro/
+portal/ui/dist/
+
+# Compiled Go binaries
+portal/portal
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Terraform local cache and state files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
