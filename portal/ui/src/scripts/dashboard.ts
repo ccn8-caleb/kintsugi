@@ -90,6 +90,28 @@ async function loadOverview() {
   render();
 }
 
+let activeCommand = '';
+
+function showCommandDrawer(title: string, prereq: string, command: string) {
+  activeCommand = command;
+  const panel = document.getElementById('connect-panel')!;
+  document.getElementById('connect-title')!.textContent = title;
+  document.getElementById('connect-prereq')!.textContent = prereq;
+  document.getElementById('connect-snippet')!.textContent = command;
+
+  panel.style.display = 'block';
+  panel.style.borderColor = 'var(--accent)';
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  setTimeout(() => {
+    panel.style.borderColor = 'var(--border)';
+  }, 900);
+}
+
+document.getElementById('vscode-terminal-btn')?.addEventListener('click', () => {
+  if (!activeCommand) return;
+  window.location.href = `vscode://ccn8-caleb.kintsugi-bridge/terminal?cmd=${encodeURIComponent(activeCommand)}`;
+});
+
 function render() {
   if (!state) return;
   const current = state;
@@ -196,44 +218,57 @@ function render() {
     }
 
     const watchedTbody = document.getElementById('watched-containers-tbody');
-    if (watchedTbody && current.dockerWatch) {
+  if (watchedTbody && current.dockerWatch) {
     watchedTbody.innerHTML = current.dockerWatch.containers
-        .map(
-        (c: any) => `
+      .map(
+        (c) => `
         <tr>
-            <td><strong>${c.name}</strong></td>
-            <td>${c.tier}</td>
-            <td><code>${c.image}</code></td>
-            <td><span class="pill ${c.state === 'running' ? 'pill-ok' : 'pill-sleep'}">${c.state}</span></td>
-            <td class="muted">${c.status}</td>
-            <td><button type="button" data-logs="${c.logsCommand}">Logs CLI</button></td>
+          <td><strong>${c.name}</strong></td>
+          <td>${c.tier}</td>
+          <td><code>${c.image}</code></td>
+          <td><span class="pill ${c.state === 'running' ? 'pill-ok' : 'pill-sleep'}">${c.state}</span></td>
+          <td class="muted">${c.status}</td>
+          <td><button type="button" data-logs="${c.name}">Logs CLI</button></td>
         </tr>
-        `
-        )
-        .join('');
-    }
+      `
+      )
+      .join('');
+
+    watchedTbody.querySelectorAll<HTMLButtonElement>('button[data-logs]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const container = current.dockerWatch?.containers.find((x) => x.name === btn.dataset.logs);
+        if (!container) return;
+        showCommandDrawer(
+          `Tail Logs — ${container.name}`,
+          `Container ${container.id} (${container.image}) · ${container.status}`,
+          container.logsCommand
+        );
+      });
+    });
+  }
 }
 
 function openConnectDrawer(cluster: Cluster) {
-  const panel = document.getElementById('connect-panel')!;
-  document.getElementById('connect-title')!.textContent = `Connect to ${cluster.name}`;
-  document.getElementById('connect-prereq')!.textContent = cluster.connectPrereq;
-  document.getElementById('connect-snippet')!.textContent = cluster.connectCommand;
-
-  const warpLink = document.getElementById('terminal-uri-btn') as HTMLAnchorElement;
-  warpLink.href = `warp://action/new_tab?command=${encodeURIComponent(cluster.connectCommand)}`;
-
-  panel.style.display = 'block';
+  showCommandDrawer(
+    `Connect to ${cluster.name}`,
+    cluster.connectPrereq,
+    cluster.connectCommand
+  );
 }
 
 document.getElementById('env-filter')?.addEventListener('change', render);
 document.getElementById('close-connect')?.addEventListener('click', () => {
   document.getElementById('connect-panel')!.style.display = 'none';
 });
-document.getElementById('copy-snippet-btn')?.addEventListener('click', async () => {
+document.getElementById('copy-snippet-btn')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget as HTMLButtonElement;
   const cmd = document.getElementById('connect-snippet')?.textContent || '';
   await navigator.clipboard.writeText(cmd);
-  alert('Copied CLI snippet to clipboard');
+  const original = btn.textContent;
+  btn.textContent = '✓ Copied';
+  setTimeout(() => {
+    btn.textContent = original;
+  }, 1500);
 });
 document.getElementById('vscode-root-btn')?.addEventListener('click', () => {
   const updated = prompt('Enter local path to your kintsugi repository:', localRepoRoot);
