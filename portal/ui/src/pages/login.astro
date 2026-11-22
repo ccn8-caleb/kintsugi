@@ -7,19 +7,31 @@ import '../styles/global.css';
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sign In — Kintsugi Infrastructure Portal</title>
+    <script is:inline>
+      (() => {
+        const saved = localStorage.getItem('kintsugi_theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+      })();
+    </script>
   </head>
   <body>
-    <main class="container" style="max-width: 420px; margin-top: 8vh;">
-      <div class="card">
-        <div class="brand" style="margin-bottom: 0.5rem;">
-          <span>KINTSUGI</span>
-          <span class="badge">2FA Enforced</span>
+    <main class="container" style="max-width: 430px; margin-top: 8vh;">
+      <div class="card stat-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem;">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>KINTSUGI</span>
+            <span class="badge">2FA Enforced</span>
+          </div>
+          <button id="login-theme-toggle" type="button" aria-label="Toggle color theme">☀ Light</button>
         </div>
+
         <p class="muted" style="margin-top: 0;">
           Authenticate with your operator credentials and a 6-digit TOTP authenticator code.
         </p>
 
-        <form id="login-form" style="display: grid; gap: 0.85rem; margin-top: 1.25rem;">
+        <form id="login-form" style="display: grid; gap: 0.9rem; margin-top: 1.25rem;">
           <label style="display: grid; gap: 0.3rem;">
             <span class="muted">Operator Email</span>
             <input type="email" id="email" value="admin@kintsugi.local" required />
@@ -45,18 +57,34 @@ import '../styles/global.css';
 
           <p id="login-error" style="color: var(--danger); font-size: 0.85rem; margin: 0; display: none;"></p>
 
-          <button type="submit" class="primary" style="margin-top: 0.35rem;">Verify & Enter Portal</button>
+          <button type="submit" class="primary" style="margin-top: 0.35rem; padding: 0.6rem;">
+            Verify & Enter Portal
+          </button>
         </form>
 
-        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+        <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle);">
           <p class="muted" style="margin: 0; font-size: 0.78rem;">
-            Local dev TOTP seed: <code>JBSWY3DPEHPK3PXP</code> (or enter <code>000000</code> when <code>DEV_BYPASS_2FA=true</code>).
+            Local dev TOTP seed: <code>JBSWY3DPEHPK3PXP</code> (or <code>000000</code> with <code>DEV_BYPASS_2FA=true</code>).
           </p>
         </div>
       </div>
     </main>
 
     <script>
+      const themeBtn = document.getElementById('login-theme-toggle') as HTMLButtonElement;
+      const syncThemeLabel = () => {
+        const isDark = document.documentElement.dataset.theme === 'dark';
+        themeBtn.textContent = isDark ? '☀ Light' : '☾ Dark';
+      };
+      syncThemeLabel();
+
+      themeBtn.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem('kintsugi_theme', next);
+        syncThemeLabel();
+      });
+
       const form = document.getElementById('login-form') as HTMLFormElement;
       const errEl = document.getElementById('login-error') as HTMLParagraphElement;
 

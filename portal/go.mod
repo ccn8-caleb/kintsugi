@@ -1,4 +1,4 @@
-module github.com/kintsugi/portal
+module github.com/ccn8-caleb/kintsugi/portal
 
 go 1.22
 
