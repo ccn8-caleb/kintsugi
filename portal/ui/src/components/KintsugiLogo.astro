@@ -1,0 +1,104 @@
+---
+interface Props {
+  size?: number;
+  showWordmark?: boolean;
+  badgeText?: string;
+}
+
+const { size = 32, showWordmark = true, badgeText } = Astro.props;
+---
+
+<div class="brand">
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 36 36"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    class="brand-emblem"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="kintsugi-rim" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#8BB5EB" />
+        <stop offset="50%" stop-color="#456CA6" />
+        <stop offset="100%" stop-color="#1E3A68" />
+      </linearGradient>
+      <linearGradient id="kintsugi-slate" x1="3" y1="3" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#C4D3E6" />
+        <stop offset="100%" stop-color="#6B86AA" />
+      </linearGradient>
+      <linearGradient id="kintsugi-cobalt" x1="12" y1="12" x2="33" y2="33" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#214A8A" />
+        <stop offset="100%" stop-color="#0D1F40" />
+      </linearGradient>
+      <linearGradient id="kintsugi-gold" x1="5" y1="31" x2="31" y2="5" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#C9963E" />
+        <stop offset="50%" stop-color="#F6DC9B" />
+        <stop offset="100%" stop-color="#D4A24C" />
+      </linearGradient>
+      <clipPath id="kintsugi-tile-clip">
+        <rect x="2.5" y="2.5" width="31" height="31" rx="5" />
+      </clipPath>
+    </defs>
+
+    <!-- Outer metallic-ceramic beveled frame -->
+    <rect x="1" y="1" width="34" height="34" rx="6.5" fill="url(#kintsugi-rim)" />
+
+    <g clip-path="url(#kintsugi-tile-clip)">
+      <!-- Deep Ruri-gawara cobalt base -->
+      <rect x="2.5" y="2.5" width="31" height="31" fill="url(#kintsugi-cobalt)" />
+
+      <!-- Frosted slate upper-left ceramic shard -->
+      <polygon points="2.5,2.5 29.5,2.5 23,11 16,16 11,23 2.5,29.5" fill="url(#kintsugi-slate)" />
+
+      <!-- Subtle brushed specular highlight on slate shard -->
+      <polygon points="2.5,2.5 18,2.5 9,14 2.5,18" fill="#FFFFFF" fill-opacity="0.22" />
+
+      <!-- Primary jagged Kintsugi gold lacquer fault seam -->
+      <polyline
+        points="2.5,30 11,23 16,16 23,11 30,2.5"
+        stroke="url(#kintsugi-gold)"
+        stroke-width="2.1"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <polyline
+        points="2.5,30 11,23 16,16 23,11 30,2.5"
+        stroke="#FFF6DB"
+        stroke-width="0.7"
+        stroke-opacity="0.85"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+
+      <!-- Secondary gold micro-fissure branching toward bottom-right -->
+      <polyline
+        points="16,16 22.5,21.5 26,28 33.5,31"
+        stroke="url(#kintsugi-gold)"
+        stroke-width="1.25"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
+
+    <!-- Inner top-left glaze bevel -->
+    <rect
+      x="2.5"
+      y="2.5"
+      width="31"
+      height="31"
+      rx="5"
+      stroke="#FFFFFF"
+      stroke-opacity="0.28"
+      stroke-width="0.8"
+    />
+  </svg>
+
+  {showWordmark && <span class="brand-wordmark">KINTSUGI</span>}
+  {badgeText && (
+    <span id="twofa-status-badge" class="badge badge-2fa">
+      {badgeText}
+    </span>
+  )}
+</div>

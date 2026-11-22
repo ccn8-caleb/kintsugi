@@ -11,6 +11,19 @@
 
 ---
 
+# What is Kintsugi?
+
+Kintsugi is the collection of effort I have made over the years to get a general platform going. It is not a "one-size-fits-all" solution. Instead, Kintsugi allows for flexibility and adaptibility.
+
+For some of the high-level inspiration for this project, I will refer you to read this article on DORA about flexible infrastructure.
+https://dora.dev/capabilities/flexible-infrastructure/
+
+The name comes from the Japanese practice of taking broken pottery and repairing it using gold powder and urushi lacquer. The final product is as resilient as the original work of art, if not a little more. The resulting product is not only usable, but it is also a work of art.
+
+The motto for this project is, "We learn from our former failures. Through perseverance, we rebuild boldly, beautifully and with firmness."
+
+---
+
 ## 1. Platform Overview & Business Alignment
 
 Modern engineering teams face a tension between developer speed and cloud spend. Kintsugi solves this by separating foundational cloud provisioning from declarative application delivery, tailored to distinct business requirements across environments:
