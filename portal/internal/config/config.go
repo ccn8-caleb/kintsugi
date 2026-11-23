@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -27,7 +28,10 @@ type Config struct {
 	// Bypass2FA accepts "000000" as a TOTP code for every user. Requires DevMode.
 	Bypass2FA bool
 
-	Port        string
+	Port string
+	// PublicURL is the externally reachable base URL (no trailing slash), used
+	// to build invitation links and the OIDC redirect URL.
+	PublicURL   string
 	DatabaseURL string
 	GrafanaURL  string
 	RepoRoot    string
@@ -85,9 +89,14 @@ func Load(logger *slog.Logger) (Config, error) {
 	cfg.AdminTOTPSecret = s.get("ADMIN_TOTP_SECRET", devAdminTOTPSecret)
 	cfg.CLIToken = s.get("CLI_API_TOKEN", devCLIToken)
 	cfg.DatabaseURL = s.get("DATABASE_URL", devDatabaseURL)
+	cfg.PublicURL = strings.TrimRight(s.get("PUBLIC_URL", "http://localhost:"+cfg.Port), "/")
 	if len(s.missing) > 0 {
 		return Config{}, fmt.Errorf("required settings are not set: %s (set them, or set KINTSUGI_DEV_MODE=true to use local dev defaults)",
 			strings.Join(s.missing, ", "))
+	}
+
+	if u, err := url.Parse(cfg.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Config{}, fmt.Errorf("PUBLIC_URL must be an absolute http(s) URL, got %q", cfg.PublicURL)
 	}
 
 	if cfg.Bypass2FA {

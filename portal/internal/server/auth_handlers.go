@@ -46,16 +46,26 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logins.succeed(email)
 
-	token := auth.RandomToken()
-	if err := s.store.CreateSession(r.Context(), user.ID, token, sessionTTL); err != nil {
-		s.logger.Error("failed to persist session", "error", err)
-		writeError(w, http.StatusInternalServerError, "session creation failed")
+	if !s.startSession(w, r, user.ID) {
 		return
 	}
-	s.recordAudit(r, user.Email, "auth.login", "portal", "all", map[string]any{"role": user.Role})
-
-	s.setSessionCookie(w, token, int(sessionTTL.Seconds()))
+	s.recordAudit(r, user.Email, "auth.login", "portal", "all", map[string]any{"role": user.Role, "method": "local"})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "authenticated"})
+}
+
+// startSession creates a new session for userID and sets the cookie. On
+// failure it writes the error response and returns false.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID string) bool {
+	token := auth.RandomToken()
+	if err := s.store.CreateSession(r.Context(), userID, token, sessionTTL); err != nil {
+		s.serverError(w, "create session", err)
+		return false
+	}
+	if err := s.store.MarkLogin(r.Context(), userID); err != nil {
+		s.logger.Error("failed to record last login", "error", err)
+	}
+	s.setSessionCookie(w, token, int(sessionTTL.Seconds()))
+	return true
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +94,13 @@ func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"twoFaEnforced": !s.cfg.Bypass2FA,
 		"devMode":       s.cfg.DevMode,
+		"sso":           s.ssoInfo(),
 	})
+}
+
+// ssoInfo tells the login and invite pages whether to offer single sign-on.
+func (s *Server) ssoInfo() map[string]any {
+	return map[string]any{"enabled": false}
 }
 
 // verifyTOTP checks a code, honouring the dev-mode bypass code.

@@ -5,17 +5,29 @@ import (
 	"strings"
 )
 
-// Extensionless page routes → built HTML files (e.g. /audits → audits.html).
-var pageRoutes = map[string]string{
-	"/clusters":   "clusters.html",
-	"/containers": "containers.html",
-	"/audits":     "audits.html",
-	"/secrets":    "secrets.html",
-	"/templates":  "templates.html",
+// Extensionless page routes → built HTML files and the minimum role to view them.
+var pageRoutes = map[string]struct {
+	file    string
+	minRole string
+}{
+	"/clusters":   {"clusters.html", roleViewer},
+	"/containers": {"containers.html", roleViewer},
+	"/audits":     {"audits.html", roleViewer},
+	"/secrets":    {"secrets.html", roleViewer},
+	"/templates":  {"templates.html", roleViewer},
+	"/admin":      {"admin.html", roleAdmin},
 }
 
-// uiHandler serves the embedded Astro site. Assets and the login page are
-// public; every other page requires a session.
+// Pages anyone can load: signing in and accepting an invitation.
+var publicPages = map[string]string{
+	"/login":       "login.html",
+	"/login.html":  "login.html",
+	"/invite":      "invite.html",
+	"/invite.html": "invite.html",
+}
+
+// uiHandler serves the embedded Astro site. Assets and public pages are open;
+// every other page requires a session (and a role, for restricted pages).
 func (s *Server) uiHandler() http.Handler {
 	fileServer := http.FileServer(http.FS(s.ui))
 
@@ -26,18 +38,28 @@ func (s *Server) uiHandler() http.Handler {
 			fileServer.ServeHTTP(w, r)
 			return
 		}
-		if path == "/login" || path == "/login.html" {
-			http.ServeFileFS(w, r, s.ui, "login.html")
+		if file, ok := publicPages[path]; ok {
+			http.ServeFileFS(w, r, s.ui, file)
 			return
 		}
 
-		if s.sessionUser(r) == nil {
+		user := s.sessionUser(r)
+		if user == nil {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 
-		if htmlFile, ok := pageRoutes[strings.TrimSuffix(path, "/")]; ok {
-			http.ServeFileFS(w, r, s.ui, htmlFile)
+		route := strings.TrimSuffix(path, "/")
+		if strings.HasSuffix(route, ".html") {
+			// Don't let /admin.html bypass the role check on /admin.
+			route = strings.TrimSuffix(route, ".html")
+		}
+		if page, ok := pageRoutes[route]; ok {
+			if roleRank[user.Role] < roleRank[page.minRole] {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+			http.ServeFileFS(w, r, s.ui, page.file)
 			return
 		}
 		// "/" falls through so FileServer serves index.html without a redirect loop.

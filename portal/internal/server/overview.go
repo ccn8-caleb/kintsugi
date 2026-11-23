@@ -39,6 +39,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			"email":         user.Email,
 			"role":          user.Role,
 			"twoFaEnforced": !s.cfg.Bypass2FA && user.TOTPEnabled,
+			"hasTotp":       user.TOTPEnabled && user.TOTPSecret != "",
 		},
 		"grafanaBaseUrl": s.cfg.GrafanaURL,
 		"summary":        demoSummary(complianceCounts.Violations),

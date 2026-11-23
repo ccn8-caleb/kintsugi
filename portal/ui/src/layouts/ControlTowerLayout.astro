@@ -2,7 +2,7 @@
 import KintsugiLogo from '../components/KintsugiLogo.astro';
 import '../styles/global.css';
 
-export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates';
+export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates' | 'admin';
 
 interface Props {
   title: string;
@@ -88,6 +88,8 @@ const { title, activePage } = Astro.props;
           <a href="/audits" class={`nav-item ${activePage === 'audits' ? 'active' : ''}`}>◈ Audits &amp; Policy</a>
           <a href="/secrets" class={`nav-item ${activePage === 'secrets' ? 'active' : ''}`}>⚷ Configs &amp; Secrets</a>
           <a href="/templates" class={`nav-item ${activePage === 'templates' ? 'active' : ''}`}>❐ Template Catalog</a>
+          <!-- Shown by syncHeaderBadges for admins; the server enforces access regardless -->
+          <a href="/admin" id="nav-admin" hidden class={`nav-item ${activePage === 'admin' ? 'active' : ''}`}>⚙ Users &amp; Access</a>
         </nav>
 
         <div class="sidebar-footer">

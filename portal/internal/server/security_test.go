@@ -41,6 +41,9 @@ func TestUnauthenticatedAccess(t *testing.T) {
 		t.Errorf("redirect to %q, want /login", loc)
 	}
 	expectStatus(t, "login page", c.do("GET", "/login", nil), http.StatusOK)
+	expectStatus(t, "invite page", c.do("GET", "/invite", nil), http.StatusOK)
+	expectStatus(t, "admin page", c.do("GET", "/admin", nil), http.StatusSeeOther)
+	expectStatus(t, "admin API", c.do("GET", "/api/v1/admin/users", nil), http.StatusUnauthorized)
 }
 
 func TestCrossOriginRequestsRejected(t *testing.T) {

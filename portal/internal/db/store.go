@@ -25,8 +25,10 @@ type User struct {
 	Email        string
 	PasswordHash string
 	Role         string
-	TOTPSecret   string
+	TOTPSecret   string // empty for SSO-only users
 	TOTPEnabled  bool
+	// AuthenticatedAt is when the current session was created (zero outside a session).
+	AuthenticatedAt time.Time
 }
 
 type AuditEntry struct {
@@ -116,7 +118,7 @@ func (s *Store) migrate(ctx context.Context) error {
 
 func (s *Store) EnsureBootstrapAdmin(ctx context.Context, email, plainPassword, totpSecret string) error {
 	var exists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)`, email).Scan(&exists); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) = lower($1))`, email).Scan(&exists); err != nil {
 		return err
 	}
 	if exists {
@@ -158,16 +160,20 @@ func (s *Store) EnsureBootstrapAdmin(ctx context.Context, email, plainPassword, 
 // dummyPasswordHash is compared against when no user matches, to equalise timing.
 var dummyPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("kintsugi-timing-equaliser"), bcrypt.DefaultCost)
 
+// AuthenticatePassword returns the user if the password matches an enabled
+// account that has a local password; otherwise nil.
 func (s *Store) AuthenticatePassword(ctx context.Context, email, plainPassword string) (*User, error) {
 	var u User
+	var disabled bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, email, COALESCE(password_hash, ''), role, totp_secret, totp_enabled
+		SELECT id, email, COALESCE(password_hash, ''), role, COALESCE(totp_secret, ''), totp_enabled,
+		       disabled_at IS NOT NULL
 		FROM users
 		WHERE lower(email) = lower($1)
-	`, email).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Spend the same bcrypt time as a real check so response timing
-		// doesn't reveal whether the email exists.
+	`, email).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.TOTPSecret, &u.TOTPEnabled, &disabled)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (disabled || u.PasswordHash == "")) {
+		// Spend the same bcrypt time as a real check so response timing doesn't
+		// reveal whether the email exists, is disabled, or is SSO-only.
 		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(plainPassword))
 		return nil, nil
 	}
@@ -202,8 +208,9 @@ func (s *Store) GetSessionUser(ctx context.Context, rawToken string, idleTimeout
 		  AND s.two_fa_verified = TRUE
 		  AND s.expires_at > NOW()
 		  AND s.last_seen_at > NOW() - make_interval(secs => $2)
-		RETURNING u.id, u.email, u.role, u.totp_secret, u.totp_enabled
-	`, auth.HashToken(rawToken), idleTimeout.Seconds()).Scan(&u.ID, &u.Email, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
+		  AND u.disabled_at IS NULL
+		RETURNING u.id, u.email, u.role, COALESCE(u.totp_secret, ''), u.totp_enabled, s.created_at
+	`, auth.HashToken(rawToken), idleTimeout.Seconds()).Scan(&u.ID, &u.Email, &u.Role, &u.TOTPSecret, &u.TOTPEnabled, &u.AuthenticatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -211,6 +218,12 @@ func (s *Store) GetSessionUser(ctx context.Context, rawToken string, idleTimeout
 		return nil, err
 	}
 	return &u, nil
+}
+
+// MarkLogin records a successful sign-in.
+func (s *Store) MarkLogin(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET last_login_at = NOW() WHERE id = $1`, userID)
+	return err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, rawToken string) error {

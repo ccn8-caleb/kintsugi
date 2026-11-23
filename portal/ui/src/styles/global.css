@@ -739,3 +739,19 @@ pre {
   font-size: 0.76rem;
   word-break: break-all;
 }
+/* ---------- Utilities ---------- */
+/* Component display rules (e.g. .nav-item { display: flex }) must not override [hidden]. */
+[hidden] {
+  display: none !important;
+}
+
+.btn-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+.admin-error {
+  color: var(--danger);
+  font-size: 0.84rem;
+  margin: 0.75rem 0 0;
+}
