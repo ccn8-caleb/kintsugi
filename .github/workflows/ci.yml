@@ -1,6 +1,7 @@
 # Checks every push to master/development and every pull request:
 #   ui            – front-end unit tests, type-check (astro check) and build
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
+#   monitoring    – Grafana dashboard generator (Go) tests, compose and Prometheus config checks
 #   docker        – the production image builds (not pushed)
 #   vscode-bridge – the VSCode extension compiles
 #   e2e           – Playwright browser tests against the real portal
@@ -83,6 +84,34 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./...
+
+  monitoring:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/monitoring
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: infra/monitoring/go.mod
+          cache-dependency-path: infra/monitoring/go.sum
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+      - run: go vet ./...
+      # Includes a check that grafana/dashboards/*.json matches the Go definitions.
+      - run: go test ./...
+      - name: compose file
+        run: GRAFANA_ADMIN_PASSWORD=ci docker compose --env-file /dev/null config -q
+      - name: Prometheus config
+        run: >-
+          docker run --rm --entrypoint promtool
+          -v "$PWD/prometheus:/etc/prometheus:ro"
+          prom/prometheus:v3.15.1 check config /etc/prometheus/prometheus.yml
 
   docker:
     runs-on: ubuntu-latest

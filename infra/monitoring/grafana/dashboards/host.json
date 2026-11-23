@@ -9,36 +9,17 @@
   "timezone": "browser",
   "editable": false,
   "graphTooltip": 1,
-  "refresh": "30s",
   "time": {
     "from": "now-6h",
     "to": "now"
   },
-  "schemaVersion": 41,
-  "version": 1,
-  "links": [],
-  "templating": {
-    "list": []
-  },
-  "annotations": {
-    "list": []
-  },
+  "fiscalYearStartMonth": 0,
+  "refresh": "30s",
+  "schemaVersion": 42,
   "panels": [
     {
-      "id": 1,
       "type": "gauge",
-      "title": "CPU",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 4,
-        "h": 5
-      },
+      "id": 1,
       "targets": [
         {
           "datasource": {
@@ -46,64 +27,71 @@
             "uid": "prometheus"
           },
           "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])))",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 95
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "showThresholdMarkers": true
-      }
-    },
-    {
-      "id": 2,
-      "type": "gauge",
-      "title": "Memory",
-      "description": "Used memory excluding reclaimable cache (MemAvailable). Kintsugi uses the same thresholds.",
+      "title": "CPU",
+      "description": "",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 4,
-        "y": 0,
+        "h": 5,
         "w": 4,
-        "h": 5
+        "x": 0,
+        "y": 0
       },
+      "repeatDirection": "h",
+      "options": {
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 75,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "minVizHeight": 75,
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "orange"
+              },
+              {
+                "value": 95,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "gauge",
+      "id": 2,
       "targets": [
         {
           "datasource": {
@@ -111,64 +99,71 @@
             "uid": "prometheus"
           },
           "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 85
-              },
-              {
-                "color": "red",
-                "value": 95
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "showThresholdMarkers": true
-      }
-    },
-    {
-      "id": 3,
-      "type": "gauge",
-      "title": "Fullest disk",
-      "description": "",
+      "title": "Memory",
+      "description": "Used memory excluding reclaimable cache (MemAvailable). Kintsugi uses the same thresholds.",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 8,
-        "y": 0,
+        "h": 5,
         "w": 4,
-        "h": 5
+        "x": 4,
+        "y": 0
       },
+      "repeatDirection": "h",
+      "options": {
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 75,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "minVizHeight": 75,
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 85,
+                "color": "orange"
+              },
+              {
+                "value": 95,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "gauge",
+      "id": 3,
       "targets": [
         {
           "datasource": {
@@ -176,64 +171,71 @@
             "uid": "prometheus"
           },
           "expr": "max(100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs|fuse.*|ramfs|devtmpfs\", mountpoint!~\"/(run|boot/efi)($|/).*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs|fuse.*|ramfs|devtmpfs\", mountpoint!~\"/(run|boot/efi)($|/).*\"}))",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 90
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "showThresholdMarkers": true
-      }
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Load (5 min) per CPU",
+      "title": "Fullest disk",
       "description": "",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 0,
+        "h": 5,
         "w": 4,
-        "h": 5
+        "x": 8,
+        "y": 0
       },
+      "repeatDirection": "h",
+      "options": {
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto",
+        "minVizWidth": 75,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "minVizHeight": 75,
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "orange"
+              },
+              {
+                "value": 90,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 4,
       "targets": [
         {
           "datasource": {
@@ -241,64 +243,71 @@
             "uid": "prometheus"
           },
           "expr": "node_load5 / scalar(count(node_cpu_seconds_total{mode=\"idle\"}))",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 2
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
-      }
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "CPUs / memory",
-      "description": "",
+      "title": "Load (5 min) per CPU",
+      "description": "Above 1, processes wait for CPU.",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 16,
-        "y": 0,
+        "h": 5,
         "w": 4,
-        "h": 5
+        "x": 12,
+        "y": 0
       },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "area",
+        "colorMode": "background",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              },
+              {
+                "value": 2,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 5,
       "targets": [
         {
           "datasource": {
@@ -306,10 +315,10 @@
             "uid": "prometheus"
           },
           "expr": "count(node_cpu_seconds_total{mode=\"idle\"})",
+          "instant": true,
           "legendFormat": "CPUs",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         },
         {
           "datasource": {
@@ -317,25 +326,50 @@
             "uid": "prometheus"
           },
           "expr": "node_memory_MemTotal_bytes",
+          "instant": true,
           "legendFormat": "Memory",
-          "refId": "B",
           "range": false,
-          "instant": true
+          "refId": "B"
         }
       ],
+      "title": "CPUs / memory",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value_and_name",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
       "fieldConfig": {
         "defaults": {
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
-          },
-          "color": {
-            "mode": "thresholds"
           }
         },
         "overrides": [
@@ -352,33 +386,11 @@
             ]
           }
         ]
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "none",
-        "graphMode": "none",
-        "textMode": "value_and_name"
       }
     },
     {
-      "id": 6,
       "type": "stat",
-      "title": "Uptime",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 20,
-        "y": 0,
-        "w": 4,
-        "h": 5
-      },
+      "id": 6,
       "targets": [
         {
           "datasource": {
@@ -386,12 +398,40 @@
             "uid": "prometheus"
           },
           "expr": "time() - node_boot_time_seconds",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
+      "title": "Uptime",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "none",
+        "colorMode": "none",
+        "justifyMode": "auto",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
@@ -399,42 +439,18 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
-          },
-          "color": {
-            "mode": "thresholds"
           }
         },
         "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "none",
-        "graphMode": "none"
       }
     },
     {
-      "id": 7,
       "type": "timeseries",
-      "title": "CPU by mode",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 9
-      },
+      "id": 7,
       "targets": [
         {
           "datasource": {
@@ -442,69 +458,73 @@
             "uid": "prometheus"
           },
           "expr": "100 * sum by (mode) (rate(node_cpu_seconds_total{mode!=\"idle\"}[$__rate_interval])) / scalar(count(node_cpu_seconds_total{mode=\"idle\"}))",
+          "instant": false,
           "legendFormat": "{{mode}}",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "custom": {
-            "fillOpacity": 30,
-            "lineWidth": 1,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "normal"
-            }
-          },
-          "max": 100
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 8,
-      "type": "timeseries",
-      "title": "Memory",
+      "title": "CPU by mode",
       "description": "",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 5,
+        "h": 9,
         "w": 12,
-        "h": 9
+        "x": 0,
+        "y": 5
       },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 8,
       "targets": [
         {
           "datasource": {
@@ -512,10 +532,10 @@
             "uid": "prometheus"
           },
           "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+          "instant": false,
           "legendFormat": "used",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         },
         {
           "datasource": {
@@ -523,10 +543,10 @@
             "uid": "prometheus"
           },
           "expr": "node_memory_MemAvailable_bytes - node_memory_MemFree_bytes",
+          "instant": false,
           "legendFormat": "cache (reclaimable)",
-          "refId": "B",
           "range": true,
-          "instant": false
+          "refId": "B"
         },
         {
           "datasource": {
@@ -534,10 +554,10 @@
             "uid": "prometheus"
           },
           "expr": "node_memory_MemFree_bytes",
+          "instant": false,
           "legendFormat": "free",
-          "refId": "C",
           "range": true,
-          "instant": false
+          "refId": "C"
         },
         {
           "datasource": {
@@ -545,12 +565,44 @@
             "uid": "prometheus"
           },
           "expr": "node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes",
+          "instant": false,
           "legendFormat": "swap used",
-          "refId": "D",
           "range": true,
-          "instant": false
+          "refId": "D"
         }
       ],
+      "title": "Memory",
+      "description": "",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -558,53 +610,24 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
         },
         "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 9,
       "type": "bargauge",
-      "title": "Disk usage",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 14,
-        "w": 8,
-        "h": 9
-      },
+      "id": 9,
       "targets": [
         {
           "datasource": {
@@ -612,66 +635,79 @@
             "uid": "prometheus"
           },
           "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs|fuse.*|ramfs|devtmpfs\", mountpoint!~\"/(run|boot/efi)($|/).*\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs|fuse.*|ramfs|devtmpfs\", mountpoint!~\"/(run|boot/efi)($|/).*\"})",
+          "instant": true,
           "legendFormat": "{{mountpoint}}",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 80
-              },
-              {
-                "color": "red",
-                "value": 90
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "orientation": "horizontal",
-        "displayMode": "lcd",
-        "showUnfilled": true
-      }
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Disk I/O (↑ read / ↓ write)",
-      "description": "",
+      "title": "Disk usage",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 8,
-        "y": 14,
+        "h": 9,
         "w": 8,
-        "h": 9
+        "x": 0,
+        "y": 14
       },
+      "repeatDirection": "h",
+      "options": {
+        "displayMode": "lcd",
+        "valueMode": "color",
+        "namePlacement": "auto",
+        "showUnfilled": true,
+        "sizing": "auto",
+        "minVizWidth": 8,
+        "minVizHeight": 16,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false,
+          "calcs": []
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "maxVizHeight": 300,
+        "orientation": "horizontal"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 80,
+                "color": "orange"
+              },
+              {
+                "value": 90,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
       "targets": [
         {
           "datasource": {
@@ -679,10 +715,10 @@
             "uid": "prometheus"
           },
           "expr": "sum by (device) (rate(node_disk_read_bytes_total{device!~\"loop.*|ram.*|dm-.*|sr.*\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{device}} read",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         },
         {
           "datasource": {
@@ -690,12 +726,44 @@
             "uid": "prometheus"
           },
           "expr": "sum by (device) (rate(node_disk_written_bytes_total{device!~\"loop.*|ram.*|dm-.*|sr.*\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{device}} write",
-          "refId": "B",
           "range": true,
-          "instant": false
+          "refId": "B"
         }
       ],
+      "title": "Disk I/O (↑ read / ↓ write)",
+      "description": "",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 14
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "Bps",
@@ -703,14 +771,14 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
@@ -729,40 +797,11 @@
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 11,
       "type": "timeseries",
-      "title": "Network (↑ receive / ↓ transmit)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 14,
-        "w": 8,
-        "h": 9
-      },
+      "id": 11,
       "targets": [
         {
           "datasource": {
@@ -770,10 +809,10 @@
             "uid": "prometheus"
           },
           "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*|docker.*|br-.*|virbr.*|vxlan.*\"}[$__rate_interval])",
+          "instant": false,
           "legendFormat": "{{device}} rx",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         },
         {
           "datasource": {
@@ -781,12 +820,44 @@
             "uid": "prometheus"
           },
           "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|docker.*|br-.*|virbr.*|vxlan.*\"}[$__rate_interval])",
+          "instant": false,
           "legendFormat": "{{device}} tx",
-          "refId": "B",
           "range": true,
-          "instant": false
+          "refId": "B"
         }
       ],
+      "title": "Network (↑ receive / ↓ transmit)",
+      "description": "",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 14
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "Bps",
@@ -794,14 +865,14 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
@@ -820,40 +891,11 @@
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 12,
       "type": "timeseries",
-      "title": "Load average",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 23,
-        "w": 12,
-        "h": 8
-      },
+      "id": 12,
       "targets": [
         {
           "datasource": {
@@ -861,10 +903,10 @@
             "uid": "prometheus"
           },
           "expr": "node_load1",
+          "instant": false,
           "legendFormat": "1m",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         },
         {
           "datasource": {
@@ -872,10 +914,10 @@
             "uid": "prometheus"
           },
           "expr": "node_load5",
+          "instant": false,
           "legendFormat": "5m",
-          "refId": "B",
           "range": true,
-          "instant": false
+          "refId": "B"
         },
         {
           "datasource": {
@@ -883,10 +925,10 @@
             "uid": "prometheus"
           },
           "expr": "node_load15",
+          "instant": false,
           "legendFormat": "15m",
-          "refId": "C",
           "range": true,
-          "instant": false
+          "refId": "C"
         },
         {
           "datasource": {
@@ -894,26 +936,58 @@
             "uid": "prometheus"
           },
           "expr": "count(node_cpu_seconds_total{mode=\"idle\"})",
+          "instant": false,
           "legendFormat": "CPUs",
-          "refId": "D",
           "range": true,
-          "instant": false
+          "refId": "D"
         }
       ],
+      "title": "Load average",
+      "description": "The dashed red line is the number of CPUs.",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 23
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
@@ -928,57 +1002,28 @@
               {
                 "id": "custom.lineStyle",
                 "value": {
-                  "fill": "dash",
                   "dash": [
                     10,
                     10
-                  ]
+                  ],
+                  "fill": "dash"
                 }
               },
               {
                 "id": "color",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
+                  "fixedColor": "red",
+                  "mode": "fixed"
                 }
               }
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 13,
       "type": "timeseries",
-      "title": "Disk space free",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 23,
-        "w": 12,
-        "h": 8
-      },
+      "id": 13,
       "targets": [
         {
           "datasource": {
@@ -986,12 +1031,44 @@
             "uid": "prometheus"
           },
           "expr": "node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs|fuse.*|ramfs|devtmpfs\", mountpoint!~\"/(run|boot/efi)($|/).*\"}",
+          "instant": false,
           "legendFormat": "{{mountpoint}}",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         }
       ],
+      "title": "Disk space free",
+      "description": "",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -999,37 +1076,22 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
         },
         "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     }
-  ]
+  ],
+  "templating": {},
+  "annotations": {}
 }
