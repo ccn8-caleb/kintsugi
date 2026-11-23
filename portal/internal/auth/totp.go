@@ -39,6 +39,15 @@ func VerifyTOTP(base32Secret, code string, now time.Time) bool {
 	return false
 }
 
+// TOTPCode returns the code for a base32 secret at time now.
+func TOTPCode(base32Secret string, now time.Time) (string, error) {
+	key, err := b32.DecodeString(strings.ToUpper(strings.TrimSpace(base32Secret)))
+	if err != nil {
+		return "", fmt.Errorf("decode TOTP secret: %w", err)
+	}
+	return totpCode(key, now.Unix()/totpPeriod), nil
+}
+
 // totpCode computes the HOTP value (RFC 4226) for one counter step.
 func totpCode(key []byte, counter int64) string {
 	var buf [8]byte

@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Well-known local development defaults. They are only ever used when
@@ -37,6 +39,12 @@ type Config struct {
 
 	// CLIToken authenticates kintsugi-audit report uploads.
 	CLIToken string
+
+	// CookieSecure marks the session cookie HTTPS-only. Defaults to true
+	// outside dev mode; override with COOKIE_SECURE=true|false.
+	CookieSecure bool
+	// SessionIdleTimeout ends a session after this long without requests.
+	SessionIdleTimeout time.Duration
 }
 
 // Load reads the configuration. Outside dev mode, every missing secret is
@@ -53,6 +61,24 @@ func Load(logger *slog.Logger) (Config, error) {
 	if cfg.Bypass2FA && !cfg.DevMode {
 		return Config{}, fmt.Errorf("DEV_BYPASS_2FA=true requires KINTSUGI_DEV_MODE=true")
 	}
+
+	cfg.CookieSecure = !cfg.DevMode
+	if v := os.Getenv("COOKIE_SECURE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("COOKIE_SECURE: %w", err)
+		}
+		cfg.CookieSecure = b
+	}
+	if !cfg.CookieSecure && !cfg.DevMode {
+		logger.Warn("COOKIE_SECURE=false outside dev mode: session cookies will be sent over plain HTTP")
+	}
+
+	idle, err := time.ParseDuration(envOrDefault("SESSION_IDLE_TIMEOUT", "1h"))
+	if err != nil || idle <= 0 {
+		return Config{}, fmt.Errorf("SESSION_IDLE_TIMEOUT must be a positive duration like 30m or 1h")
+	}
+	cfg.SessionIdleTimeout = idle
 
 	s := secretLoader{logger: logger, devMode: cfg.DevMode}
 	cfg.AdminPassword = s.get("ADMIN_PASSWORD", devAdminPassword)

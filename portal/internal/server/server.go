@@ -2,10 +2,13 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
@@ -18,13 +21,14 @@ type Server struct {
 	store  *db.Store
 	logger *slog.Logger
 	ui     fs.FS // built Astro site (ui/dist)
+	logins *loginGuard
 }
 
 func New(cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) *Server {
-	return &Server{cfg: cfg, store: store, logger: logger, ui: ui}
+	return &Server{cfg: cfg, store: store, logger: logger, ui: ui, logins: newLoginGuard()}
 }
 
-// Handler returns the fully routed HTTP handler.
+// Handler returns the fully routed HTTP handler with security middleware applied.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
@@ -38,21 +42,61 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
 
 	// Dashboard data
-	mux.HandleFunc("GET /api/v1/overview", s.requireSession(s.handleOverview))
-	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireSession(s.handleRotateSecret))
+	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
+	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
 
 	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
 	mux.HandleFunc("POST /api/v1/cli/report", s.requireCLIToken(s.handleCLIReport))
-	mux.HandleFunc("POST /api/v1/audit/run", s.requireSession(s.handleRunAudit))
+	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
 
 	// Static UI (session-gated except for the login page and assets)
 	mux.Handle("/", s.uiHandler())
 
-	return mux
+	// CSRF: reject state-changing cross-origin browser requests. Non-browser
+	// clients (the CLI) send no Origin/Sec-Fetch-Site headers and are allowed.
+	csrf := http.NewCrossOriginProtection()
+	return securityHeaders(csrf.Handler(mux))
 }
 
-func (s *Server) ListenAndServe() error {
-	addr := ":" + s.cfg.Port
+// ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	srv := &http.Server{
+		Addr:              ":" + s.cfg.Port,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+
+	go s.runMaintenance(ctx)
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+
 	s.logger.Info("kintsugi portal listening", "url", fmt.Sprintf("http://localhost:%s", s.cfg.Port))
-	return http.ListenAndServe(addr, s.Handler())
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// runMaintenance periodically deletes stale sessions and old rate-limit state.
+func (s *Server) runMaintenance(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if n, err := s.store.DeleteStaleSessions(ctx, s.cfg.SessionIdleTimeout); err != nil {
+				s.logger.Error("failed to delete stale sessions", "error", err)
+			} else if n > 0 {
+				s.logger.Info("deleted stale sessions", "count", n)
+			}
+			s.logins.sweep()
+		}
+	}
 }

@@ -1,6 +1,6 @@
 module github.com/ccn8-caleb/kintsugi/portal
 
-go 1.22
+go 1.25
 
 require (
 	github.com/jackc/pgx/v5 v5.7.2

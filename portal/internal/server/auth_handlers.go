@@ -21,21 +21,30 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := s.store.AuthenticatePassword(r.Context(), strings.TrimSpace(req.Email), req.Password)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	ip := clientIP(r)
+	if wait := s.logins.retryAfter(email, ip); wait > 0 {
+		writeTooManyAttempts(w, wait)
+		return
+	}
+
+	user, err := s.store.AuthenticatePassword(r.Context(), email, req.Password)
 	if err != nil {
 		s.logger.Error("auth lookup failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "authentication error")
 		return
 	}
 	if user == nil {
+		s.logins.fail(email, ip)
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-
 	if !s.verifyTOTP(user.TOTPSecret, req.TOTP) {
+		s.logins.fail(email, ip)
 		writeError(w, http.StatusUnauthorized, "invalid 2FA authenticator code")
 		return
 	}
+	s.logins.succeed(email)
 
 	token := auth.RandomToken()
 	if err := s.store.CreateSession(r.Context(), user.ID, token, sessionTTL); err != nil {
@@ -45,14 +54,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordAudit(r, user.Email, "auth.login", "portal", "all", map[string]any{"role": user.Role})
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(sessionTTL.Seconds()),
-	})
+	s.setSessionCookie(w, token, int(sessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, map[string]string{"status": "authenticated"})
 }
 
@@ -60,8 +62,21 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		_ = s.store.DeleteSession(r.Context(), c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	s.setSessionCookie(w, "", -1)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
+}
+
+// setSessionCookie writes (maxAge > 0) or clears (maxAge < 0) the session cookie.
+func (s *Server) setSessionCookie(w http.ResponseWriter, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   maxAge,
+	})
 }
 
 // handleAuthConfig is public: the login page uses it to adjust its UI.

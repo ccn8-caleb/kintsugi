@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/ccn8-caleb/kintsugi/portal"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
@@ -22,7 +24,9 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	ctx := context.Background()
+	// Cancelled on Ctrl-C / SIGTERM so the server can shut down gracefully.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	cfg, err := config.Load(logger)
 	if err != nil {
@@ -44,5 +48,5 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	return server.New(cfg, store, logger, ui).ListenAndServe()
+	return server.New(cfg, store, logger, ui).ListenAndServe(ctx)
 }
