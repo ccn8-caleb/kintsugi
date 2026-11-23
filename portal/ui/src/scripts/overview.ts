@@ -5,6 +5,7 @@ import {
   showCommandDrawer,
   type OverviewResponse,
 } from '../lib/api';
+import { html, setHtml } from '../lib/html';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
@@ -24,10 +25,11 @@ function render(): void {
     (c) => envFilter === 'all' || c.environment === envFilter
   );
   const clusterTbody = document.getElementById('cluster-tbody')!;
-  clusterTbody.innerHTML = filteredClusters
-    .map((c) => {
+  setHtml(
+    clusterTbody,
+    filteredClusters.map((c) => {
       const pillClass = c.status === 'healthy' ? 'pill-ok' : 'pill-sleep';
-      return `
+      return html`
         <tr>
           <td><strong>${c.name}</strong> <span class="muted">(${c.environment})</span></td>
           <td><span class="pill ${pillClass}">${c.status}</span></td>
@@ -39,7 +41,7 @@ function render(): void {
         </tr>
       `;
     })
-    .join('');
+  );
 
   clusterTbody.querySelectorAll<HTMLButtonElement>('button[data-connect]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -58,39 +60,40 @@ function render(): void {
   const snapshots = (current.fleetSnapshots ?? []).filter(
     (s) => envFilter === 'all' || s.environment === envFilter
   );
-  fleetTbody.innerHTML =
+  setHtml(
+    fleetTbody,
     snapshots.length === 0
-      ? `<tr><td colspan="4" class="muted">No alignment snapshots yet. <a href="/audits">Run an audit scan →</a></td></tr>`
-      : snapshots
-          .map((s) => {
-            const pillClass = s.alignmentState === 'aligned' ? 'pill-ok' : 'pill-fail';
-            return `
-              <tr>
-                <td><strong>${s.clusterName}</strong></td>
-                <td><code>${s.desiredRevision}</code></td>
-                <td><code>${s.observedRevision}</code></td>
-                <td><span class="pill ${pillClass}">${s.alignmentState}</span></td>
-              </tr>
-            `;
-          })
-          .join('');
+      ? html`<tr><td colspan="4" class="muted">No alignment snapshots yet. <a href="/audits">Run an audit scan →</a></td></tr>`
+      : snapshots.map((s) => {
+          const pillClass = s.alignmentState === 'aligned' ? 'pill-ok' : 'pill-fail';
+          return html`
+            <tr>
+              <td><strong>${s.clusterName}</strong></td>
+              <td><code>${s.desiredRevision}</code></td>
+              <td><code>${s.observedRevision}</code></td>
+              <td><span class="pill ${pillClass}">${s.alignmentState}</span></td>
+            </tr>
+          `;
+        })
+  );
 
   // Watched Containers
   const containers = current.dockerWatch?.containers ?? [];
   document.getElementById('docker-daemon-status')!.textContent =
     current.dockerWatch?.daemonStatus ?? `${containers.length} watched`;
   const grid = document.getElementById('watched-containers-grid')!;
-  grid.innerHTML = containers
-    .map(
-      (c) => `
-      <div class="container-tile">
-        <div class="container-tile-name">${c.name}</div>
-        <span class="pill ${c.state === 'running' ? 'pill-ok' : 'pill-sleep'}">${c.tier} · ${c.state}</span>
-        <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
-      </div>
-    `
+  setHtml(
+    grid,
+    containers.map(
+      (c) => html`
+        <div class="container-tile">
+          <div class="container-tile-name">${c.name}</div>
+          <span class="pill ${c.state === 'running' ? 'pill-ok' : 'pill-sleep'}">${c.tier} · ${c.state}</span>
+          <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
+        </div>
+      `
     )
-    .join('');
+  );
 
   grid.querySelectorAll<HTMLButtonElement>('button[data-logs]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -101,19 +104,19 @@ function render(): void {
 
   // Latest 5 Audits
   const auditTbody = document.getElementById('audit-tbody')!;
-  auditTbody.innerHTML = (current.auditLogs ?? [])
-    .slice(0, 5)
-    .map(
-      (a) => `
-      <tr>
-        <td class="muted">${new Date(a.createdAt).toLocaleString()}</td>
-        <td>${a.actorEmail}</td>
-        <td><code>${a.action}</code></td>
-        <td><code>${a.target}</code></td>
-      </tr>
-    `
+  setHtml(
+    auditTbody,
+    (current.auditLogs ?? []).slice(0, 5).map(
+      (a) => html`
+        <tr>
+          <td class="muted">${new Date(a.createdAt).toLocaleString()}</td>
+          <td>${a.actorEmail}</td>
+          <td><code>${a.action}</code></td>
+          <td><code>${a.target}</code></td>
+        </tr>
+      `
     )
-    .join('');
+  );
 }
 
 bindSharedShellEvents(() => state, render);

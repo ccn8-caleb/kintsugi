@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/hex"
@@ -32,7 +33,29 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	ctx := context.Background()
 
-	dbURL := envOrDefault("DATABASE_URL", "postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_portal?sslmode=disable")
+	// Dev mode is the only way to run with the well-known local credentials below
+	// or with the 2FA bypass. Outside dev mode, missing secrets are fatal.
+	devMode := os.Getenv("KINTSUGI_DEV_MODE") == "true"
+	bypass2FA := os.Getenv("DEV_BYPASS_2FA") == "true"
+	if bypass2FA && !devMode {
+		logger.Error("DEV_BYPASS_2FA=true requires KINTSUGI_DEV_MODE=true")
+		os.Exit(1)
+	}
+
+	secrets := newSecretLoader(logger, devMode)
+	adminPass := secrets.get("ADMIN_PASSWORD", "kintsugi-dev")
+	adminTOTP := secrets.get("ADMIN_TOTP_SECRET", "JBSWY3DPEHPK3PXP")
+	cliToken := secrets.get("CLI_API_TOKEN", "kintsugi-local-cli-token")
+	dbURL := secrets.get("DATABASE_URL", "postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_portal?sslmode=disable")
+	if len(secrets.missing) > 0 {
+		logger.Error("required secrets are not set (set them, or set KINTSUGI_DEV_MODE=true to use local dev defaults)",
+			"missing", secrets.missing)
+		os.Exit(1)
+	}
+	if bypass2FA {
+		logger.Warn("2FA bypass is enabled: the code 000000 is accepted for every user")
+	}
+
 	store, err := db.NewStore(ctx, dbURL)
 	if err != nil {
 		logger.Error("failed to initialize postgres store", "error", err)
@@ -41,8 +64,6 @@ func main() {
 	defer store.Close()
 
 	adminEmail := envOrDefault("ADMIN_EMAIL", "admin@kintsugi.local")
-	adminPass := envOrDefault("ADMIN_PASSWORD", "kintsugi-dev")
-	adminTOTP := envOrDefault("ADMIN_TOTP_SECRET", "JBSWY3DPEHPK3PXP")
 	if err := store.EnsureBootstrapAdmin(ctx, adminEmail, adminPass, adminTOTP); err != nil {
 		logger.Error("failed to bootstrap admin user", "error", err)
 		os.Exit(1)
@@ -84,8 +105,7 @@ func main() {
 			return
 		}
 
-		devBypass := os.Getenv("DEV_BYPASS_2FA") == "true"
-		valid2FA := verifyTOTP(user.TOTPSecret, req.TOTP, time.Now()) || (devBypass && req.TOTP == "000000")
+		valid2FA := verifyTOTP(user.TOTPSecret, req.TOTP, time.Now()) || (bypass2FA && req.TOTP == "000000")
 		if !valid2FA {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid 2FA authenticator code"})
 			return
@@ -112,9 +132,9 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /api/v1/auth/config", func(w http.ResponseWriter, r *http.Request) {
-		twoFaEnforced := os.Getenv("DEV_BYPASS_2FA") != "true"
 		writeJSON(w, http.StatusOK, map[string]any{
-			"twoFaEnforced": twoFaEnforced,
+			"twoFaEnforced": !bypass2FA,
+			"devMode":       devMode,
 		})
 	})
 
@@ -129,8 +149,7 @@ func main() {
 	// 2. Protected Control-Tower Overview + Persistent Audit Log + Policy Compliance
 	mux.HandleFunc("GET /api/v1/overview", require2FA(store, func(w http.ResponseWriter, r *http.Request) {
 		user := r.Context().Value(userCtxKey).(*db.User)
-		devBypass := os.Getenv("DEV_BYPASS_2FA") == "true"
-		twoFaEnforced := !devBypass && user.TOTPEnabled
+		twoFaEnforced := !bypass2FA && user.TOTPEnabled
 
 		audits, err := store.ListRecentAudits(r.Context(), 15)
 		if err != nil {
@@ -243,9 +262,8 @@ func main() {
 
 	// 5. Two-Way CLI / Go Audit Reporter Endpoint
 	mux.HandleFunc("POST /api/v1/cli/report", func(w http.ResponseWriter, r *http.Request) {
-		expectedToken := envOrDefault("CLI_API_TOKEN", "kintsugi-local-cli-token")
 		authHeader := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if authHeader == "" || authHeader != expectedToken {
+		if subtle.ConstantTimeCompare([]byte(authHeader), []byte(cliToken)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid CLI bearer token"})
 			return
 		}
@@ -442,6 +460,31 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+// secretLoader reads required secrets from the environment. In dev mode a missing
+// value falls back to a well-known local default (with a warning); otherwise it is
+// recorded in missing so startup can fail with one message listing everything.
+type secretLoader struct {
+	logger  *slog.Logger
+	devMode bool
+	missing []string
+}
+
+func newSecretLoader(logger *slog.Logger, devMode bool) *secretLoader {
+	return &secretLoader{logger: logger, devMode: devMode}
+}
+
+func (l *secretLoader) get(key, devDefault string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	if !l.devMode {
+		l.missing = append(l.missing, key)
+		return ""
+	}
+	l.logger.Warn("using insecure local dev default", "var", key)
+	return devDefault
 }
 
 func envOrDefault(k, fallback string) string {

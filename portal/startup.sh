@@ -8,4 +8,4 @@ go mod tidy
 npm --prefix ui run build
 
 # 4. Run the portal (auto-applies 001_init.sql and seeds admin@kintsugi.local)
-DEV_BYPASS_2FA=true go run ./cmd/server
+KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server

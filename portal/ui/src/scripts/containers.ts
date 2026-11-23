@@ -6,6 +6,7 @@ import {
   showCommandDrawer,
   type OverviewResponse,
 } from '../lib/api';
+import { html, joinHtml, setHtml } from '../lib/html';
 
 let state: OverviewResponse | null = null;
 
@@ -17,17 +18,23 @@ function render(): void {
 
   const tbody = document.getElementById('containers-detail-tbody')!;
   if (containers.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="muted">No containers with <code>kintsugi.watch=true</code> detected.</td></tr>`;
+    setHtml(
+      tbody,
+      html`<tr><td colspan="7" class="muted">No containers with <code>kintsugi.watch=true</code> detected.</td></tr>`
+    );
     return;
   }
 
-  tbody.innerHTML = containers
-    .map((c) => {
+  setHtml(
+    tbody,
+    containers.map((c) => {
       const pillClass = c.state === 'running' ? 'pill-ok' : 'pill-sleep';
-      const labelsHtml = Object.entries(c.labels ?? {})
-        .map(([k, v]) => `<code>${k}=${v}</code>`)
-        .join(' ');
-      return `
+      const labelEntries = Object.entries(c.labels ?? {});
+      const labelsHtml =
+        labelEntries.length > 0
+          ? joinHtml(labelEntries.map(([k, v]) => html`<code>${k}=${v}</code>`), ' ')
+          : html`<span class="muted">—</span>`;
+      return html`
         <tr>
           <td>
             <strong>${c.name}</strong>
@@ -36,7 +43,7 @@ function render(): void {
           <td>${c.tier}</td>
           <td><code>${c.image}</code></td>
           <td class="mono" style="font-size: 0.78rem;">${formatPorts(c.ports)}</td>
-          <td style="font-size: 0.75rem;">${labelsHtml || '<span class="muted">—</span>'}</td>
+          <td style="font-size: 0.75rem;">${labelsHtml}</td>
           <td>
             <span class="pill ${pillClass}">${c.state}</span>
             <div class="muted" style="font-size: 0.72rem;">${c.status}</div>
@@ -49,7 +56,7 @@ function render(): void {
         </tr>
       `;
     })
-    .join('');
+  );
 
   tbody.querySelectorAll<HTMLButtonElement>('button[data-inspect-container]').forEach((btn) => {
     btn.addEventListener('click', () => {

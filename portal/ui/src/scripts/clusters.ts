@@ -6,6 +6,7 @@ import {
   showCommandDrawer,
   type OverviewResponse,
 } from '../lib/api';
+import { html, setHtml } from '../lib/html';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
@@ -24,12 +25,13 @@ function render(): void {
     .sort((a, b) => (sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name)));
 
   const tbody = document.getElementById('cluster-tbody')!;
-  tbody.innerHTML = filtered
-    .map((c) => {
+  setHtml(
+    tbody,
+    filtered.map((c) => {
       const vscodeUri = buildVscodeFileUri(c.overlayPath);
       const grafanaUrl = `${current.grafanaBaseUrl}/d/k8s-cluster?var-cluster=${encodeURIComponent(c.name)}`;
       const pillClass = c.status === 'healthy' ? 'pill-ok' : 'pill-sleep';
-      return `
+      return html`
         <tr>
           <td>
             <strong>${c.name}</strong>
@@ -48,7 +50,7 @@ function render(): void {
         </tr>
       `;
     })
-    .join('');
+  );
 
   tbody.querySelectorAll<HTMLButtonElement>('button[data-connect]').forEach((btn) => {
     btn.addEventListener('click', () => {

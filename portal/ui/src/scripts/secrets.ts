@@ -5,6 +5,7 @@ import {
   getSelectedEnv,
   type OverviewResponse,
 } from '../lib/api';
+import { html, setHtml } from '../lib/html';
 import { openSecretRotateModal } from '../lib/modal';
 
 let state: OverviewResponse | null = null;
@@ -20,24 +21,27 @@ function render(): void {
   const envFilter = getSelectedEnv();
 
   const configsTbody = document.getElementById('configs-tbody')!;
-  configsTbody.innerHTML = current.configs
-    .filter((cfg) => envFilter === 'all' || cfg.environment === envFilter)
-    .map((cfg) => `<tr><td><code>${cfg.key}</code></td><td>${cfg.environment}</td><td>${cfg.value}</td></tr>`)
-    .join('');
+  setHtml(
+    configsTbody,
+    current.configs
+      .filter((cfg) => envFilter === 'all' || cfg.environment === envFilter)
+      .map((cfg) => html`<tr><td><code>${cfg.key}</code></td><td>${cfg.environment}</td><td>${cfg.value}</td></tr>`)
+  );
 
   const secretsTbody = document.getElementById('secrets-tbody')!;
-  secretsTbody.innerHTML = current.secrets
-    .map(
-      (sec) => `
-      <tr>
-        <td><code>${sec.key}</code></td>
-        <td class="muted">${sec.vaultPath}</td>
-        <td><span class="pill pill-ok">${sec.esoStatus}</span></td>
-        <td><button type="button" class="btn-ceramic" data-rotate="${sec.key}">Rotate</button></td>
-      </tr>
-    `
+  setHtml(
+    secretsTbody,
+    current.secrets.map(
+      (sec) => html`
+        <tr>
+          <td><code>${sec.key}</code></td>
+          <td class="muted">${sec.vaultPath}</td>
+          <td><span class="pill pill-ok">${sec.esoStatus}</span></td>
+          <td><button type="button" class="btn-ceramic" data-rotate="${sec.key}">Rotate</button></td>
+        </tr>
+      `
     )
-    .join('');
+  );
 
   secretsTbody.querySelectorAll<HTMLButtonElement>('button[data-rotate]').forEach((btn) => {
     btn.addEventListener('click', async () => {

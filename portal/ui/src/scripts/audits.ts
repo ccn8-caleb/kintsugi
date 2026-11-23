@@ -5,6 +5,7 @@ import {
   getSelectedEnv,
   type OverviewResponse,
 } from '../lib/api';
+import { html, joinHtml, setHtml } from '../lib/html';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
@@ -26,25 +27,25 @@ function render(): void {
     (s) => envFilter === 'all' || s.environment === envFilter
   );
 
-  fleetTbody.innerHTML =
+  setHtml(
+    fleetTbody,
     snapshots.length === 0
-      ? `<tr><td colspan="6" class="muted">No fleet alignment snapshots recorded yet. Click <strong>↻ Run Audit Scan</strong> or run <code>kintsugi-audit</code>.</td></tr>`
-      : snapshots
-          .map((s) => {
-            const isAligned = s.alignmentState === 'aligned' && s.desiredRevision === s.observedRevision;
-            const pillClass = isAligned ? 'pill-ok' : s.alignmentState === 'sleeping' ? 'pill-sleep' : 'pill-fail';
-            return `
-              <tr>
-                <td><strong>${s.clusterName}</strong> <span class="muted">(K8s ${s.k8sVersion})</span></td>
-                <td>${s.environment}</td>
-                <td><code>${s.desiredRevision}</code></td>
-                <td><code>${s.observedRevision}</code></td>
-                <td><span class="pill ${pillClass}">${s.alignmentState}</span></td>
-                <td class="muted">${new Date(s.recordedAt).toLocaleString()}</td>
-              </tr>
-            `;
-          })
-          .join('');
+      ? html`<tr><td colspan="6" class="muted">No fleet alignment snapshots recorded yet. Click <strong>↻ Run Audit Scan</strong> or run <code>kintsugi-audit</code>.</td></tr>`
+      : snapshots.map((s) => {
+          const isAligned = s.alignmentState === 'aligned' && s.desiredRevision === s.observedRevision;
+          const pillClass = isAligned ? 'pill-ok' : s.alignmentState === 'sleeping' ? 'pill-sleep' : 'pill-fail';
+          return html`
+            <tr>
+              <td><strong>${s.clusterName}</strong> <span class="muted">(K8s ${s.k8sVersion})</span></td>
+              <td>${s.environment}</td>
+              <td><code>${s.desiredRevision}</code></td>
+              <td><code>${s.observedRevision}</code></td>
+              <td><span class="pill ${pillClass}">${s.alignmentState}</span></td>
+              <td class="muted">${new Date(s.recordedAt).toLocaleString()}</td>
+            </tr>
+          `;
+        })
+  );
 
   // 2. Tagging & Label Policy Findings
   const counts = current.compliance?.counts ?? { passing: 0, drifted: 0, violations: 0 };
@@ -60,58 +61,60 @@ function render(): void {
     return true;
   });
 
-  findingsTbody.innerHTML =
+  setHtml(
+    findingsTbody,
     filteredFindings.length === 0
-      ? `<tr><td colspan="5" class="muted">No policy findings match the current filter.</td></tr>`
-      : filteredFindings
-          .map((f) => {
-            const pillClass =
-              f.status === 'pass' ? 'pill-ok' : f.status === 'drift' ? 'pill-sleep' : 'pill-fail';
-            const missingText =
-              f.missingKeys && f.missingKeys.length > 0
-                ? f.missingKeys.map((k) => `<code>${k}</code>`).join(', ')
-                : '<span class="muted">—</span>';
-            const isRepoFile = f.resourceKind === 'gitops_manifest' || f.resourceKind === 'terraform_file';
-            const actionHtml = isRepoFile
-              ? `<a href="${buildVscodeFileUri(f.resourceName)}" class="btn-ceramic">Open in VSCode ↗</a>`
-              : `<span class="muted">${f.source}</span>`;
+      ? html`<tr><td colspan="5" class="muted">No policy findings match the current filter.</td></tr>`
+      : filteredFindings.map((f) => {
+          const pillClass =
+            f.status === 'pass' ? 'pill-ok' : f.status === 'drift' ? 'pill-sleep' : 'pill-fail';
+          const missingText =
+            f.missingKeys && f.missingKeys.length > 0
+              ? joinHtml(f.missingKeys.map((k) => html`<code>${k}</code>`), ', ')
+              : html`<span class="muted">—</span>`;
+          const isRepoFile = f.resourceKind === 'gitops_manifest' || f.resourceKind === 'terraform_file';
+          const actionHtml = isRepoFile
+            ? html`<a href="${buildVscodeFileUri(f.resourceName)}" class="btn-ceramic">Open in VSCode ↗</a>`
+            : html`<span class="muted">${f.source}</span>`;
 
-            return `
-              <tr>
-                <td>
-                  <code>${f.resourceName}</code>
-                  <div class="muted" style="font-size: 0.72rem;">${f.resourceKind} · ${f.environment}</div>
-                </td>
-                <td><code>${f.ruleId}</code></td>
-                <td><span class="pill ${pillClass}">${f.status}</span></td>
-                <td>${missingText}</td>
-                <td>${actionHtml}</td>
-              </tr>
-            `;
-          })
-          .join('');
+          return html`
+            <tr>
+              <td>
+                <code>${f.resourceName}</code>
+                <div class="muted" style="font-size: 0.72rem;">${f.resourceKind} · ${f.environment}</div>
+              </td>
+              <td><code>${f.ruleId}</code></td>
+              <td><span class="pill ${pillClass}">${f.status}</span></td>
+              <td>${missingText}</td>
+              <td>${actionHtml}</td>
+            </tr>
+          `;
+        })
+  );
 
   // 3. Full Audit Log
   const auditTbody = document.getElementById('audit-tbody')!;
-  auditTbody.innerHTML = (current.auditLogs ?? [])
-    .filter((a) => envFilter === 'all' || a.environment === envFilter || a.environment === 'all')
-    .map((a) => {
-      const isFailed = a.action === 'cli.run.failed';
-      const isPassed = a.action === 'cli.run.passed';
-      const pillClass = isFailed ? 'pill-fail' : isPassed ? 'pill-ok' : '';
-      const tail = typeof a.metadata?.output_tail === 'string' ? a.metadata.output_tail : '—';
-      return `
-        <tr>
-          <td class="muted">${new Date(a.createdAt).toLocaleString()}</td>
-          <td>${a.actorEmail}</td>
-          <td><span class="pill ${pillClass}">${a.action}</span></td>
-          <td><code>${a.target}</code></td>
-          <td>${a.environment}</td>
-          <td class="muted" style="font-size: 0.78rem;">${tail}</td>
-        </tr>
-      `;
-    })
-    .join('');
+  setHtml(
+    auditTbody,
+    (current.auditLogs ?? [])
+      .filter((a) => envFilter === 'all' || a.environment === envFilter || a.environment === 'all')
+      .map((a) => {
+        const isFailed = a.action === 'cli.run.failed';
+        const isPassed = a.action === 'cli.run.passed';
+        const pillClass = isFailed ? 'pill-fail' : isPassed ? 'pill-ok' : '';
+        const tail = typeof a.metadata?.output_tail === 'string' ? a.metadata.output_tail : '—';
+        return html`
+          <tr>
+            <td class="muted">${new Date(a.createdAt).toLocaleString()}</td>
+            <td>${a.actorEmail}</td>
+            <td><span class="pill ${pillClass}">${a.action}</span></td>
+            <td><code>${a.target}</code></td>
+            <td>${a.environment}</td>
+            <td class="muted" style="font-size: 0.78rem;">${tail}</td>
+          </tr>
+        `;
+      })
+  );
 }
 
 document.querySelectorAll<HTMLButtonElement>('button[data-policy-filter]').forEach((btn) => {
