@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 )
 
 // The dev-mode bypass code works only for connections from this machine
@@ -30,8 +31,8 @@ func TestBypass2FAOnlyFromLoopback(t *testing.T) {
 		if got := s.bypass2FA(r); got != want {
 			t.Errorf("bypass2FA from %s = %v, want %v", remote, got, want)
 		}
-		if got := s.verifyTOTP(r, "", "000000"); got != want {
-			t.Errorf("verifyTOTP(000000) from %s = %v, want %v", remote, got, want)
+		if got := s.checkTOTP(r, &db.User{}, "000000") == totpOK; got != want {
+			t.Errorf("checkTOTP(000000) from %s accepted = %v, want %v", remote, got, want)
 		}
 
 		// The login page only advertises the bypass where it works.
@@ -51,7 +52,7 @@ func TestBypass2FAOnlyFromLoopback(t *testing.T) {
 	off := &Server{cfg: config.Config{DevMode: true}}
 	r := httptest.NewRequest("POST", "/api/v1/auth/login", nil)
 	r.RemoteAddr = "127.0.0.1:51000"
-	if off.bypass2FA(r) || off.verifyTOTP(r, "", "000000") {
+	if off.bypass2FA(r) || off.checkTOTP(r, &db.User{}, "000000") == totpOK {
 		t.Error("bypass honoured although DEV_BYPASS_2FA is off")
 	}
 }

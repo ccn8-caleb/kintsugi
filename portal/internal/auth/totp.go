@@ -26,18 +26,28 @@ const (
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 // VerifyTOTP reports whether code is a valid RFC 6238 code for the base32 secret at time now.
+// It does not prevent reuse; callers that sign people in use MatchTOTP and
+// record the returned step (see db.Store.ClaimTOTPStep).
 func VerifyTOTP(base32Secret, code string, now time.Time) bool {
+	_, ok := MatchTOTP(base32Secret, code, now)
+	return ok
+}
+
+// MatchTOTP checks a code like VerifyTOTP and also returns the time step it
+// matched (Unix time / 30 s). A code is valid for up to three steps (90 s) to
+// tolerate clock drift, so recording the step is what makes codes single-use.
+func MatchTOTP(base32Secret, code string, now time.Time) (step int64, ok bool) {
 	key, err := b32.DecodeString(strings.ToUpper(strings.TrimSpace(base32Secret)))
 	if err != nil || len(key) == 0 || len(code) != totpDigits {
-		return false
+		return 0, false
 	}
 	counter := now.Unix() / totpPeriod
 	for offset := int64(-totpSkew); offset <= totpSkew; offset++ {
 		if subtle.ConstantTimeCompare([]byte(totpCode(key, counter+offset)), []byte(code)) == 1 {
-			return true
+			return counter + offset, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 // TOTPCode returns the code for a base32 secret at time now.

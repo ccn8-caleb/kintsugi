@@ -73,7 +73,8 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// No dev bypass here: enrollment must prove the authenticator app works.
-	if !auth.VerifyTOTP(inv.PendingTOTPSecret, strings.TrimSpace(req.TOTP), time.Now()) {
+	step, ok := auth.MatchTOTP(inv.PendingTOTPSecret, strings.TrimSpace(req.TOTP), time.Now())
+	if !ok {
 		writeError(w, http.StatusBadRequest, "authenticator code is incorrect; check the app and try again")
 		return
 	}
@@ -89,6 +90,10 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 	if !s.handleAcceptError(w, err) {
 		return
 	}
+	// The enrollment code signs the user in, so it is used up like a sign-in code.
+	if _, err := s.store.ClaimTOTPStep(r.Context(), user.ID, step); err != nil {
+		s.logger.Error("failed to record authenticator code use", "user", user.Email, "error", err)
+	}
 	s.recordAudit(r, user.Email, "invite.accept", user.Email, "all", map[string]any{"purpose": inv.Purpose, "method": "local"})
 	if !s.startSession(w, r, user.ID) {
 		return
@@ -98,7 +103,7 @@ func (s *Server) handleAcceptInvite(w http.ResponseWriter, r *http.Request) {
 
 // openInvite validates a token with per-IP failure limiting.
 func (s *Server) openInvite(w http.ResponseWriter, r *http.Request, token string) (db.Invite, bool) {
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	if wait := s.invites.retryAfter(ip); wait > 0 {
 		writeTooManyAttempts(w, wait)
 		return db.Invite{}, false

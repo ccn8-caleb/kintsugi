@@ -11,7 +11,7 @@ import (
 var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
-	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR",
+	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES",
 	"OIDC_ISSUER_URL", "OIDC_PROVIDERS",
 }
 
@@ -159,6 +159,10 @@ func TestInvalidSettings(t *testing.T) {
 		"dev mode on all interfaces":  {"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": "0.0.0.0"},
 		"dev mode on a tailnet IP":    {"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": "127.0.0.1,100.64.0.7"},
 		"LISTEN_ADDR not an IP":       prodEnv(map[string]string{"LISTEN_ADDR": "portal.example.com"}),
+		"trust every IPv4 address":    prodEnv(map[string]string{"TRUSTED_PROXIES": "0.0.0.0/0"}),
+		"trust every IPv6 address":    prodEnv(map[string]string{"TRUSTED_PROXIES": "10.0.1.0/24,::/0"}),
+		"proxy not an IP":             prodEnv(map[string]string{"TRUSTED_PROXIES": "traefik"}),
+		"proxy bad prefix":            prodEnv(map[string]string{"TRUSTED_PROXIES": "10.0.1.0/33"}),
 		"bad COOKIE_SECURE":           prodEnv(map[string]string{"COOKIE_SECURE": "maybe"}),
 		"bad idle timeout":            prodEnv(map[string]string{"SESSION_IDLE_TIMEOUT": "-5m"}),
 		"bad retention":               prodEnv(map[string]string{"AUDIT_RETENTION_DAYS": "0"}),
@@ -218,5 +222,25 @@ func TestOIDCProviders(t *testing.T) {
 	if m.ID != "microsoft" || m.DisplayName != "Microsoft 365" || m.SubjectClaim != "oid" || m.RequiredAMR != "" ||
 		m.ClientID != "client-microsoft" {
 		t.Errorf("microsoft: %+v", m)
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	setEnv(t, prodEnv(map[string]string{"TRUSTED_PROXIES": " 10.0.1.7/24, 192.168.1.5 ,::ffff:172.18.0.2, ::1"}))
+	cfg, err := load(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range cfg.TrustedProxies {
+		got = append(got, p.String())
+	}
+	if want := "10.0.1.0/24,192.168.1.5/32,172.18.0.2/32,::1/128"; strings.Join(got, ",") != want {
+		t.Errorf("TrustedProxies = %v, want %s", got, want)
+	}
+
+	setEnv(t, prodEnv(nil))
+	if cfg, _ := load(t); len(cfg.TrustedProxies) != 0 {
+		t.Errorf("TrustedProxies default = %v, want none", cfg.TrustedProxies)
 	}
 }

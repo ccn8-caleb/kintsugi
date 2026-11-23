@@ -37,6 +37,11 @@ type Config struct {
 	// anything else: its well-known credentials and the 2FA bypass must never be
 	// reachable from the network. Port forwarding to localhost still works.
 	ListenAddrs []string
+	// TrustedProxies are reverse proxies (IPs or CIDR ranges, TRUSTED_PROXIES,
+	// comma-separated) whose X-Forwarded-For header is believed, so login
+	// limits see the real client instead of the proxy. Empty = trust no one:
+	// the TCP peer is the client.
+	TrustedProxies []netip.Prefix
 	// PublicURL is the externally reachable base URL (no trailing slash), used
 	// to build invitation links and the OIDC redirect URL.
 	PublicURL   string
@@ -96,6 +101,11 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, err
 	}
 	cfg.ListenAddrs = addrs
+	proxies, err := trustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.TrustedProxies = proxies
 
 	cfg.CookieSecure = !cfg.DevMode
 	if v := os.Getenv("COOKIE_SECURE"); v != "" {
@@ -192,6 +202,39 @@ func listenAddrs(value string, devMode bool) ([]string, error) {
 		addrs = append(addrs, ip.String())
 	}
 	return addrs, nil
+}
+
+// trustedProxies parses TRUSTED_PROXIES: IP addresses or CIDR ranges.
+// Ranges that cover everything are refused: they would let any client set
+// its own address through X-Forwarded-For.
+func trustedProxies(value string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, p := range strings.Split(value, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		var prefix netip.Prefix
+		if strings.Contains(p, "/") {
+			parsed, err := netip.ParsePrefix(p)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP address or CIDR range", p)
+			}
+			prefix = parsed.Masked()
+		} else {
+			ip, err := netip.ParseAddr(p)
+			if err != nil {
+				return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not an IP address or CIDR range", p)
+			}
+			ip = ip.Unmap()
+			prefix = netip.PrefixFrom(ip, ip.BitLen())
+		}
+		if prefix.Bits() == 0 {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q would trust every address; list your proxy's address or network instead", p)
+		}
+		out = append(out, prefix)
+	}
+	return out, nil
 }
 
 // secretLoader reads required secrets. In dev mode a missing value falls back

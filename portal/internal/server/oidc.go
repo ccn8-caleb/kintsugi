@@ -114,7 +114,7 @@ func (s *Server) handleOIDCStart(w http.ResponseWriter, r *http.Request) {
 
 	st := db.OIDCLoginState{ProviderID: p.id, Nonce: auth.RandomToken(), CodeVerifier: oauth2.GenerateVerifier()}
 	if invite := strings.TrimSpace(r.PostFormValue("invite")); invite != "" {
-		ip := clientIP(r)
+		ip := s.clientIP(r)
 		if wait := s.invites.retryAfter(ip); wait > 0 {
 			s.ssoFail(w, r, p, "rate_limited", "invite attempts rate limited", nil)
 			return
