@@ -1,0 +1,173 @@
+// Package server wires the portal's HTTP routes, middleware and handlers.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
+)
+
+const sessionCookie = "kintsugi_session"
+
+type Server struct {
+	cfg    config.Config
+	store  *db.Store
+	logger *slog.Logger
+	ui     fs.FS // built Astro site (ui/dist)
+	logins *loginGuard
+	// invites limits invalid invitation-token guesses per client IP.
+	invites *failureLimiter
+	// docker reads local containers (cached briefly; see internal/docker).
+	docker *docker.Client
+	// sso lists the configured OIDC providers in display order (empty = SSO off).
+	sso []*ssoProvider
+}
+
+// New builds the server. When OIDC is configured it runs provider discovery,
+// so ctx must stay alive for the server's lifetime (signing keys refresh with it).
+func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) (*Server, error) {
+	s := &Server{
+		cfg: cfg, store: store, logger: logger, ui: ui,
+		logins:  newLoginGuard(),
+		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		docker:  docker.NewClientFromEnv(),
+	}
+	for _, pc := range cfg.OIDCProviders {
+		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
+		if err != nil {
+			return nil, err
+		}
+		s.sso = append(s.sso, p)
+		logger.Info("OIDC provider enabled", "provider", p.id, "issuer", pc.IssuerURL, "redirect_url", p.oauth.RedirectURL)
+	}
+	return s, nil
+}
+
+// Handler returns the fully routed HTTP handler with security middleware applied.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	})
+
+	// Authentication
+	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
+	mux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
+	mux.HandleFunc("POST /api/v1/auth/oidc/{provider}/start", s.handleOIDCStart)
+	mux.HandleFunc("GET /api/v1/auth/oidc/{provider}/callback", s.handleOIDCCallback)
+
+	// Dashboard data
+	mux.HandleFunc("GET /api/v1/me", s.requireSession(s.handleMe))
+	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
+	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
+	mux.HandleFunc("GET /api/v1/containers", s.requireRole(roleViewer, s.handleContainers))
+
+	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
+	mux.HandleFunc("GET /api/v1/cli/policy-rules", s.requireCLIToken(s.handleCLIPolicyRules))
+	mux.HandleFunc("POST /api/v1/cli/report", s.requireCLIToken(s.handleCLIReport))
+	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
+	mux.HandleFunc("GET /api/v1/audit/findings", s.requireRole(roleViewer, s.handleAuditFindings))
+	mux.HandleFunc("GET /api/v1/audit/log", s.requireRole(roleViewer, s.handleAuditLog))
+
+	// User administration (admin only; mutations also require step-up confirmation)
+	mux.HandleFunc("GET /api/v1/admin/users", s.requireRole(roleAdmin, s.handleListUsers))
+	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.requireRole(roleAdmin, s.handleUpdateUser))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset", s.requireRole(roleAdmin, s.handleResetUser))
+	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.requireRole(roleAdmin, s.handleDeleteUser))
+	mux.HandleFunc("POST /api/v1/admin/invites", s.requireRole(roleAdmin, s.handleCreateInvite))
+	mux.HandleFunc("DELETE /api/v1/admin/invites/{id}", s.requireRole(roleAdmin, s.handleRevokeInvite))
+
+	// Template builder: blocks and templates. Viewers see published versions and
+	// can preview them; operators create and edit drafts; admins publish.
+	for _, kind := range []struct{ name, path string }{{"block", "/api/v1/template-blocks"}, {"template", "/api/v1/templates"}} {
+		mux.HandleFunc("POST "+kind.path+"/{id}/submit", s.requireRole(roleOperator, s.transition(kind.name, "submit")))
+		mux.HandleFunc("POST "+kind.path+"/{id}/publish", s.requireRole(roleAdmin, s.transition(kind.name, "publish")))
+		mux.HandleFunc("POST "+kind.path+"/{id}/request-changes", s.requireRole(roleAdmin, s.transition(kind.name, "request-changes")))
+		mux.HandleFunc("POST "+kind.path+"/{id}/deprecate", s.requireRole(roleAdmin, s.transition(kind.name, "deprecate")))
+	}
+	mux.HandleFunc("GET /api/v1/template-blocks", s.requireRole(roleViewer, s.handleListBlocks))
+	mux.HandleFunc("GET /api/v1/template-blocks/{id}", s.requireRole(roleViewer, s.handleGetBlock))
+	mux.HandleFunc("POST /api/v1/template-blocks", s.requireRole(roleOperator, s.handleCreateBlock))
+	mux.HandleFunc("PUT /api/v1/template-blocks/{id}", s.requireRole(roleOperator, s.handleUpdateBlock))
+	mux.HandleFunc("POST /api/v1/template-blocks/{id}/new-version", s.requireRole(roleOperator, s.handleNewBlockVersion))
+	mux.HandleFunc("GET /api/v1/templates", s.requireRole(roleViewer, s.handleListTemplates))
+	mux.HandleFunc("GET /api/v1/templates/{id}", s.requireRole(roleViewer, s.handleGetTemplate))
+	mux.HandleFunc("POST /api/v1/templates", s.requireRole(roleOperator, s.handleCreateTemplate))
+	mux.HandleFunc("PUT /api/v1/templates/{id}", s.requireRole(roleOperator, s.handleUpdateTemplate))
+	mux.HandleFunc("POST /api/v1/templates/{id}/new-version", s.requireRole(roleOperator, s.handleNewTemplateVersion))
+	mux.HandleFunc("POST /api/v1/templates/preview", s.requireRole(roleViewer, s.handlePreview))
+
+	// Invitation acceptance (public; the one-time token is the credential)
+	mux.HandleFunc("POST /api/v1/invites/open", s.handleOpenInvite)
+	mux.HandleFunc("POST /api/v1/invites/accept", s.handleAcceptInvite)
+
+	// Static UI (session-gated except for the login page and assets)
+	mux.Handle("/", s.uiHandler())
+
+	// CSRF: reject state-changing cross-origin browser requests. Non-browser
+	// clients (the CLI) send no Origin/Sec-Fetch-Site headers and are allowed.
+	csrf := http.NewCrossOriginProtection()
+	return securityHeaders(csrf.Handler(mux))
+}
+
+// ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	srv := &http.Server{
+		Addr:              ":" + s.cfg.Port,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+
+	go s.runMaintenance(ctx)
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+
+	s.logger.Info("kintsugi portal listening", "url", fmt.Sprintf("http://localhost:%s", s.cfg.Port))
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// runMaintenance periodically deletes stale sessions and old rate-limit state.
+func (s *Server) runMaintenance(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if n, err := s.store.DeleteStaleSessions(ctx, s.cfg.SessionIdleTimeout); err != nil {
+				s.logger.Error("failed to delete stale sessions", "error", err)
+			} else if n > 0 {
+				s.logger.Info("deleted stale sessions", "count", n)
+			}
+			if runs, snaps, err := s.store.PruneAuditHistory(ctx, s.cfg.AuditRetention); err != nil {
+				s.logger.Error("failed to prune audit history", "error", err)
+			} else if runs+snaps > 0 {
+				s.logger.Info("pruned audit history", "runs", runs, "fleet_snapshots", snaps)
+			}
+			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
+				s.logger.Error("failed to delete expired OIDC login states", "error", err)
+			}
+			s.logins.sweep()
+			s.invites.sweep()
+		}
+	}
+}

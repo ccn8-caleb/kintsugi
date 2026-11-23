@@ -1,0 +1,116 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Audits & Policy" activePage="audits">
+  <div class="stack-col">
+    <!-- Latest scan per source and environment: these make up the current state below -->
+    <section class="card">
+      <div class="section-heading">
+        <span>Latest Scans</span>
+        <button type="button" id="run-audit-btn" class="btn-ceramic">↻ Run Audit Scan</button>
+      </div>
+      <p class="muted intro">
+        The newest scan from each source (portal or <code>kintsugi-audit</code> CLI) and environment. Findings below come from these scans.
+      </p>
+      <p id="run-audit-status" class="muted" role="status" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>Env</th>
+              <th>When</th>
+              <th>Repository</th>
+              <th>Result</th>
+              <th>Summary &amp; Warnings</th>
+            </tr>
+          </thead>
+          <tbody id="runs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tagging & Label Policy Compliance -->
+    <section class="card">
+      <div class="section-heading">
+        <span>Tagging &amp; Label Policy Compliance</span>
+        <div class="btn-row" id="compliance-summary-pills">
+          <span class="pill pill-ok" id="pill-policy-pass">0 Passing</span>
+          <span class="pill pill-sleep" id="pill-policy-drift">0 Drift</span>
+          <span class="pill pill-fail" id="pill-policy-fail">0 Violations</span>
+        </div>
+      </div>
+
+      <div class="btn-row spaced-below">
+        <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="all">All</button>
+        <button type="button" class="btn-ceramic" data-policy-filter="issues">Issues Only</button>
+        <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="pass">Passing</button>
+        <span class="muted" id="findings-count"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Resource</th>
+              <th>Rule</th>
+              <th>Status</th>
+              <th>Missing</th>
+              <th>Notes</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="policy-findings-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Fleet Alignment Matrix -->
+    <section class="card">
+      <h3 class="section-heading">Fleet Alignment (Desired vs. Observed)</h3>
+      <p class="muted intro">
+        Git revision a cluster should run vs. what it reports, as uploaded by cluster integrations.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Cluster</th>
+              <th>Env</th>
+              <th>Desired Rev</th>
+              <th>Observed Rev</th>
+              <th>Alignment</th>
+              <th>Recorded</th>
+            </tr>
+          </thead>
+          <tbody id="fleet-alignment-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Audit log (paginated) -->
+    <section class="card">
+      <h3 class="section-heading">Audit Log</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Actor</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Env</th>
+              <th>Output / Details</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody"></tbody>
+        </table>
+      </div>
+      <div class="btn-row load-more-row">
+        <button type="button" id="audit-load-more" class="btn-ceramic btn-subtle" hidden>Load older entries</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="../scripts/audits.ts"></script>
+</ControlTowerLayout>

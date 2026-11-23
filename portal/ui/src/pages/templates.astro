@@ -1,0 +1,71 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Templates" activePage="templates">
+  <div class="stack-col">
+    <!-- Admins: versions waiting for review -->
+    <section class="card" id="review-section" hidden>
+      <h3 class="section-heading">Waiting for Review</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Kind</th><th>Version</th><th>Submitted by</th><th>Updated</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="review-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-heading">
+        <span>Templates</span>
+        <a href="/templates/edit" class="btn-ceramic" id="new-template-btn" hidden>+ New template</a>
+      </div>
+      <p class="muted intro">
+        Fill in a template's form to generate Terraform, Kubernetes and CI/CD files for your repository.
+      </p>
+      <div class="btn-row spaced-below">
+        <input type="search" id="template-search" placeholder="Search templates…" aria-label="Search templates" class="grow" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Template</th><th>Version</th><th>Status</th><th>Updated</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="templates-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-heading">
+        <span>Building Blocks</span>
+        <a href="/templates/blocks/edit" class="btn-ceramic" id="new-block-btn" hidden>+ New block</a>
+      </div>
+      <p class="muted intro">Reusable fragments that templates are assembled from.</p>
+      <div class="btn-row spaced-below">
+        <input type="search" id="block-search" placeholder="Search blocks…" aria-label="Search blocks" class="grow" />
+        <select id="block-category" aria-label="Filter by category">
+          <option value="">All categories</option>
+          <option value="kubernetes">Kubernetes</option>
+          <option value="terraform">Terraform</option>
+          <option value="cicd">CI/CD</option>
+          <option value="dockerfile">Dockerfile</option>
+          <option value="config">Config</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Block</th><th>Category</th><th>Format</th><th>Version</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="blocks-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <p id="library-error" class="form-error" role="status" hidden></p>
+  </div>
+
+  <script src="../scripts/templates.ts"></script>
+</ControlTowerLayout>

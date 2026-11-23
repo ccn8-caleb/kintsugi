@@ -1,0 +1,68 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Users & Access" activePage="admin">
+  <section class="card">
+    <h3 class="section-heading">Invite a User</h3>
+    <p class="muted intro">
+      Creates a one-time link (valid 24 hours). The new user sets their own password and authenticator;
+      you never see their credentials. Every change here asks for your authenticator code.
+    </p>
+    <form id="invite-form" class="btn-row invite-form">
+      <label class="field grow invite-email">
+        <span class="muted">Email</span>
+        <input type="email" id="invite-email" required autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="muted">Role</span>
+        <select id="invite-role">
+          <option value="viewer">Viewer — read-only</option>
+          <option value="operator" selected>Operator — run audits, rotate secrets</option>
+          <option value="admin">Admin — manage users</option>
+        </select>
+      </label>
+      <button type="submit" class="btn-ceramic">Create Invite Link</button>
+    </form>
+    <p id="admin-error" class="form-error" hidden></p>
+  </section>
+
+  <section class="card">
+    <h3 class="section-heading">Users</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>Sign-in</th>
+            <th>Status</th>
+            <th>Last Login</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="users-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3 class="section-heading">Pending Links</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Email</th>
+            <th>Type</th>
+            <th>Role</th>
+            <th>Created By</th>
+            <th>Expires</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="invites-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="../scripts/admin.ts"></script>
+</ControlTowerLayout>

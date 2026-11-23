@@ -37,7 +37,7 @@ export function openRepoSettingsModal(): Promise<boolean> {
   const currentRoot = getRepoRoot();
 
   fieldsEl.innerHTML = `
-    <label style="display: grid; gap: 0.3rem;">
+    <label class="field">
       <span class="muted">Local Host Operating System</span>
       <select id="modal-host-os">
         <option value="posix" ${currentOS === 'posix' ? 'selected' : ''}>Linux / macOS (POSIX — /home/...)</option>
@@ -45,7 +45,7 @@ export function openRepoSettingsModal(): Promise<boolean> {
       </select>
     </label>
 
-    <label style="display: grid; gap: 0.3rem;">
+    <label class="field">
       <span class="muted">Local Repository Root Path</span>
       <input
         type="text"
@@ -56,7 +56,7 @@ export function openRepoSettingsModal(): Promise<boolean> {
       />
     </label>
 
-    <div style="display: grid; gap: 0.25rem;">
+    <div class="field">
       <span class="muted">Generated VSCode URI Preview</span>
       <code id="modal-uri-preview" class="uri-preview-box"></code>
     </div>
@@ -133,17 +133,16 @@ export function openSecretRotateModal(secretKey: string, vaultPath: string): Pro
   submitBtn.textContent = 'Rotate Secret';
 
   fieldsEl.innerHTML = `
-    <label style="display: grid; gap: 0.3rem;">
+    <label class="field">
       <span class="muted">New Secret Value</span>
-      <div style="display: flex; gap: 0.45rem;">
+      <div class="inline-row">
         <input
           type="password"
           id="modal-secret-value"
-          class="mono"
           autocomplete="new-password"
           spellcheck="false"
           placeholder="Enter new credential value..."
-          style="flex: 1;"
+          class="mono grow"
           required
         />
         <button type="button" id="modal-toggle-secret" class="btn-ceramic btn-subtle">Show</button>
@@ -189,5 +188,148 @@ export function openSecretRotateModal(secretKey: string, vaultPath: string): Pro
 
     dialog.showModal();
     secretInput.focus();
+  });
+}
+
+/**
+ * Asks the user to confirm a sensitive action. When requireCode is true the
+ * user must enter a current authenticator code. Resolves to the code ('' when
+ * no code is required), or null if cancelled.
+ */
+export function openConfirmModal(opts: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  requireCode: boolean;
+}): Promise<string | null> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = opts.confirmLabel;
+  fieldsEl.innerHTML = opts.requireCode
+    ? `
+      <label class="field">
+        <span class="muted">Your authenticator code</span>
+        <input type="text" id="modal-confirm-code" class="mono" inputmode="numeric"
+          autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
+      </label>
+    `
+    : '';
+  const codeInput = document.getElementById('modal-confirm-code') as HTMLInputElement | null;
+
+  return new Promise((resolve) => {
+    const cleanup = (value: string | null) => {
+      fieldsEl.innerHTML = '';
+      form.onsubmit = null;
+      cancelBtn.onclick = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+
+    cancelBtn.onclick = () => cleanup(null);
+    closeXBtn.onclick = () => cleanup(null);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup(null);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      cleanup(codeInput ? codeInput.value.trim() : '');
+    };
+
+    dialog.showModal();
+    (codeInput ?? submitBtn).focus();
+  });
+}
+
+/** Shows a one-time link (e.g. an invitation) with a copy button. */
+export function openLinkModal(opts: { title: string; description: string; link: string }): Promise<void> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = 'Done';
+  cancelBtn.style.display = 'none';
+  fieldsEl.innerHTML = `
+    <div class="inline-row">
+      <input type="text" id="modal-link" class="mono grow" readonly />
+      <button type="button" id="modal-copy-link" class="btn-ceramic">Copy</button>
+    </div>
+  `;
+  const linkInput = document.getElementById('modal-link') as HTMLInputElement;
+  const copyBtn = document.getElementById('modal-copy-link') as HTMLButtonElement;
+  linkInput.value = opts.link;
+  copyBtn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(opts.link);
+    copyBtn.textContent = '✓ Copied';
+  });
+
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      linkInput.value = '';
+      fieldsEl.innerHTML = '';
+      cancelBtn.style.display = '';
+      form.onsubmit = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve();
+    };
+    closeXBtn.onclick = cleanup;
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup();
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      cleanup();
+    };
+
+    dialog.showModal();
+    linkInput.select();
+  });
+}
+/** Asks for a line of text (e.g. a review note). Resolves to the text, or null if cancelled. */
+export function openTextModal(opts: { title: string; description: string; label: string; confirmLabel: string }): Promise<string | null> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = opts.confirmLabel;
+  fieldsEl.innerHTML = `
+    <label class="field">
+      <span class="muted" id="modal-text-label"></span>
+      <textarea id="modal-text" rows="4" required></textarea>
+    </label>
+  `;
+  (document.getElementById('modal-text-label') as HTMLElement).textContent = opts.label;
+  const input = document.getElementById('modal-text') as HTMLTextAreaElement;
+
+  return new Promise((resolve) => {
+    const cleanup = (value: string | null) => {
+      fieldsEl.innerHTML = '';
+      form.onsubmit = null;
+      cancelBtn.onclick = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    cancelBtn.onclick = () => cleanup(null);
+    closeXBtn.onclick = () => cleanup(null);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup(null);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (text) cleanup(text);
+    };
+    dialog.showModal();
+    input.focus();
   });
 }

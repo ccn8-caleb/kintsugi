@@ -1,0 +1,18 @@
+slug: k8s-extra-labels
+name: Team & cost-centre labels
+category: kubernetes
+format: k8s-yaml
+description: >
+  Adds ownership labels (team, cost centre) to every object in the file, for
+  FinOps attribution. Place it after the objects it should label.
+placement:
+  mode: merge
+  path: metadata.labels
+parameters:
+  properties:
+    team: {type: string, title: Team, pattern: "^[a-z][a-z0-9-]{0,62}$"}
+    costCentre: {type: string, title: Cost centre, default: platform, pattern: "^[A-Za-z0-9_.-]{1,63}$"}
+  required: [team]
+body: |
+  kintsugi.io/team: {{% .team %}}
+  kintsugi.io/cost-centre: {{% .costCentre %}}

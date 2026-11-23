@@ -1,0 +1,38 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+import SampleBadge from '../components/SampleBadge.astro';
+---
+<ControlTowerLayout title="Clusters & GitOps" activePage="clusters">
+  <section class="card">
+    <div class="section-heading">
+      <span>Assigned Kubernetes Clusters &amp; GitOps Overlays <SampleBadge field="clusters" /></span>
+      <div class="btn-row">
+        <button type="button" id="sort-clusters-btn" class="btn-ceramic btn-subtle">Sort ⇅</button>
+        <a id="grafana-global-link" href="#" target="_blank" rel="noreferrer" class="btn-ceramic">
+          Grafana Explore ↗
+        </a>
+      </div>
+    </div>
+    <p class="muted intro">
+      Inspect cluster topology, jump directly to Flux Kustomization overlays in VSCode, or open pre-filtered Grafana dashboards.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Cluster</th>
+            <th>Environment</th>
+            <th>K8s Version</th>
+            <th>Nodes</th>
+            <th>GitOps Revision</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="cluster-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="../scripts/clusters.ts"></script>
+</ControlTowerLayout>

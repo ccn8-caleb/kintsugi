@@ -1,0 +1,65 @@
+---
+import BaseHead from '../components/BaseHead.astro';
+import KintsugiLogo from '../components/KintsugiLogo.astro';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- The invitation token is in the URL; never leak it via Referer. -->
+    <BaseHead title="Set Up Your Account" noReferrer />
+  </head>
+  <body>
+    <main class="auth-page">
+      <div class="card">
+        <div class="auth-page-head">
+          <KintsugiLogo size={32} showWordmark={true} />
+          <button id="theme-toggle" type="button" class="btn-ceramic">☀ Light</button>
+        </div>
+
+        <p id="invite-loading" class="muted">Checking your link…</p>
+        <p id="invite-error" class="form-error" hidden></p>
+
+        <div id="invite-body" hidden>
+          <h2 id="invite-heading" class="auth-title"></h2>
+          <p id="invite-summary" class="muted intro"></p>
+
+          <!-- One "Continue with …" button per configured OIDC provider (lib/sso.ts) -->
+          <div id="sso-section" class="form-stack" hidden>
+            <div id="sso-buttons" class="stack-sm"></div>
+            <p class="muted or-divider">or set a password and authenticator</p>
+          </div>
+
+          <form id="enroll-form" class="form-stack">
+            <label class="field">
+              <span class="muted">New password (at least 12 characters)</span>
+              <input type="password" id="new-password" autocomplete="new-password" minlength="12" required />
+            </label>
+            <label class="field">
+              <span class="muted">Confirm password</span>
+              <input type="password" id="confirm-password" autocomplete="new-password" minlength="12" required />
+            </label>
+
+            <div class="field">
+              <span class="muted">Scan this with an authenticator app (1Password, Google Authenticator, Authy, …)</span>
+              <img id="totp-qr" class="totp-qr" alt="Authenticator QR code" width="200" height="200" />
+              <details>
+                <summary class="muted">Can't scan? Enter this key manually</summary>
+                <code id="totp-secret" class="break-all"></code>
+              </details>
+            </div>
+
+            <label class="field">
+              <span class="muted">6-digit code from the app</span>
+              <input type="text" id="totp-code" class="mono" inputmode="numeric" autocomplete="one-time-code"
+                pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
+            </label>
+
+            <button type="submit" class="btn-ceramic btn-block">Finish Setup &amp; Sign In</button>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <script src="../scripts/invite.ts"></script>
+  </body>
+</html>

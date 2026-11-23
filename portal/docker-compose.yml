@@ -29,16 +29,25 @@ services:
       kintsugi.watch: "true"
       kintsugi.tier: "control-plane"
     ports:
-      - "8080:8080"
+      - "9500:9500"
     environment:
-      PORT: "8080"
+      PORT: "9500"
       DATABASE_URL: "postgres://kintsugi:localdevpassword@postgres:5432/kintsugi_portal?sslmode=disable"
+      KINTSUGI_DEV_MODE: "true"
       DEV_BYPASS_2FA: "true"
     depends_on:
       postgres:
         condition: service_healthy
+    # The image runs as a non-root user, so it needs the group that owns the
+    # Docker socket on this host to read container data:
+    #   DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) docker compose --profile container up
+    # (0 matches Docker Desktop.) Note: socket access lets the holder control
+    # Docker entirely; ":ro" does not restrict the API. For anything beyond local
+    # development, put a read-only socket proxy in front (see portal/README.md).
+    group_add:
+      - "${DOCKER_SOCKET_GID:-0}"
     volumes:
-    - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
 
 volumes:
   pgdata:

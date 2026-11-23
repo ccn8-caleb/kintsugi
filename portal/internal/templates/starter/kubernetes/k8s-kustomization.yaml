@@ -1,0 +1,19 @@
+slug: k8s-kustomization
+name: Kustomization (app base)
+category: kubernetes
+format: yaml
+description: >
+  kustomization.yaml listing an app's Deployment and Service. Add the
+  "HPA resource" block when the app has an autoscaler.
+placement:
+  mode: document
+parameters:
+  properties:
+    namespace: {type: string, title: Namespace, default: apps, pattern: "^[a-z][a-z0-9-]{0,62}$"}
+body: |
+  apiVersion: kustomize.config.k8s.io/v1beta1
+  kind: Kustomization
+  namespace: {{% .namespace %}}
+  resources:
+    - deployment.yaml
+    - service.yaml

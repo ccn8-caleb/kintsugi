@@ -1,11 +1,13 @@
-# 1. Start local PostgreSQL 17
-docker compose up -d
+#!/usr/bin/env bash
+# Local development: start Postgres, build the UI, and run the portal in dev mode.
+# Dev mode uses well-known local credentials and a 2FA bypass — local use only.
+set -euo pipefail
+cd "$(dirname "$0")"
 
-# 2. Download pgx/v5 & bcrypt dependencies and generate go.sum
-go mod tidy
+docker compose up -d --wait postgres
 
-# 3. Rebuild static Astro assets
+[ -d ui/node_modules ] || npm --prefix ui ci
 npm --prefix ui run build
 
-# 4. Run the portal (auto-applies 001_init.sql and seeds admin@kintsugi.local)
-DEV_BYPASS_2FA=true go run ./cmd/server
+echo "Portal: http://localhost:${PORT:-9500}  (admin@kintsugi.local / kintsugi-dev / code 000000)"
+KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true exec go run ./cmd/server

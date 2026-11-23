@@ -1,0 +1,129 @@
+# Kintsugi Portal
+
+The operator portal: a Go server that serves a JSON API and the Astro UI (embedded in the binary), backed by PostgreSQL.
+
+## Run it locally
+
+Requirements: Docker (with Compose), Go 1.26+, Node 22+.
+
+```sh
+./startup.sh
+```
+
+This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`.
+
+The same steps by hand:
+
+```sh
+docker compose up -d --wait postgres
+npm --prefix ui ci && npm --prefix ui run build    # the server embeds ui/dist
+KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server
+```
+
+For UI work with hot reload, keep the server running and start `npm --prefix ui run dev` (port 4321, proxies `/api` to the server).
+
+**Dev mode** fills in well-known local defaults for every secret and makes cookies work over plain HTTP. `DEV_BYPASS_2FA` accepts `000000` as an authenticator code. Never enable either outside your machine. Without dev mode, the server refuses to start until the required settings are provided.
+
+## Configuration
+
+Everything is configured with environment variables, all documented in [`.env.example`](./.env.example). The server does not read `.env` files itself:
+
+```sh
+cp .env.example .env    # edit it
+set -a; source .env; set +a
+go run ./cmd/server
+```
+
+Sign-in, roles, and Authentik / Microsoft 365 setup: [`../docs/authentication.md`](../docs/authentication.md).
+
+## Tests
+
+```sh
+# One-time: a separate database for integration tests (its schema is wiped on every run)
+docker exec kintsugi-postgres createdb -U kintsugi kintsugi_test
+
+KINTSUGI_TEST_DATABASE_URL='postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_test?sslmode=disable' \
+  go test ./...
+
+npm --prefix ui test         # front-end unit tests (Vitest)
+npm --prefix ui run build    # also type-checks the UI (astro check)
+
+# Browser tests (Playwright): build the UI, start the real portal on :9594 in dev
+# mode against its own database, and click through every page and the
+# template builder flows. One-time setup:
+#   docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e
+#   npx --prefix ui playwright install chromium
+npm --prefix ui run test:e2e
+```
+
+Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The tests refuse to run against a database whose name doesn't contain `test`. The OIDC tests run against an in-process mock identity provider.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `cmd/server` | Entry point: loads config, connects to the database, starts the server |
+| `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal |
+| `internal/config` | All settings, read once at startup (`config.go`, `oidc.go`) |
+| `internal/server` | HTTP routes (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
+| `internal/server/demo.go` | **Placeholder data** shown with a *Sample data* badge in the UI |
+| `internal/db` | PostgreSQL access; `migrations/` are applied automatically at startup |
+| `internal/auth` | TOTP and token helpers |
+| `internal/audit` | Policy scan (Docker labels, Kubernetes labels, Terraform tags) |
+| `internal/docker` | Reads containers labelled `kintsugi.watch=true` from the Docker socket |
+| `ui/src/pages` | One Astro page per route; `layouts/ControlTowerLayout.astro` is the shared frame |
+| `ui/src/scripts` | Per-page behaviour (`<page>.ts`) |
+| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode`; template builder: `catalog` (API client), `editor` (Monaco), `params` (forms and schema editor), `preview` |
+| `ui/e2e` | Playwright browser tests |
+| `internal/templates` | Template engine (render + merge) and the starter blocks (`starter/`) |
+
+### Front-end conventions
+
+- **Render HTML with `` html`…` `` and `setHtml()`** from `lib/html.ts`. Interpolated values are escaped automatically; never assign untrusted data to `innerHTML`.
+- **Page scripts render their own content only.** The header, sidebar, command drawer and mobile dock are handled by `lib/shell.ts`.
+- **Status colours come from `lib/status.ts`**, so the same state looks the same on every page.
+
+### Database migrations
+
+Add a new numbered file in `internal/db/migrations/` (e.g. `007_….sql`). Migrations run in filename order, once each, inside a transaction. Never edit a migration that has already been applied anywhere: add a new one.
+
+## Container image
+
+From the repository root:
+
+```sh
+docker build -f portal/Dockerfile -t kintsugi-portal .
+```
+
+The image is a distroless, non-root static binary listening on port 9500. `docker compose --profile container up` runs it against the local Postgres in dev mode.
+
+## Audits
+
+Policy rules live in the `policy_rules` table (seeded by migration `002`): they are the only definition of what is checked. The portal's **Run Audit Scan** and the `kintsugi-audit` CLI evaluate the same rules:
+
+| Scope | Checks | How |
+|---|---|---|
+| `k8s_label` | `metadata.labels` of every Kubernetes object under `gitops/` | YAML is parsed per object; kustomization files, patch files and templated (Helm) files are skipped |
+| `terraform_tag` | `tags` (`labels` for Google) of every resource under `infra/` or `terraform/` | HCL is parsed; tags may be literal, `local.*`, `merge(...)` or provider `default_tags`. Tags from variables or other functions can't be checked statically and are reported as drift, as are resources that set no tags (their type may not support tags) |
+| `docker_label` | labels of local containers that carry any `kintsugi.*` label or belong to `AUDIT_COMPOSE_PROJECTS` | Docker Engine API |
+
+A rule's **severity** decides the result for a failing resource: `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
+
+Each scan is stored as a **run**. The *current* findings are those of the latest run per source (`portal-scan`, `go-cli`) and environment, so fixed or deleted resources disappear on the next scan. Old runs are pruned after `AUDIT_RETENTION_DAYS`.
+
+### Audit CLI
+
+```sh
+go run ./cmd/kintsugi-audit -env development            # scan, print problems, upload to the portal
+go run ./cmd/kintsugi-audit -json                       # print the full report
+go run ./cmd/kintsugi-audit -no-docker                  # skip container checks (e.g. in CI)
+# -repo <path>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
+```
+
+The CLI fetches the rules from the portal, so it needs the portal to be reachable. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
+
+## Containers
+
+The portal reads containers from the Docker Engine API (`DOCKER_HOST`: a unix socket or plain `tcp://`; results are cached for 3 seconds). Containers labelled `kintsugi.watch=true` appear on **Platform Containers** with their health check result and exit code; the page explains when Docker can't be reached.
+
+Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy (allowing only `GET /containers/json`) in front and point `DOCKER_HOST` at it.

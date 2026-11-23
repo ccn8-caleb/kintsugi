@@ -1,0 +1,34 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Platform Containers" activePage="containers">
+  <section class="card">
+    <div class="section-heading">
+      <span>Self-Hosted Platform Containers</span>
+      <span id="docker-daemon-status"><span class="muted">checking…</span></span>
+    </div>
+    <p class="muted intro">
+      Read-only runtime telemetry for containers labeled <code>kintsugi.watch=true</code>. Switch between <code>docker logs</code>, <code>docker stats</code>, and <code>docker inspect</code> in the CLI drawer.
+    </p>
+    <!-- Shown when the portal can't read from Docker, with the reason -->
+    <p id="docker-daemon-message" class="form-error" role="status" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Container</th>
+            <th>Tier</th>
+            <th>Image</th>
+            <th>Ports</th>
+            <th>Labels</th>
+            <th>State / Health</th>
+            <th>Inspect &amp; CLI</th>
+          </tr>
+        </thead>
+        <tbody id="containers-detail-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="../scripts/containers.ts"></script>
+</ControlTowerLayout>

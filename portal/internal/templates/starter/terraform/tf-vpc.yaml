@@ -1,0 +1,71 @@
+slug: tf-vpc
+name: VPC with public and private subnets
+category: terraform
+format: hcl
+description: >
+  A VPC with DNS support, two public and two private subnets across two
+  availability zones, and an internet gateway. NAT is not included (add it
+  per environment; it has an hourly cost).
+placement:
+  mode: append
+parameters:
+  properties:
+    name: {type: string, title: Name, pattern: "^[a-z][a-z0-9-]{0,40}$"}
+    cidr: {type: string, title: VPC CIDR, default: 10.0.0.0/16, pattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/(1[6-9]|2[0-4])$"}
+    azA: {type: string, title: First availability zone, default: ap-northeast-1a}
+    azB: {type: string, title: Second availability zone, default: ap-northeast-1c}
+  required: [name]
+body: |
+  resource "aws_vpc" "main" {
+    cidr_block           = {{% hclString .cidr %}}
+    enable_dns_support   = true
+    enable_dns_hostnames = true
+    tags = {
+      Name = {{% hclString .name %}}
+    }
+  }
+
+  resource "aws_internet_gateway" "main" {
+    vpc_id = aws_vpc.main.id
+    tags = {
+      Name = "{{% .name %}}-igw"
+    }
+  }
+
+  resource "aws_subnet" "public_a" {
+    vpc_id                  = aws_vpc.main.id
+    cidr_block              = cidrsubnet(aws_vpc.main.cidr_block, 8, 0)
+    availability_zone       = {{% hclString .azA %}}
+    map_public_ip_on_launch = true
+    tags = {
+      Name = "{{% .name %}}-public-a"
+    }
+  }
+
+  resource "aws_subnet" "public_b" {
+    vpc_id                  = aws_vpc.main.id
+    cidr_block              = cidrsubnet(aws_vpc.main.cidr_block, 8, 1)
+    availability_zone       = {{% hclString .azB %}}
+    map_public_ip_on_launch = true
+    tags = {
+      Name = "{{% .name %}}-public-b"
+    }
+  }
+
+  resource "aws_subnet" "private_a" {
+    vpc_id            = aws_vpc.main.id
+    cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, 10)
+    availability_zone = {{% hclString .azA %}}
+    tags = {
+      Name = "{{% .name %}}-private-a"
+    }
+  }
+
+  resource "aws_subnet" "private_b" {
+    vpc_id            = aws_vpc.main.id
+    cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, 11)
+    availability_zone = {{% hclString .azB %}}
+    tags = {
+      Name = "{{% .name %}}-private-b"
+    }
+  }

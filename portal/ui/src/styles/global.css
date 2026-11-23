@@ -541,34 +541,6 @@ input {
   color: var(--text-muted);
 }
 
-/* ---------- Centralized Template Catalog Cards ---------- */
-.template-card {
-  border-radius: 11px;
-  padding: 0.95rem;
-  background:
-    radial-gradient(130% 90% at 12% 0%, rgba(168, 210, 255, 0.22) 0%, transparent 55%),
-    linear-gradient(180deg, var(--glaze-top) 0%, var(--glaze-bot) 100%);
-  border: 1px solid rgba(140, 188, 250, 0.36);
-  box-shadow: var(--shadow-tile);
-  color: #f0f6ff;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.template-card-head {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-weight: 700;
-  font-size: 0.92rem;
-}
-
-.template-card p {
-  margin: 0;
-  font-size: 0.78rem;
-  color: rgba(226, 238, 255, 0.82);
-}
-
 /* ---------- Configs & Secrets Split ---------- */
 .sub-split {
   display: grid;
@@ -738,4 +710,540 @@ pre {
   color: var(--accent);
   font-size: 0.76rem;
   word-break: break-all;
+}
+/* ---------- Utilities ---------- */
+/* Component display rules (e.g. .nav-item { display: flex }) must not override [hidden]. */
+[hidden] {
+  display: none !important;
+}
+
+.btn-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+.form-error {
+  color: var(--danger);
+  font-size: 0.84rem;
+  margin: 0.75rem 0 0;
+}
+
+/* ---------- Layout helpers (replacing repeated inline styles) ---------- */
+.intro {
+  margin-top: 0;
+}
+
+/* Secondary line under a table cell's main value. */
+.meta {
+  font-size: 0.72rem;
+}
+
+/* Label + control stacked vertically. */
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.form-stack {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.15rem;
+}
+
+.stack-sm {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.inline-row {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.grow {
+  flex: 1;
+}
+
+.btn-block {
+  width: 100%;
+  padding: 0.6rem;
+}
+
+/* "or use a password…" separator under SSO buttons. */
+.or-divider {
+  text-align: center;
+  margin: 0.85rem 0 0;
+}
+
+/* ---------- Page frame ---------- */
+.home-link {
+  text-decoration: none;
+  color: inherit;
+  display: inline-flex;
+}
+
+.session-label {
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.2rem;
+}
+
+.command-drawer {
+  margin-bottom: 1.25rem;
+  border-color: var(--rim-hover);
+}
+
+.command-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.command-drawer-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+#connect-prereq {
+  margin: 0.4rem 0 0;
+}
+
+.command-modes {
+  margin-top: 0.65rem;
+}
+
+.modal-card {
+  margin: 0;
+  width: min(460px, 92vw);
+}
+
+.modal-fields {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1rem 0;
+}
+
+.modal-actions {
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+/* ---------- Sign-in and invitation pages ---------- */
+.auth-page {
+  max-width: 460px;
+  margin: 8vh auto;
+  padding: 0 1rem;
+}
+
+.auth-page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.85rem;
+}
+
+.auth-footnote {
+  margin-top: 1.15rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--rim-side);
+  font-size: 0.76rem;
+}
+
+.totp-qr {
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+  justify-self: center;
+}
+
+.auth-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
+}
+
+.break-all {
+  word-break: break-all;
+}
+
+details > summary {
+  cursor: pointer;
+}
+
+/* ---------- Template catalog ---------- */
+.template-card {
+  padding: 1rem;
+}
+
+.template-desc {
+  margin: 0.35rem 0 0.75rem;
+}
+
+.template-foot {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.spaced-below {
+  margin-bottom: 0.8rem;
+}
+
+.invite-form {
+  align-items: flex-end;
+}
+
+.invite-email {
+  min-width: 14rem;
+}
+
+/* Placeholder-data marker (components/SampleBadge.astro). */
+.badge-sample {
+  margin-left: 0.4rem;
+  font-size: 0.68rem;
+  vertical-align: middle;
+  border-style: dashed;
+}
+
+/* ---------- Audits ---------- */
+.run-warnings {
+  margin-top: 0.35rem;
+}
+
+.run-warnings ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.load-more-row {
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+/* ---------- Template builder ---------- */
+.builder-split {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 900px) {
+  .builder-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pane-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.code-pane {
+  height: 460px;
+  border: 1px solid var(--rim-side);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.code-pane.tall {
+  height: 560px;
+}
+
+.file-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+
+.file-actions {
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.policy-panel {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.policy-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.schema-table input,
+.schema-table select {
+  width: 100%;
+  min-width: 4.5rem;
+}
+
+.schema-table td {
+  padding: 0.25rem 0.3rem;
+}
+
+/* Columns in builder layouts keep their content at the top instead of
+   stretching rows to the height of the neighbouring column. */
+.builder-split > .stack-col {
+  align-content: start;
+}
+
+.btn-ceramic:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+.fieldset {
+  border: 1px solid var(--rim-side);
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem 0.9rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.fieldset legend {
+  padding: 0 0.35rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.notice {
+  border-left: 3px solid var(--danger);
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-radius: 4px;
+}
+
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+/* Grid columns must be allowed to shrink below their content's width,
+   otherwise wide content (tables, long code lines) overflows into the
+   neighbouring column. */
+.builder-split > * {
+  min-width: 0;
+}
+
+.builder-split > .stack-col {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.builder-split.even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 1100px) {
+  .builder-split.even {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A fieldset used only to disable a group of inputs at once. */
+.plain-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* Fieldsets default to min-width: min-content and grid tracks to their widest
+   child; both let a wide table push the form under the next column. */
+.fieldset,
+.plain-fieldset {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- Template composer ---------- */
+.details-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.75rem;
+}
+
+.composer {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr) minmax(15rem, 1.2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .composer,
+  .details-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.composer > * {
+  min-width: 0;
+}
+
+.composer-palette,
+.composer-inspector {
+  border: 1px solid var(--rim-side);
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.palette-list {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.palette-heading {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 0.3rem;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--rim-side);
+  border-radius: 6px;
+  margin-bottom: 0.3rem;
+  font-size: 0.85rem;
+  cursor: grab;
+  background: var(--surface, transparent);
+}
+
+.palette-item[draggable='false'] {
+  cursor: default;
+}
+
+.palette-grip {
+  color: var(--text-muted);
+}
+
+.palette-add {
+  padding: 0.1rem 0.5rem;
+}
+
+.file-card {
+  border: 1px solid var(--rim-side);
+  border-radius: 10px;
+  padding: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.file-card-head {
+  margin-bottom: 0.4rem;
+}
+
+.instance-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.instance {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--rim-side);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.instance.selected {
+  border-color: var(--rim-hover);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rim-hover) 35%, transparent);
+}
+
+.instance.has-problem {
+  border-color: var(--danger);
+}
+
+.problem-dot {
+  color: var(--danger);
+}
+
+.drop-zone {
+  transition: background 0.15s ease;
+}
+
+#new-file-drop {
+  border: 1px dashed var(--rim-side);
+  border-radius: 10px;
+  padding: 0.9rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.drop-target {
+  background: color-mix(in srgb, var(--rim-hover) 14%, transparent);
+  outline: 2px dashed var(--rim-hover);
+  outline-offset: -2px;
+}
+
+.chip {
+  border: 1px solid var(--rim-side);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  padding: 0.05rem 0.55rem;
+  margin: 0.15rem 0.2rem 0 0;
+  font-family: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.notice-info {
+  border-left: 3px solid var(--rim-hover);
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.problem-list {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.code-pane.short {
+  height: 220px;
+}
+
+.preview-title {
+  margin-top: 1.25rem;
+}
+
+/* Panels keep content at the top when a neighbour is taller. */
+.fieldset,
+.sample-grid {
+  align-content: start;
+  align-items: start;
+}
+
+.schema-table input,
+.schema-table select {
+  min-width: 6rem;
+}
+
+.schema-table td:first-child input {
+  min-width: 7.5rem;
 }

@@ -1,0 +1,63 @@
+// Status → pill colour mapping, shared by every page so the same state always
+// looks the same.
+import { html, type SafeHtml } from './html';
+import type { DaemonStatus, FleetSnapshot, PolicyFinding, WatchedContainer } from './api';
+
+export type Tone = 'ok' | 'warn' | 'fail' | 'neutral';
+
+const TONE_CLASS: Record<Tone, string> = {
+  ok: 'pill-ok',
+  warn: 'pill-sleep',
+  fail: 'pill-fail',
+  neutral: '',
+};
+
+export function pill(label: string, tone: Tone): SafeHtml {
+  return html`<span class="pill ${TONE_CLASS[tone]}">${label}</span>`;
+}
+
+export const clusterTone = (status: string): Tone => (status === 'healthy' ? 'ok' : 'warn');
+
+/** A running container is only "ok" if its healthcheck (if any) passes; exit code 0 is a clean stop. */
+export function containerTone(c: Pick<WatchedContainer, 'state' | 'health' | 'exitCode'>): Tone {
+  if (c.state === 'running') {
+    if (c.health === 'unhealthy') return 'fail';
+    if (c.health === 'starting') return 'warn';
+    return 'ok';
+  }
+  if (c.state === 'exited') return c.exitCode === 0 ? 'neutral' : 'fail';
+  if (c.state === 'dead') return 'fail';
+  return 'warn'; // created, paused, restarting
+}
+
+/** Short label for a container's condition, e.g. "running · unhealthy" or "exited (137)". */
+export function containerLabel(c: Pick<WatchedContainer, 'state' | 'health' | 'exitCode'>): string {
+  if (c.state === 'exited' && c.exitCode !== undefined) return `exited (${c.exitCode})`;
+  return c.health ? `${c.state} · ${c.health}` : c.state;
+}
+
+export const daemonTone = (d: DaemonStatus): Tone => (d.state === 'connected' ? 'ok' : 'fail');
+
+/** Badge text for the Docker daemon, e.g. "3 watched of 12" or "unreachable". */
+export function daemonLabel(r: { daemon: DaemonStatus; totalScanned: number; containers: unknown[] }): string {
+  return r.daemon.state === 'connected' ? `${r.containers.length} watched of ${r.totalScanned}` : `Docker ${r.daemon.state}`;
+}
+
+export function findingTone(status: PolicyFinding['status']): Tone {
+  if (status === 'pass') return 'ok';
+  if (status === 'drift') return 'warn';
+  return 'fail';
+}
+
+export function alignmentTone(s: FleetSnapshot): Tone {
+  if (s.alignmentState === 'aligned' && s.desiredRevision === s.observedRevision) return 'ok';
+  if (s.alignmentState === 'sleeping') return 'warn';
+  return 'fail';
+}
+
+/** Audit actions ending in .passed / .failed (e.g. cli.run.failed) get a colour. */
+export function auditActionTone(action: string): Tone {
+  if (action.endsWith('.failed')) return 'fail';
+  if (action.endsWith('.passed')) return 'ok';
+  return 'neutral';
+}

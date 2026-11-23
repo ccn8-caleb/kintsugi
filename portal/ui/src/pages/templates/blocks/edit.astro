@@ -1,0 +1,112 @@
+---
+import ControlTowerLayout from '../../../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Block Editor" activePage="templates">
+  <section class="card">
+    <div class="section-heading">
+      <span><span id="block-title">New block</span> <span id="block-status"></span></span>
+      <div class="btn-row">
+        <a href="/templates" class="btn-ceramic btn-subtle">← Library</a>
+        <button type="button" class="btn-ceramic" id="save-btn">Save draft</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="submit-btn" hidden>Submit for review</button>
+        <button type="button" class="btn-ceramic" id="publish-btn" hidden>Publish</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="request-changes-btn" hidden>Request changes</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="new-version-btn" hidden>New version</button>
+      </div>
+    </div>
+    <p id="review-note" class="notice" hidden></p>
+    <p id="readonly-note" class="muted intro" hidden></p>
+    <div id="editor-errors" class="form-error" role="status" hidden></div>
+    <p id="save-status" class="muted meta" role="status"></p>
+
+    <div class="builder-split even">
+      <form id="block-form" class="stack-col" onsubmit="return false">
+       <fieldset class="plain-fieldset" id="block-fields" disabled>
+        <label class="field">
+          <span class="muted">Name *</span>
+          <input id="f-name" required maxlength="120" />
+        </label>
+        <label class="field">
+          <span class="muted">Slug * <small>(permanent identifier, e.g. k8s-pod-disruption-budget)</small></span>
+          <input id="f-slug" class="mono" required pattern="^[a-z][a-z0-9-]{1,62}$" spellcheck="false" />
+        </label>
+        <div class="inline-row">
+          <label class="field grow">
+            <span class="muted">Category</span>
+            <select id="f-category"></select>
+          </label>
+          <label class="field grow">
+            <span class="muted">Format</span>
+            <select id="f-format"></select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="muted">Description</span>
+          <textarea id="f-description" rows="3"></textarea>
+        </label>
+
+        <fieldset class="fieldset">
+          <legend>Placement: where the fragment goes</legend>
+          <label class="field">
+            <span class="muted">Mode</span>
+            <select id="f-mode"></select>
+          </label>
+          <div id="merge-fields" class="stack-sm">
+            <label class="field">
+              <span class="muted">Documents to merge into <small>(one key=value per line: kind, name, namespace, apiVersion; empty = all)</small></span>
+              <textarea id="f-select" rows="2" class="mono" placeholder="kind=Deployment"></textarea>
+            </label>
+            <label class="field">
+              <span class="muted">Path inside the document <small>(e.g. spec.template.spec.containers[*])</small></span>
+              <input id="f-path" class="mono" spellcheck="false" />
+            </label>
+          </div>
+          <label class="field" id="address-field">
+            <span class="muted">Blocks to merge into <small>(e.g. resource.aws_s3_bucket.*)</small></span>
+            <input id="f-address" class="mono" spellcheck="false" />
+          </label>
+          <label class="field" id="strategy-field">
+            <span class="muted">Strategy</span>
+            <select id="f-strategy">
+              <option value="">merge (conflicting values are errors)</option>
+              <option value="append">append (add to a list)</option>
+              <option value="replace">replace</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="muted">Requires blocks <small>(slugs that must come earlier in the file, comma-separated)</small></span>
+            <input id="f-requires" class="mono" spellcheck="false" />
+          </label>
+        </fieldset>
+
+        <fieldset class="fieldset">
+          <legend>Parameters</legend>
+          <p class="muted meta intro">Use them in the text as <code>{'{{% .name %}}'}</code>. Helpers: <code>yamlString</code>, <code>hclString</code>, <code>quote</code>, <code>lower</code>, <code>upper</code>, <code>default</code>.</p>
+          <div id="schema-editor"></div>
+        </fieldset>
+       </fieldset>
+      </form>
+
+      <div class="stack-col">
+        <div>
+          <h4 class="pane-title">Fragment</h4>
+          <div id="body-editor" class="code-pane tall" aria-label="Block text"></div>
+        </div>
+        <div>
+          <div class="section-heading">
+            <h4 class="pane-title">Preview</h4>
+            <label class="inline-row">
+              <span class="muted meta">inside</span>
+              <select id="preview-context" aria-label="Preview this block inside"></select>
+            </label>
+          </div>
+          <form id="sample-form" class="sample-grid" onsubmit="return false"></form>
+          <div id="preview-problems" class="form-error" hidden></div>
+          <div id="preview-editor" class="code-pane" aria-label="Preview output"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="../../../scripts/block-editor.ts"></script>
+</ControlTowerLayout>

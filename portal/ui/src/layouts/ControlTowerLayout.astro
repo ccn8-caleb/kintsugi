@@ -1,0 +1,133 @@
+---
+// Frame for every signed-in page: header, sidebar, command drawer, mobile dock
+// and the shared modal. Behaviour lives in lib/shell.ts.
+import BaseHead from '../components/BaseHead.astro';
+import KintsugiLogo from '../components/KintsugiLogo.astro';
+
+export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates' | 'admin';
+
+interface Props {
+  title: string;
+  activePage: ActivePage;
+}
+
+const { title, activePage } = Astro.props;
+
+const navItems: { page: ActivePage; href: string; label: string }[] = [
+  { page: 'overview', href: '/', label: '⌂ Overview' },
+  { page: 'clusters', href: '/clusters', label: '☸ Clusters' },
+  { page: 'containers', href: '/containers', label: '▤ Platform Containers' },
+  { page: 'audits', href: '/audits', label: '◈ Audits & Policy' },
+  { page: 'secrets', href: '/secrets', label: '⚷ Configs & Secrets' },
+  { page: 'templates', href: '/templates', label: '❐ Templates' },
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <BaseHead title={title} />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="mobile-menu-btn" type="button" class="btn-ceramic mobile-only" aria-label="Open navigation menu">☰</button>
+        <a href="/" class="home-link">
+          <KintsugiLogo size={32} showWordmark={true} badgeText="2FA Enforced" />
+        </a>
+      </div>
+
+      <div class="topbar-right">
+        <select id="env-filter" aria-label="Filter by environment">
+          <option value="all">All Envs</option>
+          <option value="development">Development</option>
+          <option value="staging">Staging</option>
+          <option value="production">Production</option>
+        </select>
+
+        <div class="repo-control-group hide-mobile" role="group" aria-label="Local repository path and host OS">
+          <button id="vscode-root-btn" type="button" class="btn-ceramic">Local Path</button>
+          <select id="host-os-select" aria-label="Local host operating system" title="Host OS path format">
+            <option value="posix">Linux / macOS</option>
+            <option value="windows">Windows</option>
+          </select>
+        </div>
+
+        <button id="theme-toggle" type="button" class="btn-ceramic" aria-label="Toggle color theme">☀ Light</button>
+        <button id="logout-btn" type="button" class="btn-ceramic" title="Sign out">↪</button>
+      </div>
+    </header>
+
+    <div id="drawer-backdrop" class="drawer-backdrop"></div>
+
+    <div class="app-shell">
+      <aside id="app-sidebar" class="sidebar" aria-label="Primary Navigation">
+        <nav class="nav-list">
+          {navItems.map((item) => (
+            <a href={item.href} class:list={['nav-item', { active: activePage === item.page }]}>{item.label}</a>
+          ))}
+          <!-- Shown to admins by lib/shell.ts; the server enforces access regardless -->
+          <a href="/admin" id="nav-admin" hidden class:list={['nav-item', { active: activePage === 'admin' }]}>⚙ Users &amp; Access</a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="session-label">Active Session</div>
+          <div id="operator-badge" class="mono">authenticating...</div>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <!-- Command drawer: shows a CLI command to copy or run in VSCode (lib/drawer.ts) -->
+        <section class="card command-drawer" id="connect-panel" hidden>
+          <div class="command-drawer-head">
+            <h3 id="connect-title">Connect to Cluster</h3>
+            <button id="close-connect" type="button" class="btn-ceramic btn-subtle">Close</button>
+          </div>
+          <p class="muted" id="connect-prereq"></p>
+
+          <div id="container-cmd-modes" class="btn-row command-modes" hidden>
+            <button type="button" class="btn-ceramic" data-cmd-mode="logs">Logs (-f)</button>
+            <button type="button" class="btn-ceramic btn-subtle" data-cmd-mode="stats">Stats (--no-stream)</button>
+            <button type="button" class="btn-ceramic btn-subtle" data-cmd-mode="inspect">Inspect</button>
+          </div>
+
+          <pre id="connect-snippet"></pre>
+          <div class="btn-row">
+            <button type="button" class="btn-ceramic" id="copy-snippet-btn">Copy Command</button>
+            <button type="button" class="btn-ceramic" id="vscode-terminal-btn">Run in VSCode ↗</button>
+          </div>
+        </section>
+
+        <slot />
+      </main>
+    </div>
+
+    <div class="mobile-dock" aria-label="Quick Actions">
+      <button type="button" id="dock-connect-btn" class="btn-ceramic btn-block">Connect CLI</button>
+      <div class="mobile-dock-row">
+        <button type="button" id="dock-logs-btn" class="btn-ceramic">Logs CLI</button>
+        <button type="button" id="dock-vscode-btn" class="btn-ceramic">VSCode ↗</button>
+      </div>
+    </div>
+
+    <!-- Shared modal used by lib/modal.ts -->
+    <dialog id="kintsugi-modal" class="ceramic-dialog" aria-labelledby="modal-title">
+      <form method="dialog" id="modal-form" class="card modal-card">
+        <div class="section-heading">
+          <span id="modal-title">Modal Title</span>
+          <button type="button" id="modal-cancel-x" class="btn-ceramic btn-subtle" aria-label="Close">✕</button>
+        </div>
+        <p id="modal-desc" class="muted intro"></p>
+        <div id="modal-fields" class="modal-fields"></div>
+        <div class="btn-row modal-actions">
+          <button type="button" id="modal-cancel-btn" class="btn-ceramic btn-subtle">Cancel</button>
+          <button type="submit" id="modal-submit-btn" class="btn-ceramic">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script>
+      import { initShell } from '../lib/shell';
+      initShell();
+    </script>
+  </body>
+</html>

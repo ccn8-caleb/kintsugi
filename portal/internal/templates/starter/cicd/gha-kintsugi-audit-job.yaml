@@ -1,0 +1,35 @@
+slug: gha-kintsugi-audit-job
+name: Kintsugi policy audit
+category: cicd
+format: gha-yaml
+description: >
+  Runs kintsugi-audit against the repository and uploads the result to the
+  portal; fails the workflow when a "block" policy rule is violated. Builds the
+  CLI from the Kintsugi repository's portal/ directory, so as written it fits
+  the Kintsugi repository itself. Needs the repository secret
+  KINTSUGI_CLI_TOKEN (the portal's CLI_API_TOKEN) and a portal reachable from
+  the runner.
+requires: [gha-workflow]
+placement:
+  mode: merge
+  path: jobs
+parameters:
+  properties:
+    jobId: {type: string, title: Job ID, default: policy, pattern: "^[a-z][a-z0-9_-]{0,40}$"}
+    portalUrl: {type: string, title: Portal URL, pattern: "^https?://[^\\s]+$"}
+    env: {type: string, title: Environment, default: production, enum: [development, staging, production]}
+  required: [portalUrl]
+body: |
+  {{% .jobId %}}:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: portal/go.mod
+      - name: kintsugi-audit
+        working-directory: portal
+        env:
+          KINTSUGI_PORTAL_URL: {{% yamlString .portalUrl %}}
+          KINTSUGI_CLI_TOKEN: ${{ secrets.KINTSUGI_CLI_TOKEN }}
+        run: go run ./cmd/kintsugi-audit -no-docker -env {{% .env %}} -repo ..

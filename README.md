@@ -1,19 +1,18 @@
+<p align="left">
+  <img src="./kintsugi192.png" width="96" alt="Kintsugi emblem">
+</p>
+
 # Kintsugi — Multi-Environment Cloud & Kubernetes Platform
 
 > **Intentional, resilient cloud infrastructure.** Kintsugi provides a modular, GitOps-driven platform that balances rapid self-service in `Development` with strict isolation, observability, and FinOps cost controls in `Staging` and `Production`.
 
-[![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC?logo=terraform)](./terraform)
-[![Kubernetes](https://img.shields.io/badge/Orchestration-Kubernetes-326CE5?logo=kubernetes)](./gitops)
-[![GitOps](https://img.shields.io/badge/Delivery-GitOps-F05032?logo=git)](./gitops)
-[![FinOps](https://img.shields.io/badge/FinOps-Enabled-2EA44F)](./docs/finops-and-sizing.md)
-
-🎥 **[Watch the 2-Minute Platform Walkthrough (Loom / Asciinema)](#)** — *End-to-end demo: provisioning a new service, automated GitOps reconciliation, and live telemetry.*
+**Status:** early development. The operator portal works today; the Terraform and GitOps layers are planned. See [Project status](#project-status).
 
 ---
 
 # What is Kintsugi?
 
-Kintsugi is the collection of effort I have made over the years to get a general platform going. It is not a "one-size-fits-all" solution. Instead, Kintsugi allows for flexibility and adaptibility.
+Kintsugi is the collection of effort I have made over the years to get a general platform going. It is not a "one-size-fits-all" solution. Instead, Kintsugi allows for flexibility and adaptability.
 
 For some of the high-level inspiration for this project, I will refer you to read this article on DORA about flexible infrastructure.
 https://dora.dev/capabilities/flexible-infrastructure/
@@ -23,6 +22,54 @@ The name comes from the Japanese practice of taking broken pottery and repairing
 The motto for this project is, "We learn from our former failures. Through perseverance, we rebuild boldly, beautifully and with firmness."
 
 ---
+
+## Project status
+
+| Component | Status | What it does today |
+|---|---|---|
+| **Portal** ([`portal/`](./portal)) | ✅ Working | Operator dashboard (Go API + Astro UI). Sign-in with password + authenticator or SSO (Authentik, Microsoft 365); invitation-only accounts with viewer / operator / admin roles; audit log; policy scan of repo manifests and Docker labels; live view of local Docker containers. |
+| **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Checks Kubernetes labels, Terraform tags and Docker labels against the portal's policy rules, locally or in CI, and uploads the results. Exits non-zero on violations. |
+| **VSCode bridge** ([`tools/vscode-bridge/`](./tools/vscode-bridge)) | ✅ Working | Lets the portal open repo files and run CLI commands in VSCode (each command asks for confirmation). |
+| **Cluster, config and secret panels** | 🟡 Sample data | Shown in the portal with a *Sample data* badge until the cluster, config and secret-store integrations exist. Secret rotation is recorded in the audit log only. |
+| **Template builder** | ⏳ Planned | In-app editor (VSCode-like) with drag-and-drop building blocks for Terraform, Kubernetes, CI/CD and configuration files. Templates will be stored in the existing `template_snippets` table; today's *Template Catalog* page is a placeholder of links. |
+| **Cloud foundation** (`infra/`, Terraform) | ⏳ Planned | — |
+| **Cluster state** (`gitops/`, Flux) | ⏳ Planned | — |
+| **FinOps** (cost estimation, off-hours scaling) | ⏳ Planned | — |
+
+## Quick start
+
+Run the portal locally (needs Docker, Go and Node):
+
+```sh
+cd portal
+./startup.sh          # starts Postgres, builds the UI, runs the server in dev mode
+```
+
+Open <http://localhost:9500> and sign in as `admin@kintsugi.local` / `kintsugi-dev` with code `000000`. Details, configuration and tests: [`portal/README.md`](./portal/README.md). Sign-in and SSO setup: [`docs/authentication.md`](./docs/authentication.md).
+
+## Repository layout
+
+```
+kintsugi/
+├── docs/
+│   └── authentication.md       # Sign-in, roles, Authentik / Microsoft 365 SSO setup
+├── portal/                     # Operator portal
+│   ├── cmd/server/             # HTTP server (API + embedded UI)
+│   ├── cmd/kintsugi-audit/     # Policy-scan CLI
+│   ├── internal/               # auth, config, db (+ SQL migrations), server, audit, docker
+│   ├── ui/                     # Astro front end (built into the server binary)
+│   ├── Dockerfile              # Distroless production image
+│   ├── docker-compose.yml      # Local Postgres (+ optional portal container)
+│   └── .env.example            # Every setting, documented
+└── tools/
+    └── vscode-bridge/          # VSCode extension for "open in VSCode" / "run in terminal"
+```
+
+---
+
+# Roadmap: target platform
+
+This is where Kintsugi is headed. Most of it is **not built yet**; see [Project status](#project-status).
 
 ## 1. Platform Overview & Business Alignment
 
@@ -76,7 +123,11 @@ flowchart TB
 
 ```
 
-## Directory tree
+## 3. Planned repository layout
+
+<details>
+<summary>Full target layout (most directories don't exist yet)</summary>
+
 ```
 kintsugi/
 ├── .github/
@@ -137,3 +188,5 @@ kintsugi/
 ├── Taskfile.yml                        # Single command entrypoint (`task --list`) for the whole repo
 └── README.md                           # 60-second executive overview, Mermaid diagram, and quickstart
 ```
+
+</details>
