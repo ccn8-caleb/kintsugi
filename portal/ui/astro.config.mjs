@@ -11,8 +11,8 @@ export default defineConfig({
   vite: {
     server: {
       proxy: {
-        '/api': 'http://localhost:8080',
-        '/healthz': 'http://localhost:8080',
+        '/api': 'http://localhost:9500',
+        '/healthz': 'http://localhost:9500',
       },
     },
   },

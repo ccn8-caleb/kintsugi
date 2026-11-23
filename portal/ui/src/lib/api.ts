@@ -101,7 +101,6 @@ export interface OverviewResponse {
   secrets: SecretMeta[];
   auditLogs?: AuditEntry[];
   dockerWatch?: DockerWatchReport;
-  watchedContainers?: WatchedContainer[];
   compliance?: {
     counts: { passing: number; drifted: number; violations: number };
     findings: PolicyFinding[];
@@ -213,7 +212,7 @@ export function bindSharedShellEvents(
 
   document.getElementById('dock-logs-btn')?.addEventListener('click', () => {
     const data = getData();
-    const containers = data?.dockerWatch?.containers ?? data?.watchedContainers ?? [];
+    const containers = data?.dockerWatch?.containers ?? [];
     const first = containers[0];
     if (first) {
       showCommandDrawer(

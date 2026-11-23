@@ -16,3 +16,6 @@ portal/portal
 *.tfstate
 *.tfstate.*
 *.tfplan
+# VSCode extension build output
+tools/vscode-bridge/out/
+*.vsix

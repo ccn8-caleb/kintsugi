@@ -18,7 +18,7 @@ import (
 func main() {
 	envFlag := flag.String("env", "development", "Target environment (development, staging, production)")
 	repoFlag := flag.String("repo", "", "Path to Kintsugi repository root (defaults to parent of portal/)")
-	portalFlag := flag.String("portal", envOrDefault("KINTSUGI_PORTAL_URL", "http://localhost:8086"), "Kintsugi portal base URL")
+	portalFlag := flag.String("portal", envOrDefault("KINTSUGI_PORTAL_URL", "http://localhost:9500"), "Kintsugi portal base URL")
 	tokenFlag := flag.String("token", envOrDefault("KINTSUGI_CLI_TOKEN", "kintsugi-local-cli-token"), "CLI bearer token")
 	printJSON := flag.Bool("json", false, "Print full JSON report to stdout")
 	flag.Parse()

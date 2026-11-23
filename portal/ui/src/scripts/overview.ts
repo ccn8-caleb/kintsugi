@@ -76,7 +76,7 @@ function render(): void {
           .join('');
 
   // Watched Containers
-  const containers = current.dockerWatch?.containers ?? current.watchedContainers ?? [];
+  const containers = current.dockerWatch?.containers ?? [];
   document.getElementById('docker-daemon-status')!.textContent =
     current.dockerWatch?.daemonStatus ?? `${containers.length} watched`;
   const grid = document.getElementById('watched-containers-grid')!;

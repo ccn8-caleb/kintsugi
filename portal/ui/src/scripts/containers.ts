@@ -11,7 +11,7 @@ let state: OverviewResponse | null = null;
 
 function render(): void {
   if (!state) return;
-  const containers = state.dockerWatch?.containers ?? state.watchedContainers ?? [];
+  const containers = state.dockerWatch?.containers ?? [];
   document.getElementById('docker-daemon-status')!.textContent =
     state.dockerWatch?.daemonStatus ?? `${containers.length} watched`;
 
