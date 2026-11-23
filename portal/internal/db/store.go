@@ -155,14 +155,20 @@ func (s *Store) EnsureBootstrapAdmin(ctx context.Context, email, plainPassword, 
 	return tx.Commit(ctx)
 }
 
+// dummyPasswordHash is compared against when no user matches, to equalise timing.
+var dummyPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("kintsugi-timing-equaliser"), bcrypt.DefaultCost)
+
 func (s *Store) AuthenticatePassword(ctx context.Context, email, plainPassword string) (*User, error) {
 	var u User
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, email, COALESCE(password_hash, ''), role, totp_secret, totp_enabled
 		FROM users
-		WHERE email = $1
+		WHERE lower(email) = lower($1)
 	`, email).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// Spend the same bcrypt time as a real check so response timing
+		// doesn't reveal whether the email exists.
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(plainPassword))
 		return nil, nil
 	}
 	if err != nil {
@@ -182,16 +188,22 @@ func (s *Store) CreateSession(ctx context.Context, userID, rawToken string, ttl 
 	return err
 }
 
-func (s *Store) GetSessionUser(ctx context.Context, rawToken string) (*User, error) {
+// GetSessionUser returns the user for a live session and marks the session as
+// active. Sessions past their absolute expiry, or idle for longer than
+// idleTimeout, are treated as absent.
+func (s *Store) GetSessionUser(ctx context.Context, rawToken string, idleTimeout time.Duration) (*User, error) {
 	var u User
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.email, u.role, u.totp_secret, u.totp_enabled
-		FROM sessions s
-		JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1
+		UPDATE sessions s
+		SET last_seen_at = NOW()
+		FROM users u
+		WHERE u.id = s.user_id
+		  AND s.token_hash = $1
 		  AND s.two_fa_verified = TRUE
 		  AND s.expires_at > NOW()
-	`, auth.HashToken(rawToken)).Scan(&u.ID, &u.Email, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
+		  AND s.last_seen_at > NOW() - make_interval(secs => $2)
+		RETURNING u.id, u.email, u.role, u.totp_secret, u.totp_enabled
+	`, auth.HashToken(rawToken), idleTimeout.Seconds()).Scan(&u.ID, &u.Email, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -204,6 +216,15 @@ func (s *Store) GetSessionUser(ctx context.Context, rawToken string) (*User, err
 func (s *Store) DeleteSession(ctx context.Context, rawToken string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, auth.HashToken(rawToken))
 	return err
+}
+
+// DeleteStaleSessions removes sessions that are expired or idle, returning how many were removed.
+func (s *Store) DeleteStaleSessions(ctx context.Context, idleTimeout time.Duration) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `
+		DELETE FROM sessions
+		WHERE expires_at <= NOW() OR last_seen_at <= NOW() - make_interval(secs => $1)
+	`, idleTimeout.Seconds())
+	return tag.RowsAffected(), err
 }
 
 func (s *Store) RecordAudit(ctx context.Context, actorEmail, action, target, env string, metadata map[string]any) error {

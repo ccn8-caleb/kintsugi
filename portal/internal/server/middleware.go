@@ -9,6 +9,15 @@ import (
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 )
 
+// Roles, lowest to highest privilege. Each role can do everything the roles below it can.
+const (
+	roleViewer   = "viewer"   // read-only dashboards
+	roleOperator = "operator" // + run audits, rotate secrets
+	roleAdmin    = "admin"    // + manage users
+)
+
+var roleRank = map[string]int{roleViewer: 1, roleOperator: 2, roleAdmin: 3}
+
 type ctxKey struct{}
 
 // userFrom returns the authenticated user set by requireSession.
@@ -23,7 +32,7 @@ func (s *Server) sessionUser(r *http.Request) *db.User {
 	if err != nil {
 		return nil
 	}
-	user, err := s.store.GetSessionUser(r.Context(), c.Value)
+	user, err := s.store.GetSessionUser(r.Context(), c.Value, s.cfg.SessionIdleTimeout)
 	if err != nil {
 		s.logger.Error("session lookup failed", "error", err)
 		return nil
@@ -43,6 +52,17 @@ func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// requireRole is requireSession plus a minimum role check.
+func (s *Server) requireRole(minRole string, next http.HandlerFunc) http.HandlerFunc {
+	return s.requireSession(func(w http.ResponseWriter, r *http.Request) {
+		if roleRank[userFrom(r).Role] < roleRank[minRole] {
+			writeError(w, http.StatusForbidden, "your role does not allow this action")
+			return
+		}
+		next(w, r)
+	})
+}
+
 // requireCLIToken checks the Authorization: Bearer token used by kintsugi-audit.
 func (s *Server) requireCLIToken(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -53,4 +73,19 @@ func (s *Server) requireCLIToken(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	}
+}
+
+// securityHeaders sets browser hardening headers on every response.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
