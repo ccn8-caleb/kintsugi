@@ -1,0 +1,303 @@
+// portal/ui/src/scripts/admin.ts — user administration (admins only; enforced server-side)
+import { bindSharedShellEvents, fetchOverview, type OverviewResponse } from '../lib/api';
+import { html, setHtml } from '../lib/html';
+import { openConfirmModal, openLinkModal } from '../lib/modal';
+
+type Role = 'viewer' | 'operator' | 'admin';
+
+interface AdminUser {
+  id: string;
+  email: string;
+  role: Role;
+  disabled: boolean;
+  hasPassword: boolean;
+  totpEnabled: boolean;
+  providers: string[];
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+interface PendingInvite {
+  id: string;
+  purpose: 'enroll' | 'reset';
+  email: string;
+  role: Role;
+  createdBy: string;
+  expiresAt: string;
+}
+
+interface UsersResponse {
+  users: AdminUser[];
+  invites: PendingInvite[];
+  currentUser: string;
+}
+
+const ROLES: Role[] = ['viewer', 'operator', 'admin'];
+
+let overview: OverviewResponse | null = null;
+let data: UsersResponse | null = null;
+
+const errorEl = document.getElementById('admin-error') as HTMLParagraphElement;
+
+function showError(message: string | null): void {
+  errorEl.hidden = !message;
+  errorEl.textContent = message ?? '';
+}
+
+async function load(): Promise<void> {
+  const res = await fetch('/api/v1/admin/users');
+  if (res.status === 401) {
+    window.location.href = '/login';
+    return;
+  }
+  if (res.status === 403) {
+    window.location.href = '/';
+    return;
+  }
+  data = (await res.json()) as UsersResponse;
+  render();
+}
+
+/**
+ * Runs a sensitive admin request: asks for confirmation (with an authenticator
+ * code when the admin has one), sends it, and reports errors. Returns the
+ * parsed JSON body on success, or null if cancelled/failed.
+ */
+async function confirmAndSend(
+  confirm: { title: string; description: string; confirmLabel: string },
+  method: string,
+  url: string,
+  body: Record<string, unknown> = {}
+): Promise<Record<string, unknown> | null> {
+  const hasTotp = overview?.operator?.hasTotp ?? true;
+  const code = await openConfirmModal({ ...confirm, requireCode: hasTotp });
+  if (code === null) return null;
+
+  showError(null);
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, confirmCode: code }),
+  });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    if (json.code === 'reauth_required') {
+      showError('For your security, sign out and sign in again before making this change.');
+    } else {
+      showError(typeof json.error === 'string' ? json.error : `Request failed (HTTP ${res.status})`);
+    }
+    return null;
+  }
+  return json;
+}
+
+function signInMethods(u: AdminUser): string {
+  const methods = u.providers.map((p) => (p === 'local' ? 'Password + 2FA' : `SSO (${p.replace(/^oidc:/, '')})`));
+  return methods.length > 0 ? methods.join(', ') : 'Not set up';
+}
+
+function formatDate(value: string | null): string {
+  return value ? new Date(value).toLocaleString() : '—';
+}
+
+function render(): void {
+  if (!data) return;
+  const current = data;
+
+  setHtml(
+    document.getElementById('users-tbody')!,
+    current.users.map((u) => {
+      const isSelf = u.id === current.currentUser;
+      const roleOptions = ROLES.map(
+        (r) => html`<option value="${r}" ${r === u.role ? html`selected` : ''}>${r}</option>`
+      );
+      return html`
+        <tr>
+          <td>
+            <strong>${u.email}</strong>
+            ${isSelf ? html`<span class="muted">(you)</span>` : ''}
+          </td>
+          <td>
+            <select data-role-for="${u.id}" ${isSelf ? html`disabled title="You cannot change your own role"` : ''}>
+              ${roleOptions}
+            </select>
+          </td>
+          <td class="muted">${signInMethods(u)}</td>
+          <td>
+            <span class="pill ${u.disabled ? 'pill-fail' : 'pill-ok'}">${u.disabled ? 'Disabled' : 'Active'}</span>
+          </td>
+          <td class="muted">${formatDate(u.lastLoginAt)}</td>
+          <td>
+            ${isSelf
+              ? html`<span class="muted">—</span>`
+              : html`
+                <div class="btn-row">
+                  <button type="button" class="btn-ceramic btn-subtle" data-toggle="${u.id}">
+                    ${u.disabled ? 'Enable' : 'Disable'}
+                  </button>
+                  <button type="button" class="btn-ceramic btn-subtle" data-reset="${u.id}">Reset Sign-in</button>
+                  <button type="button" class="btn-ceramic btn-danger" data-delete="${u.id}">Delete</button>
+                </div>
+              `}
+          </td>
+        </tr>
+      `;
+    })
+  );
+
+  setHtml(
+    document.getElementById('invites-tbody')!,
+    current.invites.length === 0
+      ? html`<tr><td colspan="6" class="muted">No pending links.</td></tr>`
+      : current.invites.map(
+          (inv) => html`
+            <tr>
+              <td>${inv.email}</td>
+              <td>${inv.purpose === 'enroll' ? 'Invitation' : 'Sign-in reset'}</td>
+              <td>${inv.role}</td>
+              <td class="muted">${inv.createdBy}</td>
+              <td class="muted">${formatDate(inv.expiresAt)}</td>
+              <td><button type="button" class="btn-ceramic btn-subtle" data-revoke="${inv.id}">Revoke</button></td>
+            </tr>
+          `
+        )
+  );
+
+  bindRowActions(current);
+}
+
+function bindRowActions(current: UsersResponse): void {
+  const userById = (id: string | undefined) => current.users.find((u) => u.id === id);
+
+  document.querySelectorAll<HTMLSelectElement>('select[data-role-for]').forEach((select) => {
+    select.addEventListener('change', async () => {
+      const user = userById(select.dataset.roleFor);
+      if (!user) return;
+      const next = select.value as Role;
+      const ok = await confirmAndSend(
+        {
+          title: `Change role — ${user.email}`,
+          description: `Change role from ${user.role} to ${next}. This takes effect on their next request.`,
+          confirmLabel: 'Change Role',
+        },
+        'PATCH',
+        `/api/v1/admin/users/${encodeURIComponent(user.id)}`,
+        { role: next }
+      );
+      if (ok) await load();
+      else select.value = user.role;
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('button[data-toggle]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const user = userById(btn.dataset.toggle);
+      if (!user) return;
+      const disabling = !user.disabled;
+      const ok = await confirmAndSend(
+        {
+          title: `${disabling ? 'Disable' : 'Enable'} — ${user.email}`,
+          description: disabling
+            ? 'They will be signed out everywhere and cannot sign in until re-enabled.'
+            : 'They will be able to sign in again with their existing credentials.',
+          confirmLabel: disabling ? 'Disable User' : 'Enable User',
+        },
+        'PATCH',
+        `/api/v1/admin/users/${encodeURIComponent(user.id)}`,
+        { disabled: disabling }
+      );
+      if (ok) await load();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('button[data-reset]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const user = userById(btn.dataset.reset);
+      if (!user) return;
+      const result = await confirmAndSend(
+        {
+          title: `Reset sign-in — ${user.email}`,
+          description:
+            'Removes their password and authenticator and signs them out everywhere. ' +
+            'You will get a one-time link for them to set new ones. SSO sign-in (if any) keeps working.',
+          confirmLabel: 'Reset Sign-in',
+        },
+        'POST',
+        `/api/v1/admin/users/${encodeURIComponent(user.id)}/reset`
+      );
+      if (!result) return;
+      await openLinkModal({
+        title: 'Sign-in reset link',
+        description: `Send this to ${user.email} over a trusted channel. It works once and expires in 24 hours.`,
+        link: String(result.link),
+      });
+      await load();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('button[data-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const user = userById(btn.dataset.delete);
+      if (!user) return;
+      const ok = await confirmAndSend(
+        {
+          title: `Delete — ${user.email}`,
+          description:
+            'Permanently deletes this user. Their audit history is kept. ' +
+            'Prefer Disable if they might need access again.',
+          confirmLabel: 'Delete Permanently',
+        },
+        'DELETE',
+        `/api/v1/admin/users/${encodeURIComponent(user.id)}`
+      );
+      if (ok) await load();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('button[data-revoke]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      showError(null);
+      const res = await fetch(`/api/v1/admin/invites/${encodeURIComponent(btn.dataset.revoke ?? '')}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        showError(json.error ?? `Revoke failed (HTTP ${res.status})`);
+      }
+      await load();
+    });
+  });
+}
+
+document.getElementById('invite-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const emailInput = document.getElementById('invite-email') as HTMLInputElement;
+  const role = (document.getElementById('invite-role') as HTMLSelectElement).value;
+  const email = emailInput.value.trim();
+  if (!email) return;
+
+  const result = await confirmAndSend(
+    {
+      title: 'Create invitation',
+      description: `Invite ${email} as ${role}.`,
+      confirmLabel: 'Create Link',
+    },
+    'POST',
+    '/api/v1/admin/invites',
+    { email, role }
+  );
+  if (!result) return;
+  emailInput.value = '';
+  await openLinkModal({
+    title: 'Invitation link',
+    description: `Send this to ${email} over a trusted channel. It works once and expires in 24 hours.`,
+    link: String(result.link),
+  });
+  await load();
+});
+
+bindSharedShellEvents(() => overview, () => {});
+fetchOverview().then((d) => {
+  overview = d;
+});
+load();

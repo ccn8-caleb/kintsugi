@@ -191,3 +191,105 @@ export function openSecretRotateModal(secretKey: string, vaultPath: string): Pro
     secretInput.focus();
   });
 }
+
+/**
+ * Asks the user to confirm a sensitive action. When requireCode is true the
+ * user must enter a current authenticator code. Resolves to the code ('' when
+ * no code is required), or null if cancelled.
+ */
+export function openConfirmModal(opts: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  requireCode: boolean;
+}): Promise<string | null> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = opts.confirmLabel;
+  fieldsEl.innerHTML = opts.requireCode
+    ? `
+      <label style="display: grid; gap: 0.3rem;">
+        <span class="muted">Your authenticator code</span>
+        <input type="text" id="modal-confirm-code" class="mono" inputmode="numeric"
+          autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
+      </label>
+    `
+    : '';
+  const codeInput = document.getElementById('modal-confirm-code') as HTMLInputElement | null;
+
+  return new Promise((resolve) => {
+    const cleanup = (value: string | null) => {
+      fieldsEl.innerHTML = '';
+      form.onsubmit = null;
+      cancelBtn.onclick = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+
+    cancelBtn.onclick = () => cleanup(null);
+    closeXBtn.onclick = () => cleanup(null);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup(null);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      cleanup(codeInput ? codeInput.value.trim() : '');
+    };
+
+    dialog.showModal();
+    (codeInput ?? submitBtn).focus();
+  });
+}
+
+/** Shows a one-time link (e.g. an invitation) with a copy button. */
+export function openLinkModal(opts: { title: string; description: string; link: string }): Promise<void> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = 'Done';
+  cancelBtn.style.display = 'none';
+  fieldsEl.innerHTML = `
+    <div style="display: flex; gap: 0.45rem;">
+      <input type="text" id="modal-link" class="mono" readonly style="flex: 1;" />
+      <button type="button" id="modal-copy-link" class="btn-ceramic">Copy</button>
+    </div>
+  `;
+  const linkInput = document.getElementById('modal-link') as HTMLInputElement;
+  const copyBtn = document.getElementById('modal-copy-link') as HTMLButtonElement;
+  linkInput.value = opts.link;
+  copyBtn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(opts.link);
+    copyBtn.textContent = '✓ Copied';
+  });
+
+  return new Promise((resolve) => {
+    const cleanup = () => {
+      linkInput.value = '';
+      fieldsEl.innerHTML = '';
+      cancelBtn.style.display = '';
+      form.onsubmit = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve();
+    };
+    closeXBtn.onclick = cleanup;
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup();
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      cleanup();
+    };
+
+    dialog.showModal();
+    linkInput.select();
+  });
+}

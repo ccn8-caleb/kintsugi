@@ -1,0 +1,165 @@
+---
+import KintsugiLogo from '../components/KintsugiLogo.astro';
+import '../styles/global.css';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Set Up Your Account — Kintsugi Infrastructure Portal</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script is:inline>
+      (() => {
+        const saved = localStorage.getItem('kintsugi_theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+      })();
+    </script>
+  </head>
+  <body>
+    <main style="max-width: 480px; margin: 7vh auto; padding: 0 1rem;">
+      <div class="card">
+        <div style="margin-bottom: 0.85rem;">
+          <KintsugiLogo size={32} showWordmark={true} />
+        </div>
+
+        <p id="invite-loading" class="muted">Checking your link…</p>
+        <p id="invite-error" class="admin-error" hidden></p>
+
+        <div id="invite-body" hidden>
+          <h2 id="invite-heading" style="margin: 0 0 0.35rem; font-size: 1.1rem;"></h2>
+          <p class="muted" style="margin-top: 0;" id="invite-summary"></p>
+
+          <form id="sso-form" method="post" action="/api/v1/auth/oidc/start" hidden style="margin: 1rem 0;">
+            <input type="hidden" name="invite" id="sso-invite-token" />
+            <button type="submit" class="btn-ceramic" style="width: 100%; padding: 0.6rem;" id="sso-button">
+              Continue with SSO
+            </button>
+            <p class="muted" style="text-align: center; margin: 0.85rem 0 0;">or set a password and authenticator</p>
+          </form>
+
+          <form id="enroll-form" style="display: grid; gap: 0.9rem; margin-top: 1rem;">
+            <label style="display: grid; gap: 0.3rem;">
+              <span class="muted">New password (at least 12 characters)</span>
+              <input type="password" id="new-password" autocomplete="new-password" minlength="12" required />
+            </label>
+            <label style="display: grid; gap: 0.3rem;">
+              <span class="muted">Confirm password</span>
+              <input type="password" id="confirm-password" autocomplete="new-password" minlength="12" required />
+            </label>
+
+            <div style="display: grid; gap: 0.5rem;">
+              <span class="muted">
+                Scan this with an authenticator app (1Password, Google Authenticator, Authy, …)
+              </span>
+              <img id="totp-qr" alt="Authenticator QR code" width="200" height="200"
+                style="background: #fff; padding: 8px; border-radius: 8px; justify-self: center;" />
+              <details>
+                <summary class="muted" style="cursor: pointer;">Can't scan? Enter this key manually</summary>
+                <code id="totp-secret" style="word-break: break-all;"></code>
+              </details>
+            </div>
+
+            <label style="display: grid; gap: 0.3rem;">
+              <span class="muted">6-digit code from the app</span>
+              <input type="text" id="totp-code" class="mono" inputmode="numeric" autocomplete="one-time-code"
+                pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
+            </label>
+
+            <button type="submit" class="btn-ceramic" style="padding: 0.6rem;">Finish Setup &amp; Sign In</button>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      interface InviteInfo {
+        email: string;
+        role: string;
+        purpose: 'enroll' | 'reset';
+        expiresAt: string;
+        totp: { secret: string; uri: string; qr: string };
+        sso: { enabled: boolean; name?: string };
+      }
+
+      const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+      const errorEl = $<HTMLParagraphElement>('invite-error');
+      const showError = (message: string) => {
+        errorEl.textContent = message;
+        errorEl.hidden = false;
+      };
+
+      // The token is in the URL fragment so it never reaches server logs. Read it,
+      // then remove it from the address bar and browser history.
+      const token = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? '';
+      history.replaceState(null, '', window.location.pathname);
+
+      async function start(): Promise<void> {
+        if (!token) {
+          $('invite-loading').hidden = true;
+          showError('This link is incomplete. Ask your administrator for a new one.');
+          return;
+        }
+        const res = await fetch('/api/v1/invites/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        $('invite-loading').hidden = true;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.error ?? 'This link is not valid. Ask your administrator for a new one.');
+          return;
+        }
+        render(data as InviteInfo);
+      }
+
+      function render(info: InviteInfo): void {
+        $('invite-heading').textContent =
+          info.purpose === 'enroll' ? 'Set up your Kintsugi account' : 'Reset your sign-in';
+        $('invite-summary').textContent =
+          `${info.email} · role: ${info.role} · link expires ${new Date(info.expiresAt).toLocaleString()}`;
+        $<HTMLImageElement>('totp-qr').src = info.totp.qr;
+        $('totp-secret').textContent = info.totp.secret;
+
+        if (info.sso.enabled) {
+          $<HTMLInputElement>('sso-invite-token').value = token;
+          $('sso-button').textContent = `Continue with ${info.sso.name ?? 'SSO'}`;
+          $('sso-form').hidden = false;
+        }
+        $('invite-body').hidden = false;
+      }
+
+      $<HTMLFormElement>('enroll-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorEl.hidden = true;
+        const password = $<HTMLInputElement>('new-password').value;
+        if (password !== $<HTMLInputElement>('confirm-password').value) {
+          showError('The passwords do not match.');
+          return;
+        }
+        const res = await fetch('/api/v1/invites/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, password, totp: $<HTMLInputElement>('totp-code').value.trim() }),
+        });
+        if (res.ok) {
+          window.location.href = '/';
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        showError(data.error ?? `Setup failed (HTTP ${res.status})`);
+      });
+
+      start();
+    </script>
+  </body>
+</html>

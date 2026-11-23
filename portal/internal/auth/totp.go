@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -59,6 +60,28 @@ func totpCode(key []byte, counter int64) string {
 	offset := sum[len(sum)-1] & 0x0f
 	bin := binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff
 	return fmt.Sprintf("%0*d", totpDigits, bin%1_000_000)
+}
+
+// NewTOTPSecret returns a random 160-bit base32 secret (RFC 4226 recommended length).
+func NewTOTPSecret() string {
+	var b [20]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("crypto/rand failed: " + err.Error())
+	}
+	return b32.EncodeToString(b[:])
+}
+
+// TOTPURI returns the otpauth:// URI that authenticator apps import (usually via QR code).
+func TOTPURI(issuer, account, base32Secret string) string {
+	label := url.PathEscape(issuer + ":" + account)
+	q := url.Values{
+		"secret":    {base32Secret},
+		"issuer":    {issuer},
+		"algorithm": {"SHA1"},
+		"digits":    {fmt.Sprint(totpDigits)},
+		"period":    {fmt.Sprint(totpPeriod)},
+	}
+	return "otpauth://totp/" + label + "?" + q.Encode()
 }
 
 // RandomToken returns a hex-encoded token with 192 bits of entropy.

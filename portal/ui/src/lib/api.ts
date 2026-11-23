@@ -88,7 +88,7 @@ export interface SecretMeta {
 }
 
 export interface OverviewResponse {
-  operator?: { email: string; role: string; twoFaEnforced?: boolean };
+  operator?: { email: string; role: string; twoFaEnforced?: boolean; hasTotp?: boolean };
   grafanaBaseUrl: string;
   summary: {
     clustersHealthy: string;
@@ -126,6 +126,8 @@ export function syncHeaderBadges(data: OverviewResponse): void {
   if (opBadge && data.operator) {
     opBadge.textContent = `${data.operator.email} (${data.operator.role})`;
   }
+  const adminNav = document.getElementById('nav-admin');
+  if (adminNav) adminNav.hidden = data.operator?.role !== 'admin';
   const twoFaBadge = document.getElementById('twofa-status-badge');
   if (twoFaBadge) {
     const enforced = data.operator?.twoFaEnforced ?? true;

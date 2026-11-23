@@ -117,9 +117,10 @@ func newTestEnv(t *testing.T, mutate ...func(*config.Config)) *testEnv {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ui := fstest.MapFS{
-		"index.html": {Data: []byte("<html>index</html>")},
-		"login.html": {Data: []byte("<html>login</html>")},
-		"admin.html": {Data: []byte("<html>admin</html>")},
+		"index.html":  {Data: []byte("<html>index</html>")},
+		"login.html":  {Data: []byte("<html>login</html>")},
+		"admin.html":  {Data: []byte("<html>admin</html>")},
+		"invite.html": {Data: []byte("<html>invite</html>")},
 	}
 	srv := New(cfg, store, logger, ui)
 	hs := httptest.NewServer(srv.Handler())

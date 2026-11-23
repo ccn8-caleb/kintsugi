@@ -22,10 +22,16 @@ type Server struct {
 	logger *slog.Logger
 	ui     fs.FS // built Astro site (ui/dist)
 	logins *loginGuard
+	// invites limits invalid invitation-token guesses per client IP.
+	invites *failureLimiter
 }
 
 func New(cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) *Server {
-	return &Server{cfg: cfg, store: store, logger: logger, ui: ui, logins: newLoginGuard()}
+	return &Server{
+		cfg: cfg, store: store, logger: logger, ui: ui,
+		logins:  newLoginGuard(),
+		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+	}
 }
 
 // Handler returns the fully routed HTTP handler with security middleware applied.
@@ -48,6 +54,18 @@ func (s *Server) Handler() http.Handler {
 	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
 	mux.HandleFunc("POST /api/v1/cli/report", s.requireCLIToken(s.handleCLIReport))
 	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
+
+	// User administration (admin only; mutations also require step-up confirmation)
+	mux.HandleFunc("GET /api/v1/admin/users", s.requireRole(roleAdmin, s.handleListUsers))
+	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.requireRole(roleAdmin, s.handleUpdateUser))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset", s.requireRole(roleAdmin, s.handleResetUser))
+	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.requireRole(roleAdmin, s.handleDeleteUser))
+	mux.HandleFunc("POST /api/v1/admin/invites", s.requireRole(roleAdmin, s.handleCreateInvite))
+	mux.HandleFunc("DELETE /api/v1/admin/invites/{id}", s.requireRole(roleAdmin, s.handleRevokeInvite))
+
+	// Invitation acceptance (public; the one-time token is the credential)
+	mux.HandleFunc("POST /api/v1/invites/open", s.handleOpenInvite)
+	mux.HandleFunc("POST /api/v1/invites/accept", s.handleAcceptInvite)
 
 	// Static UI (session-gated except for the login page and assets)
 	mux.Handle("/", s.uiHandler())
@@ -97,6 +115,7 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Info("deleted stale sessions", "count", n)
 			}
 			s.logins.sweep()
+			s.invites.sweep()
 		}
 	}
 }
