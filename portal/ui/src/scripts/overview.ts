@@ -3,7 +3,7 @@ import { fetchMe, fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type 
 import { fetchDashboard, openDashboardSettings, renderSummaryCards, type Dashboard } from '../lib/dashboard';
 import { showCommandDrawer } from '../lib/drawer';
 import { html, setHtml } from '../lib/html';
-import { alignmentTone, clusterTone, containerLabel, containerTone, daemonLabel, daemonTone, pill } from '../lib/status';
+import { alignmentTone, clusterTone, containerShortLabel, containerTone, daemonLabel, daemonTone, pill } from '../lib/status';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
@@ -76,7 +76,8 @@ function render(): void {
       (c) => html`
         <div class="container-tile">
           <div class="container-tile-name">${c.name}</div>
-          ${pill(`${c.tier} · ${containerLabel(c)}`, containerTone(c))}
+          <div class="container-tile-meta">${c.tier}</div>
+          ${pill(containerShortLabel(c), containerTone(c))}
           <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
         </div>
       `

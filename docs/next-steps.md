@@ -13,7 +13,7 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
   - *Users & Access*: invite (link modal + copy), change role, disable/enable, reset sign-in, delete, revoke; the confirmation code prompt
   - Invite page: QR code, manual key, finishing setup signs you in
   - *Audits & Policy*: latest scans table with warnings (expand), findings filter (Issues/All/Passing), "Load older entries"
-  - *Platform Containers*: the Resources column (values after ~15 s), "+N more" labels toggle, health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
+  - *Platform Containers*: CPU/memory columns (values after ~15 s), the **Details** modal (resources, container facts, labels; updates while open), Grafana links, health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
   - *Sample data* badges on Overview, Clusters, Configs & Secrets, Template Catalog
   - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
   - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
@@ -36,14 +36,13 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 ## Builder polish (noticed in screenshots, not done)
 
 - The parameter table in the block editor is still tight at half width (it scrolls sideways).
-- Overview: container tiles are cramped (long names wrap mid-word).
 - Composer: blocks can only be reordered with ↑/↓ (no drag-to-reorder within a file yet); no undo.
 - Resource metrics are point-in-time only: no history or sparklines yet (would need a small samples table with retention).
 - Template builder pages load ~4 MB of editor JavaScript (≈1 MB gzipped, cached for a year after the first visit).
 
 ## Backlog (not started)
 
-- **Grafana follow-ups:** per-container "Grafana ↗" links on *Platform Containers* (`/d/kintsugi-containers?var-container=<name>`); a Prometheus `/metrics` endpoint on the portal (container samples, scans, sign-ins); scrape app metrics (Authentik, Gitea, Navidrome, Jellyfin; table in `infra/monitoring/README.md`) and add dashboards; container logs with Loki + Alloy; alerting (disk > 90%, unhealthy containers, OOM kills); the Clusters page links to a `k8s-cluster` dashboard that doesn't exist yet.
+- **Grafana follow-ups:** a Prometheus `/metrics` endpoint on the portal (container samples, scans, sign-ins); scrape app metrics (Authentik, Gitea, Navidrome, Jellyfin; table in `infra/monitoring/README.md`) and add dashboards; container logs with Loki + Alloy; alerting (disk > 90%, unhealthy containers, OOM kills); the Clusters page links to a `k8s-cluster` dashboard that doesn't exist yet.
 - Trusted-proxy setting so per-IP login limits work behind a reverse proxy (`X-Forwarded-For` is ignored today).
 - Block reuse of a TOTP code within its 90-second window.
 - Typed status constants in Go (finding statuses, alignment states, roles).

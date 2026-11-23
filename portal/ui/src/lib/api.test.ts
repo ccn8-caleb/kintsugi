@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatPorts, matchesEnv } from './api';
+import { formatBytes, formatPorts, grafanaContainerLink, matchesEnv } from './api';
 
 describe('matchesEnv', () => {
   it('matches everything for "all"', () => {
@@ -40,5 +40,14 @@ describe('formatBytes', () => {
     expect(formatBytes(1536)).toBe('1.5 KiB');
     expect(formatBytes(20 * 1024 * 1024)).toBe('20 MiB');
     expect(formatBytes(3.25 * 1024 ** 3)).toBe('3.3 GiB');
+  });
+});
+
+describe('grafanaContainerLink', () => {
+  it('filters the dashboard to one container, URL-encoded', () => {
+    expect(grafanaContainerLink('http://localhost:3300/d/kintsugi-containers', 'authentik-server-1')).toBe(
+      'http://localhost:3300/d/kintsugi-containers?var-container=authentik-server-1'
+    );
+    expect(grafanaContainerLink('https://g.example/d/x', 'a b&c')).toBe('https://g.example/d/x?var-container=a+b%26c');
   });
 });

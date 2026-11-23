@@ -248,6 +248,9 @@ func TestPortalScanAndContainers(t *testing.T) {
 	if daemon["state"] == "" || c.Body["containers"] == nil {
 		t.Errorf("containers response = %s", c.Raw)
 	}
+	if got := c.Body["grafanaDashboardUrl"]; got != "http://grafana.test/d/kintsugi-containers" {
+		t.Errorf("grafanaDashboardUrl = %v", got)
+	}
 	expectStatus(t, "containers unauthenticated", env.client().do("GET", "/api/v1/containers", nil), http.StatusUnauthorized)
 
 	ov := op.do("GET", "/api/v1/overview", nil)

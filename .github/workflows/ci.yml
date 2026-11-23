@@ -175,6 +175,9 @@ jobs:
           cache-dependency-path: portal/ui/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # A watched container, so the Platform Containers tests have a row and a details modal to check.
+      - name: Start a watched container
+        run: docker run -d --name kintsugi-e2e-watched --label kintsugi.watch=true --label kintsugi.tier=edge nginx:alpine
       - run: npm run test:e2e # builds the UI, starts the portal, runs the tests
       - uses: actions/upload-artifact@v7
         if: failure()
