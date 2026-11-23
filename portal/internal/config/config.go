@@ -50,6 +50,14 @@ type Config struct {
 	// SessionIdleTimeout ends a session after this long without requests.
 	SessionIdleTimeout time.Duration
 
+	// AuditComposeProjects: containers in these Docker Compose projects are
+	// checked by the docker_label rule even if they have no kintsugi.* labels
+	// (AUDIT_COMPOSE_PROJECTS, comma-separated).
+	AuditComposeProjects []string
+	// AuditRetention: scan runs and fleet snapshots older than this are pruned,
+	// keeping the latest of each (AUDIT_RETENTION_DAYS, default 90).
+	AuditRetention time.Duration
+
 	// OIDCProviders are the single sign-on providers (empty = SSO disabled). See oidc.go.
 	OIDCProviders []OIDCProvider
 }
@@ -86,6 +94,17 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, fmt.Errorf("SESSION_IDLE_TIMEOUT must be a positive duration like 30m or 1h")
 	}
 	cfg.SessionIdleTimeout = idle
+
+	for _, p := range strings.Split(os.Getenv("AUDIT_COMPOSE_PROJECTS"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			cfg.AuditComposeProjects = append(cfg.AuditComposeProjects, p)
+		}
+	}
+	days, err := strconv.Atoi(envOrDefault("AUDIT_RETENTION_DAYS", "90"))
+	if err != nil || days < 1 {
+		return Config{}, fmt.Errorf("AUDIT_RETENTION_DAYS must be a whole number of days (at least 1)")
+	}
+	cfg.AuditRetention = time.Duration(days) * 24 * time.Hour
 
 	s := secretLoader{logger: logger, devMode: cfg.DevMode}
 	cfg.AdminPassword = s.get("ADMIN_PASSWORD", devAdminPassword)

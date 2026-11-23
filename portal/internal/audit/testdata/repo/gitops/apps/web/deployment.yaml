@@ -1,0 +1,20 @@
+# Mentions app.kubernetes.io/part-of and kintsugi.tier in a comment only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: apps
+  labels:
+    app.kubernetes.io/part-of: kintsugi
+    kintsugi.tier: app
+    version: 2          # unquoted number: still a valid key for the check
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: apps
+  labels:
+    app.kubernetes.io/part-of: kintsugi
+---
+# empty document

@@ -3,28 +3,29 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
 ---
 <ControlTowerLayout title="Audits & Policy" activePage="audits">
   <div class="stack-col">
-    <!-- Fleet Alignment Matrix -->
+    <!-- Latest scan per source and environment: these make up the current state below -->
     <section class="card">
       <div class="section-heading">
-        <span>Fleet Alignment (Desired vs. Observed)</span>
+        <span>Latest Scans</span>
         <button type="button" id="run-audit-btn" class="btn-ceramic">↻ Run Audit Scan</button>
       </div>
       <p class="muted intro">
-        Compares desired Git revisions against latest cluster and local environment snapshots.
+        The newest scan from each source (portal or <code>kintsugi-audit</code> CLI) and environment. Findings below come from these scans.
       </p>
+      <p id="run-audit-status" class="muted" role="status" hidden></p>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Target</th>
+              <th>Source</th>
               <th>Env</th>
-              <th>Desired Rev</th>
-              <th>Observed Rev</th>
-              <th>Alignment</th>
-              <th>Recorded</th>
+              <th>When</th>
+              <th>Repository</th>
+              <th>Result</th>
+              <th>Summary &amp; Warnings</th>
             </tr>
           </thead>
-          <tbody id="fleet-alignment-tbody"></tbody>
+          <tbody id="runs-tbody"></tbody>
         </table>
       </div>
     </section>
@@ -41,9 +42,10 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       </div>
 
       <div class="btn-row spaced-below">
-        <button type="button" class="btn-ceramic" data-policy-filter="all">All</button>
-        <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="issues">Issues Only</button>
+        <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="all">All</button>
+        <button type="button" class="btn-ceramic" data-policy-filter="issues">Issues Only</button>
         <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="pass">Passing</button>
+        <span class="muted" id="findings-count"></span>
       </div>
 
       <div class="table-wrap">
@@ -51,9 +53,10 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
           <thead>
             <tr>
               <th>Resource</th>
-              <th>Rule / Scope</th>
+              <th>Rule</th>
               <th>Status</th>
-              <th>Missing Tags / Labels</th>
+              <th>Missing</th>
+              <th>Notes</th>
               <th>Action</th>
             </tr>
           </thead>
@@ -62,9 +65,32 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       </div>
     </section>
 
-    <!-- Immutable Audit Logs -->
+    <!-- Fleet Alignment Matrix -->
     <section class="card">
-      <h3 class="section-heading">Immutable Audit Log &amp; CLI Runs</h3>
+      <h3 class="section-heading">Fleet Alignment (Desired vs. Observed)</h3>
+      <p class="muted intro">
+        Git revision a cluster should run vs. what it reports, as uploaded by cluster integrations.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Cluster</th>
+              <th>Env</th>
+              <th>Desired Rev</th>
+              <th>Observed Rev</th>
+              <th>Alignment</th>
+              <th>Recorded</th>
+            </tr>
+          </thead>
+          <tbody id="fleet-alignment-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Audit log (paginated) -->
+    <section class="card">
+      <h3 class="section-heading">Audit Log</h3>
       <div class="table-wrap">
         <table>
           <thead>
@@ -79,6 +105,9 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
           </thead>
           <tbody id="audit-tbody"></tbody>
         </table>
+      </div>
+      <div class="btn-row load-more-row">
+        <button type="button" id="audit-load-more" class="btn-ceramic btn-subtle" hidden>Load older entries</button>
       </div>
     </section>
   </div>

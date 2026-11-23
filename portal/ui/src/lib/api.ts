@@ -22,8 +22,15 @@ export interface WatchedContainer {
   name: string;
   image: string;
   tier: string;
+  /** created | running | paused | restarting | exited | dead */
   state: string;
+  /** Docker's human-readable status, e.g. "Up 3 minutes (healthy)". */
   status: string;
+  /** Healthcheck result; absent when the container has no healthcheck. */
+  health?: 'healthy' | 'unhealthy' | 'starting';
+  /** Set for exited containers. */
+  exitCode?: number;
+  composeProject?: string;
   createdAt?: string;
   ports?: PortMapping[];
   labels?: Record<string, string>;
@@ -32,14 +39,20 @@ export interface WatchedContainer {
   statsCommand?: string;
 }
 
+export interface DaemonStatus {
+  state: 'connected' | 'unreachable' | 'error' | 'unsupported';
+  message: string;
+}
+
 export interface DockerWatchReport {
-  daemonStatus: string;
-  totalScanned?: number;
+  daemon: DaemonStatus;
+  totalScanned: number;
   containers: WatchedContainer[];
 }
 
 export interface PolicyFinding {
   id: string;
+  runId: string;
   ruleId: string;
   environment: string;
   resourceKind: string;
@@ -99,13 +112,60 @@ export interface OverviewResponse {
   secrets: SecretMeta[];
   auditLogs?: AuditEntry[];
   dockerWatch?: DockerWatchReport;
-  compliance?: {
-    counts: { passing: number; drifted: number; violations: number };
-    findings: PolicyFinding[];
-  };
+  compliance?: { counts: ComplianceCounts };
+  /** Parts of the response that failed to load (e.g. "auditLogs"). */
+  errors?: string[];
   fleetSnapshots?: FleetSnapshot[];
   /** Response fields that are placeholders, e.g. ["clusters", "summary.gitopsStatus"]. */
   sampleData?: string[];
+}
+
+export interface ComplianceCounts {
+  passing: number;
+  drifted: number;
+  violations: number;
+}
+
+/** One scan (portal "Run Audit Scan" or kintsugi-audit upload). */
+export interface AuditRun {
+  id: string;
+  source: string;
+  environment: string;
+  actor: string;
+  command: string;
+  exitCode: number;
+  durationMs: number;
+  summary: string;
+  warnings: string[];
+  repoRevision?: string;
+  repoBranch?: string;
+  repoDirty?: boolean;
+  counts: ComplianceCounts;
+  createdAt: string;
+}
+
+export interface PolicyRule {
+  id: string;
+  scope: string;
+  environment: string;
+  severity: 'info' | 'warn' | 'block';
+  description: string;
+  requiredKeys: string[];
+  enabled: boolean;
+}
+
+/** Current compliance state: the latest run per source and environment. */
+export interface AuditFindingsResponse {
+  runs: AuditRun[];
+  counts: ComplianceCounts;
+  findings: PolicyFinding[];
+  rules: PolicyRule[];
+}
+
+export interface AuditLogPage {
+  entries: AuditEntry[];
+  /** Cursor for the next (older) page, or null at the end. */
+  next: string | null;
 }
 
 export interface Operator {
@@ -155,6 +215,22 @@ function markSampleData(fields: string[]): void {
     const key = badge.dataset.sample ?? '';
     badge.hidden = !fields.some((f) => f === key || f.startsWith(`${key}.`));
   });
+}
+
+export function fetchAuditFindings(): Promise<AuditFindingsResponse | null> {
+  return getJSON<AuditFindingsResponse>('/api/v1/audit/findings');
+}
+
+/** One page of the audit log; env "all" means every environment. */
+export function fetchAuditLog(env: string, before?: string | null, limit = 50): Promise<AuditLogPage | null> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (env !== 'all') params.set('env', env);
+  if (before) params.set('before', before);
+  return getJSON<AuditLogPage>(`/api/v1/audit/log?${params}`);
+}
+
+export function fetchContainers(): Promise<DockerWatchReport | null> {
+  return getJSON<DockerWatchReport>('/api/v1/containers');
 }
 
 /** The environment chosen in the header filter ("all" or an environment name). */

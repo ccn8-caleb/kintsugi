@@ -11,7 +11,7 @@ import (
 var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
-	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT",
+	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS",
 	"OIDC_ISSUER_URL", "OIDC_PROVIDERS",
 }
 
@@ -101,6 +101,9 @@ func TestProductionDefaults(t *testing.T) {
 	if len(cfg.OIDCProviders) != 0 {
 		t.Error("OIDC enabled without OIDC_PROVIDERS")
 	}
+	if cfg.AuditRetention != 90*24*time.Hour || len(cfg.AuditComposeProjects) != 0 {
+		t.Errorf("audit defaults: retention %v, projects %v", cfg.AuditRetention, cfg.AuditComposeProjects)
+	}
 }
 
 func TestDevModeDefaults(t *testing.T) {
@@ -119,6 +122,7 @@ func TestInvalidSettings(t *testing.T) {
 		"bypass without dev mode":     prodEnv(map[string]string{"DEV_BYPASS_2FA": "true"}),
 		"bad COOKIE_SECURE":           prodEnv(map[string]string{"COOKIE_SECURE": "maybe"}),
 		"bad idle timeout":            prodEnv(map[string]string{"SESSION_IDLE_TIMEOUT": "-5m"}),
+		"bad retention":               prodEnv(map[string]string{"AUDIT_RETENTION_DAYS": "0"}),
 		"relative PUBLIC_URL":         prodEnv(map[string]string{"PUBLIC_URL": "portal.example.com"}),
 		"legacy single-provider vars": prodEnv(map[string]string{"OIDC_ISSUER_URL": "https://idp.example"}),
 		"provider without settings":   prodEnv(map[string]string{"OIDC_PROVIDERS": "authentik"}),

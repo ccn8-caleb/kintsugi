@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FleetSnapshot } from './api';
-import { alignmentTone, auditActionTone, clusterTone, containerTone, findingTone, pill } from './status';
+import { alignmentTone, auditActionTone, clusterTone, containerLabel, containerTone, findingTone, pill } from './status';
 
 const snapshot = (over: Partial<FleetSnapshot>): FleetSnapshot => ({
   id: '1',
@@ -32,9 +32,20 @@ describe('status tones', () => {
     expect(auditActionTone('auth.login')).toBe('neutral');
   });
 
-  it('maps cluster and container states', () => {
+  it('maps cluster states', () => {
     expect([clusterTone('healthy'), clusterTone('sleeping')]).toEqual(['ok', 'warn']);
-    expect([containerTone('running'), containerTone('exited')]).toEqual(['ok', 'warn']);
+  });
+
+  it('accounts for container health and exit codes', () => {
+    expect(containerTone({ state: 'running' })).toBe('ok');
+    expect(containerTone({ state: 'running', health: 'healthy' })).toBe('ok');
+    expect(containerTone({ state: 'running', health: 'unhealthy' })).toBe('fail');
+    expect(containerTone({ state: 'running', health: 'starting' })).toBe('warn');
+    expect(containerTone({ state: 'exited', exitCode: 0 })).toBe('neutral');
+    expect(containerTone({ state: 'exited', exitCode: 137 })).toBe('fail');
+    expect(containerTone({ state: 'restarting' })).toBe('warn');
+    expect(containerLabel({ state: 'exited', exitCode: 137 })).toBe('exited (137)');
+    expect(containerLabel({ state: 'running', health: 'unhealthy' })).toBe('running · unhealthy');
   });
 });
 

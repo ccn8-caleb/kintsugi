@@ -1,3 +1,8 @@
+// Command kintsugi-audit checks a Kintsugi repository (and, optionally, local
+// Docker containers) against the portal's policy rules and uploads the result.
+//
+// Exit codes: 0 = no violations, 1 = violations found, 2 = could not run or
+// upload (portal unreachable, bad token, invalid response).
 package main
 
 import (
@@ -13,87 +18,139 @@ import (
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
 )
 
+const exitError = 2
+
 func main() {
-	envFlag := flag.String("env", "development", "Target environment (development, staging, production)")
-	repoFlag := flag.String("repo", "", "Path to Kintsugi repository root (defaults to parent of portal/)")
-	portalFlag := flag.String("portal", envOrDefault("KINTSUGI_PORTAL_URL", "http://localhost:9500"), "Kintsugi portal base URL")
-	tokenFlag := flag.String("token", envOrDefault("KINTSUGI_CLI_TOKEN", "kintsugi-local-cli-token"), "CLI bearer token")
-	printJSON := flag.Bool("json", false, "Print full JSON report to stdout")
+	env := flag.String("env", "development", "Target environment (development, staging, production)")
+	repo := flag.String("repo", "", "Repository root (default: current directory, or its parent when run inside portal/)")
+	portalURL := flag.String("portal", envOr("KINTSUGI_PORTAL_URL", "http://localhost:9500"), "Portal base URL")
+	token := flag.String("token", envOr("KINTSUGI_CLI_TOKEN", "kintsugi-local-cli-token"), "CLI bearer token (the portal's CLI_API_TOKEN)")
+	noDocker := flag.Bool("no-docker", false, "Skip Docker container checks")
+	printJSON := flag.Bool("json", false, "Print the full JSON report to stdout")
 	flag.Parse()
 
-	repoRoot := *repoFlag
-	if repoRoot == "" {
-		wd, _ := os.Getwd()
-		if filepath.Base(wd) == "portal" {
-			repoRoot = filepath.Dir(wd)
-		} else {
-			repoRoot = wd
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
-	report := audit.RunScan(ctx, repoRoot, *envFlag)
-	body, err := json.MarshalIndent(report, "", "  ")
+	root, err := repoRoot(*repo)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to encode report: %v\n", err)
-		os.Exit(2)
+		fail("%v", err)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	client := &portalClient{base: *portalURL, token: *token, http: &http.Client{
+		Timeout: 30 * time.Second,
+		// A redirect means a wrong URL (e.g. the login page), not success.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+
+	var rules struct {
+		Rules []audit.Rule `json:"rules"`
+	}
+	if err := client.call(ctx, http.MethodGet, "/api/v1/cli/policy-rules", nil, &rules); err != nil {
+		fail("could not load policy rules from %s: %v", *portalURL, err)
+	}
+
+	opts := audit.Options{RepoRoot: root, Environment: *env, Rules: rules.Rules, Source: "go-cli"}
+	if !*noDocker {
+		opts.Containers = docker.NewClientFromEnv().List
+	}
+	report := audit.RunScan(ctx, opts)
 
 	if *printJSON {
-		fmt.Println(string(body))
+		out, _ := json.MarshalIndent(report, "", "  ")
+		fmt.Println(string(out))
 	} else {
 		fmt.Printf("[kintsugi-audit] %s\n", report.OutputTail)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, *portalFlag+"/api/v1/cli/report", bytes.NewReader(body))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to build request: %v\n", err)
-		os.Exit(2)
-	}
-	req.Header.Set("Authorization", "Bearer "+*tokenFlag)
-	req.Header.Set("Content-Type", "application/json")
-
-	httpClient := &http.Client{
-		Timeout: 5 * time.Second,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "[kintsugi-audit] could not reach portal at %s: %v\n", *portalFlag, err)
-		os.Exit(report.ExitCode)
-	}
-	defer resp.Body.Close()
-
-	respBytes, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		fmt.Fprintf(os.Stderr, "[kintsugi-audit] portal returned HTTP %d (is POST /api/v1/cli/report registered?)\n", resp.StatusCode)
-		os.Exit(1)
+		for _, f := range report.Findings {
+			if f.Status != audit.StatusPass {
+				fmt.Printf("  %-9s %-22s %s  missing: %v\n", f.Status, f.RuleID, f.ResourceName, f.MissingKeys)
+			}
+		}
+		for _, w := range report.Warnings {
+			fmt.Printf("  warning: %s\n", w)
+		}
 	}
 
 	var ack struct {
 		Status        string `json:"status"`
+		RunID         string `json:"runId"`
 		FindingsSaved int    `json:"findingsSaved"`
-		FleetSaved    int    `json:"fleetSaved"`
 	}
-	if err := json.Unmarshal(respBytes, &ack); err != nil || ack.Status != "recorded" {
-		fmt.Fprintf(os.Stderr, "[kintsugi-audit] unexpected non-JSON response from portal: %s\n", string(respBytes))
-		os.Exit(1)
+	if err := client.call(ctx, http.MethodPost, "/api/v1/cli/report", report, &ack); err != nil {
+		fail("could not upload the report: %v", err)
 	}
-
-	fmt.Printf("[kintsugi-audit] synced to portal: status=%s findingsSaved=%d fleetSaved=%d\n", ack.Status, ack.FindingsSaved, ack.FleetSaved)
+	fmt.Printf("[kintsugi-audit] uploaded run %s (%d findings)\n", ack.RunID, ack.FindingsSaved)
 	os.Exit(report.ExitCode)
 }
 
-func envOrDefault(k, fallback string) string {
-	if v := os.Getenv(k); v != "" {
+type portalClient struct {
+	base, token string
+	http        *http.Client
+}
+
+// call sends a JSON request and decodes a JSON response, turning non-2xx
+// responses into errors that include the portal's message.
+func (c *portalClient) call(ctx context.Context, method, path string, body, out any) error {
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
+		}
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("unexpected response (not JSON): %.200s", raw)
+	}
+	return nil
+}
+
+func repoRoot(flagValue string) (string, error) {
+	if flagValue != "" {
+		return filepath.Abs(flagValue)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	if filepath.Base(wd) == "portal" {
+		return filepath.Dir(wd), nil
+	}
+	return wd, nil
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
 		return v
 	}
 	return fallback
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "[kintsugi-audit] "+format+"\n", args...)
+	os.Exit(exitError)
 }

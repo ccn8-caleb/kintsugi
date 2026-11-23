@@ -4,33 +4,32 @@ import (
 	"net/http"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
-	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
 )
 
-// handleOverview returns everything the dashboard pages render. Real data:
-// operator, audit logs, compliance, fleet snapshots, Docker containers.
-// Placeholder data: see demo.go.
+// handleOverview returns the dashboard summary. Real data: operator, recent
+// audit log entries, compliance counts, fleet snapshots, Docker containers.
+// Placeholder data: see demo.go. Each part degrades independently: a failing
+// source is logged and reported in "errors" instead of failing the whole page.
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	user := userFrom(r)
 	ctx := r.Context()
+	errs := []string{}
 
-	audits, err := s.store.ListRecentAudits(ctx, 15)
+	audits, _, err := s.store.ListAuditLog(ctx, db.AuditLogQuery{Limit: 5})
 	if err != nil {
 		s.logger.Error("failed to fetch audit logs", "error", err)
+		errs = append(errs, "auditLogs")
 		audits = []db.AuditEntry{}
 	}
 	complianceCounts, err := s.store.GetComplianceCounts(ctx)
 	if err != nil {
 		s.logger.Error("failed to get compliance counts", "error", err)
-	}
-	latestFindings, err := s.store.ListLatestFindings(ctx, 30)
-	if err != nil {
-		s.logger.Error("failed to list policy findings", "error", err)
-		latestFindings = []db.PolicyFinding{}
+		errs = append(errs, "compliance")
 	}
 	fleetSnapshots, err := s.store.ListLatestFleetSnapshots(ctx)
 	if err != nil {
 		s.logger.Error("failed to list fleet snapshots", "error", err)
+		errs = append(errs, "fleetSnapshots")
 		fleetSnapshots = []db.FleetSnapshot{}
 	}
 
@@ -43,14 +42,18 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"secrets":        demoSecrets,
 		// Tells the UI which fields above are placeholders (see demo.go).
 		"sampleData": demoFields,
-		"compliance": map[string]any{
-			"counts":   complianceCounts,
-			"findings": latestFindings,
-		},
+		"compliance": map[string]any{"counts": complianceCounts},
+		// Parts of this response that could not be loaded.
+		"errors":         errs,
 		"fleetSnapshots": fleetSnapshots,
 		"auditLogs":      audits,
-		"dockerWatch":    docker.InspectWatched(ctx),
+		"dockerWatch":    s.docker.Watch(ctx),
 	})
+}
+
+// handleContainers returns the containers labelled kintsugi.watch=true and the daemon status.
+func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.docker.Watch(r.Context()))
 }
 
 // handleMe returns the signed-in user, for the page header on every page.
