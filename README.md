@@ -31,6 +31,7 @@ The motto for this project is, "We learn from our former failures. Through perse
 | **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Runs the policy scan locally or in CI and uploads results to the portal. The checks are simple text matching for now. |
 | **VSCode bridge** ([`tools/vscode-bridge/`](./tools/vscode-bridge)) | ✅ Working | Lets the portal open repo files and run CLI commands in VSCode (each command asks for confirmation). |
 | **Cluster, config and secret panels** | 🟡 Sample data | Shown in the portal with a *Sample data* badge until the cluster, config and secret-store integrations exist. Secret rotation is recorded in the audit log only. |
+| **Template builder** | ⏳ Planned | In-app editor (VSCode-like) with drag-and-drop building blocks for Terraform, Kubernetes, CI/CD and configuration files. Templates will be stored in the existing `template_snippets` table; today's *Template Catalog* page is a placeholder of links. |
 | **Cloud foundation** (`infra/`, Terraform) | ⏳ Planned | — |
 | **Cluster state** (`gitops/`, Flux) | ⏳ Planned | — |
 | **FinOps** (cost estimation, off-hours scaling) | ⏳ Planned | — |
