@@ -16,6 +16,11 @@ export function initShell(): void {
   bindMobileNav();
   bindMobileDock();
 
+  // Forms marked data-no-submit are driven by script; stop Enter from reloading the page.
+  document.addEventListener('submit', (e) => {
+    if (e.target instanceof HTMLFormElement && e.target.hasAttribute('data-no-submit')) e.preventDefault();
+  });
+
   byId('logout-btn')?.addEventListener('click', async () => {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
     window.location.href = '/login';

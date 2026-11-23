@@ -14,7 +14,6 @@ import {
   saveTemplate,
   type Block,
   type Composition,
-  type FileSpec,
   type Format,
   type Instance,
   type Problem,
