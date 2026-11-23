@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: kintsugi
+    folder: Kintsugi
+    type: file
+    disableDeletion: true
+    # Edit the JSON in git, not in the UI: changes made in Grafana are overwritten.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

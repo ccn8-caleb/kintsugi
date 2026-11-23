@@ -76,7 +76,7 @@ func Load(logger *slog.Logger) (Config, error) {
 		DevMode:    os.Getenv("KINTSUGI_DEV_MODE") == "true",
 		Bypass2FA:  os.Getenv("DEV_BYPASS_2FA") == "true",
 		Port:       envOrDefault("PORT", "9500"),
-		GrafanaURL: envOrDefault("GRAFANA_URL", "http://localhost:3000"),
+		GrafanaURL: envOrDefault("GRAFANA_URL", "http://localhost:3300"),
 		RepoRoot:   envOrDefault("KINTSUGI_REPO_ROOT", filepath.Clean("..")),
 		AdminEmail: envOrDefault("ADMIN_EMAIL", "admin@kintsugi.local"),
 	}

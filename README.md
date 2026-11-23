@@ -31,8 +31,9 @@ The motto for this project is, "We learn from our former failures. Through perse
 | **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Checks Kubernetes labels, Terraform tags and Docker labels against the portal's policy rules, locally or in CI, and uploads the results. Exits non-zero on violations. |
 | **VSCode bridge** ([`tools/vscode-bridge/`](./tools/vscode-bridge)) | ✅ Working | Lets the portal open repo files and run CLI commands in VSCode (each command asks for confirmation). |
 | **Cluster, config and secret panels** | 🟡 Sample data | Shown in the portal with a *Sample data* badge until the cluster, config and secret-store integrations exist. Secret rotation is recorded in the audit log only. |
-| **Template builder** | ⏳ Planned | In-app editor (VSCode-like) with drag-and-drop building blocks for Terraform, Kubernetes, CI/CD and configuration files. Templates will be stored in the existing `template_snippets` table; today's *Template Catalog* page is a placeholder of links. |
-| **Cloud foundation** (`infra/`, Terraform) | ⏳ Planned | — |
+| **Template builder** | 🟡 Partly working | In-app editor with drag-and-drop building blocks for Terraform, Kubernetes, GitHub Actions and configuration files; operators draft, admins publish; parameter forms with live preview and policy check. Writing generated files into your repo (via the VSCode bridge) is not built yet. |
+| **Monitoring** ([`infra/monitoring/`](./infra/monitoring)) | ✅ Working | Grafana + Prometheus + cAdvisor + node-exporter for the Docker host: provisioned dashboards for every container and the host. Authentik sign-in is configured but not yet tested. |
+| **Cloud foundation** (`infra/`, Terraform; besides `infra/monitoring`) | ⏳ Planned | — |
 | **Cluster state** (`gitops/`, Flux) | ⏳ Planned | — |
 | **FinOps** (cost estimation, off-hours scaling) | ⏳ Planned | — |
 
