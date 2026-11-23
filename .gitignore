@@ -19,3 +19,7 @@ portal/portal
 # VSCode extension build output
 tools/vscode-bridge/out/
 *.vsix
+
+# Playwright output
+portal/ui/test-results/
+portal/ui/playwright-report/
