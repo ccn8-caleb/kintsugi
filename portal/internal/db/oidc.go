@@ -12,6 +12,7 @@ import (
 
 // OIDCLoginState is the server-side half of an in-flight OIDC sign-in.
 type OIDCLoginState struct {
+	ProviderID      string // config ID of the provider the flow was started with
 	Nonce           string
 	CodeVerifier    string
 	InviteTokenHash string // empty unless the sign-in accepts an invitation
@@ -24,9 +25,9 @@ func (s *Store) SaveOIDCLoginState(ctx context.Context, rawState string, st OIDC
 		invite = &st.InviteTokenHash
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO oidc_login_states (state_hash, nonce, code_verifier, invite_token_hash, expires_at)
-		VALUES ($1, $2, $3, $4, NOW() + make_interval(secs => $5))`,
-		auth.HashToken(rawState), st.Nonce, st.CodeVerifier, invite, ttl.Seconds())
+		INSERT INTO oidc_login_states (state_hash, provider_id, nonce, code_verifier, invite_token_hash, expires_at)
+		VALUES ($1, $2, $3, $4, $5, NOW() + make_interval(secs => $6))`,
+		auth.HashToken(rawState), st.ProviderID, st.Nonce, st.CodeVerifier, invite, ttl.Seconds())
 	return err
 }
 
@@ -38,8 +39,8 @@ func (s *Store) ConsumeOIDCLoginState(ctx context.Context, rawState string) (OID
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM oidc_login_states
 		WHERE state_hash = $1
-		RETURNING nonce, code_verifier, COALESCE(invite_token_hash, ''), expires_at > NOW()`,
-		auth.HashToken(rawState)).Scan(&st.Nonce, &st.CodeVerifier, &st.InviteTokenHash, &live)
+		RETURNING provider_id, nonce, code_verifier, COALESCE(invite_token_hash, ''), expires_at > NOW()`,
+		auth.HashToken(rawState)).Scan(&st.ProviderID, &st.Nonce, &st.CodeVerifier, &st.InviteTokenHash, &live)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !live) {
 		return OIDCLoginState{}, ErrNotFound
 	}

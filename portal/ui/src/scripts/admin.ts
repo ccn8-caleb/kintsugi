@@ -30,6 +30,8 @@ interface UsersResponse {
   users: AdminUser[];
   invites: PendingInvite[];
   currentUser: string;
+  /** auth_identities provider key → display name, e.g. "oidc:https://…" → "Microsoft 365" */
+  providerNames: Record<string, string>;
 }
 
 const ROLES: Role[] = ['viewer', 'operator', 'admin'];
@@ -91,8 +93,9 @@ async function confirmAndSend(
   return json;
 }
 
-function signInMethods(u: AdminUser): string {
-  const methods = u.providers.map((p) => (p === 'local' ? 'Password + 2FA' : `SSO (${p.replace(/^oidc:/, '')})`));
+function signInMethods(u: AdminUser, names: Record<string, string>): string {
+  // Unknown keys are providers removed from config since the user linked them.
+  const methods = u.providers.map((p) => names[p] ?? `SSO (no longer configured: ${p.replace(/^oidc:/, '')})`);
   return methods.length > 0 ? methods.join(', ') : 'Not set up';
 }
 
@@ -122,7 +125,7 @@ function render(): void {
               ${roleOptions}
             </select>
           </td>
-          <td class="muted">${signInMethods(u)}</td>
+          <td class="muted">${signInMethods(u, current.providerNames)}</td>
           <td>
             <span class="pill ${u.disabled ? 'pill-fail' : 'pill-ok'}">${u.disabled ? 'Disabled' : 'Active'}</span>
           </td>
@@ -219,7 +222,8 @@ function bindRowActions(current: UsersResponse): void {
           title: `Reset sign-in — ${user.email}`,
           description:
             'Removes their password and authenticator and signs them out everywhere. ' +
-            'You will get a one-time link for them to set new ones. SSO sign-in (if any) keeps working.',
+            'You will get a one-time link for them to set new ones, or to link another SSO provider ' +
+            '(e.g. when moving from Authentik to Microsoft 365). Existing SSO sign-ins keep working.',
           confirmLabel: 'Reset Sign-in',
         },
         'POST',

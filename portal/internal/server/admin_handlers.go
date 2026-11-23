@@ -26,9 +26,10 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"users":       users,
-		"invites":     invites,
-		"currentUser": userFrom(r).ID,
+		"users":         users,
+		"invites":       invites,
+		"currentUser":   userFrom(r).ID,
+		"providerNames": s.identityProviderNames(),
 	})
 }
 
