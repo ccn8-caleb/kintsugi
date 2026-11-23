@@ -27,6 +27,8 @@ type Server struct {
 	invites *failureLimiter
 	// docker reads local containers (cached briefly; see internal/docker).
 	docker *docker.Client
+	// started is when the server was created (for the uptime card).
+	started time.Time
 	// sso lists the configured OIDC providers in display order (empty = SSO off).
 	sso []*ssoProvider
 }
@@ -39,6 +41,7 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		logins:  newLoginGuard(),
 		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
 		docker:  docker.NewClientFromEnv(),
+		started: time.Now(),
 	}
 	for _, pc := range cfg.OIDCProviders {
 		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
@@ -71,6 +74,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
 	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
 	mux.HandleFunc("GET /api/v1/containers", s.requireRole(roleViewer, s.handleContainers))
+	mux.HandleFunc("GET /api/v1/dashboard", s.requireRole(roleViewer, s.handleDashboard))
+	mux.HandleFunc("PUT /api/v1/me/dashboard", s.requireRole(roleViewer, s.handleSetDashboardCards))
+	mux.HandleFunc("GET /api/v1/settings/hosting-cost", s.requireRole(roleViewer, s.handleGetHostingCost))
+	mux.HandleFunc("PUT /api/v1/settings/hosting-cost", s.requireRole(roleAdmin, s.handleSetHostingCost))
 
 	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
 	mux.HandleFunc("GET /api/v1/cli/policy-rules", s.requireCLIToken(s.handleCLIPolicyRules))

@@ -3,28 +3,16 @@ package server
 // Placeholder data shown on the dashboard until real integrations exist.
 // Nothing here is read from a cluster, cloud account or secret store.
 // Replace each piece as the corresponding integration is built:
-//   - demoSummary / demoClusters: cluster inventory (EKS API / Flux status)
+//   - demoClusters: cluster inventory (EKS API / Flux status)
 //   - demoConfigs: config storage (SSM / ConfigMaps)
 //   - demoSecrets: secret store metadata (Secrets Manager / ESO status)
 
 // demoFields lists the overview response fields that come from this file, so
 // the UI can label them "Sample data". Keep it in sync when replacing a piece.
 var demoFields = []string{
-	"summary.clustersHealthy",
-	"summary.gitopsStatus",
-	"summary.monthlySpendUsd",
 	"clusters",
 	"configs",
 	"secrets",
-}
-
-func demoSummary(activeAlerts int) map[string]any {
-	return map[string]any{
-		"clustersHealthy": "2 / 3 Active",
-		"gitopsStatus":    "In Sync",
-		"activeAlerts":    activeAlerts, // real: policy violations from the audit DB
-		"monthlySpendUsd": 412,
-	}
 }
 
 var demoClusters = []map[string]any{

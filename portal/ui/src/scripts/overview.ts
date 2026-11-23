@@ -1,5 +1,6 @@
 // portal/ui/src/scripts/overview.ts — the Control Tower summary page.
-import { fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
+import { fetchMe, fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
+import { fetchDashboard, openDashboardSettings, renderSummaryCards, type Dashboard } from '../lib/dashboard';
 import { showCommandDrawer } from '../lib/drawer';
 import { html, setHtml } from '../lib/html';
 import { alignmentTone, clusterTone, containerLabel, containerTone, daemonLabel, daemonTone, pill } from '../lib/status';
@@ -13,11 +14,6 @@ function render(): void {
   if (!state) return;
   const data = state;
   const env = getSelectedEnv();
-
-  byId('stat-clusters').textContent = data.summary.clustersHealthy;
-  byId('stat-gitops').textContent = data.summary.gitopsStatus;
-  byId('stat-alerts').textContent = String(data.summary.activeAlerts);
-  byId('stat-spend').textContent = `$${data.summary.monthlySpendUsd}/mo`;
 
   // Clusters
   const clusterTbody = byId('cluster-tbody');
@@ -114,8 +110,36 @@ function render(): void {
   );
 }
 
+// ---- Summary cards (chosen per user; see lib/dashboard.ts) ----
+
+let dashboard: Dashboard | null = null;
+
+async function loadSummary(): Promise<void> {
+  const r = await fetchDashboard();
+  if (!r.ok) {
+    setHtml(byId('summary-cards'), html`<p class="form-error summary-empty">Could not load the summary: ${r.error ?? 'unknown error'}</p>`);
+    return;
+  }
+  dashboard = r.data;
+  renderSummaryCards(byId('summary-cards'), dashboard.cards);
+}
+
+byId('customize-summary-btn').addEventListener('click', async () => {
+  if (!dashboard) return;
+  const updated = await openDashboardSettings(dashboard, await fetchMe());
+  if (updated) {
+    dashboard = updated;
+    renderSummaryCards(byId('summary-cards'), dashboard.cards);
+  }
+});
+
 onViewChange(render);
+loadSummary();
 fetchOverview().then((data) => {
   state = data;
   render();
 });
+// Keep the numbers current while the page is open.
+setInterval(() => {
+  if (document.visibilityState === 'visible') loadSummary();
+}, 60_000);
