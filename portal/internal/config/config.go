@@ -50,22 +50,9 @@ type Config struct {
 	// SessionIdleTimeout ends a session after this long without requests.
 	SessionIdleTimeout time.Duration
 
-	// OIDC single sign-on; disabled when IssuerURL is empty.
-	OIDC OIDCConfig
+	// OIDCProviders are the single sign-on providers (empty = SSO disabled). See oidc.go.
+	OIDCProviders []OIDCProvider
 }
-
-type OIDCConfig struct {
-	IssuerURL    string   // OIDC_ISSUER_URL, e.g. https://login.microsoftonline.com/<tenant>/v2.0
-	ClientID     string   // OIDC_CLIENT_ID
-	ClientSecret string   // OIDC_CLIENT_SECRET
-	DisplayName  string   // OIDC_DISPLAY_NAME, shown on the sign-in button (default "SSO")
-	Scopes       []string // OIDC_SCOPES, space-separated (default "openid email profile")
-	// RequiredAMR, if set, must appear in the ID token's "amr" claim (e.g. "mfa")
-	// so the portal only accepts sign-ins where the provider enforced MFA.
-	RequiredAMR string // OIDC_REQUIRED_AMR
-}
-
-func (o OIDCConfig) Enabled() bool { return o.IssuerURL != "" }
 
 // Load reads the configuration. Outside dev mode, every missing secret is
 // collected and reported in a single error.
@@ -115,44 +102,16 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, fmt.Errorf("PUBLIC_URL must be an absolute http(s) URL, got %q", cfg.PublicURL)
 	}
 
-	oidc, err := loadOIDC()
+	providers, err := loadOIDCProviders()
 	if err != nil {
 		return Config{}, err
 	}
-	cfg.OIDC = oidc
+	cfg.OIDCProviders = providers
 
 	if cfg.Bypass2FA {
 		logger.Warn("2FA bypass is enabled: the code 000000 is accepted for every user")
 	}
 	return cfg, nil
-}
-
-func loadOIDC() (OIDCConfig, error) {
-	o := OIDCConfig{
-		IssuerURL:    strings.TrimSpace(os.Getenv("OIDC_ISSUER_URL")),
-		ClientID:     os.Getenv("OIDC_CLIENT_ID"),
-		ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
-		DisplayName:  envOrDefault("OIDC_DISPLAY_NAME", "SSO"),
-		Scopes:       strings.Fields(envOrDefault("OIDC_SCOPES", "openid email profile")),
-		RequiredAMR:  os.Getenv("OIDC_REQUIRED_AMR"),
-	}
-	if !o.Enabled() {
-		return o, nil
-	}
-	if o.ClientID == "" || o.ClientSecret == "" {
-		return OIDCConfig{}, fmt.Errorf("OIDC_ISSUER_URL is set, so OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
-	}
-	if u, err := url.Parse(o.IssuerURL); err != nil || u.Scheme == "" || u.Host == "" {
-		return OIDCConfig{}, fmt.Errorf("OIDC_ISSUER_URL must be an absolute URL, got %q", o.IssuerURL)
-	}
-	hasOpenID := false
-	for _, s := range o.Scopes {
-		hasOpenID = hasOpenID || s == "openid"
-	}
-	if !hasOpenID {
-		return OIDCConfig{}, fmt.Errorf("OIDC_SCOPES must include openid")
-	}
-	return o, nil
 }
 
 // secretLoader reads required secrets. In dev mode a missing value falls back

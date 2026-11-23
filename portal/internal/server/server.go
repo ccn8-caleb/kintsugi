@@ -24,8 +24,8 @@ type Server struct {
 	logins *loginGuard
 	// invites limits invalid invitation-token guesses per client IP.
 	invites *failureLimiter
-	// sso is the OIDC provider, or nil when single sign-on is not configured.
-	sso *ssoProvider
+	// sso lists the configured OIDC providers in display order (empty = SSO off).
+	sso []*ssoProvider
 }
 
 // New builds the server. When OIDC is configured it runs provider discovery,
@@ -36,13 +36,13 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		logins:  newLoginGuard(),
 		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
 	}
-	if cfg.OIDC.Enabled() {
-		sso, err := newSSOProvider(ctx, cfg)
+	for _, pc := range cfg.OIDCProviders {
+		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
 		if err != nil {
 			return nil, err
 		}
-		s.sso = sso
-		logger.Info("OIDC single sign-on enabled", "issuer", cfg.OIDC.IssuerURL, "redirect_url", sso.oauth.RedirectURL)
+		s.sso = append(s.sso, p)
+		logger.Info("OIDC provider enabled", "provider", p.id, "issuer", pc.IssuerURL, "redirect_url", p.oauth.RedirectURL)
 	}
 	return s, nil
 }
@@ -59,8 +59,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
-	mux.HandleFunc("POST /api/v1/auth/oidc/start", s.handleOIDCStart)
-	mux.HandleFunc("GET "+oidcCallbackPath, s.handleOIDCCallback)
+	mux.HandleFunc("POST /api/v1/auth/oidc/{provider}/start", s.handleOIDCStart)
+	mux.HandleFunc("GET /api/v1/auth/oidc/{provider}/callback", s.handleOIDCCallback)
 
 	// Dashboard data
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))

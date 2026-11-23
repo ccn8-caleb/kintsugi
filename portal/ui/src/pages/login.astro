@@ -37,13 +37,11 @@ import '../styles/global.css';
 
         <p id="sso-error" class="admin-error" hidden></p>
 
-        <!-- Shown when OIDC single sign-on is configured on the server -->
-        <form id="sso-form" method="post" action="/api/v1/auth/oidc/start" hidden style="margin-top: 1.15rem;">
-          <button type="submit" id="sso-button" class="btn-ceramic" style="width: 100%; padding: 0.6rem;">
-            Sign in with SSO
-          </button>
+        <!-- One "Sign in with …" button per configured OIDC provider (see lib/sso.ts) -->
+        <div id="sso-section" hidden style="margin-top: 1.15rem;">
+          <div id="sso-buttons" style="display: grid; gap: 0.6rem;"></div>
           <p class="muted" style="text-align: center; margin: 0.85rem 0 0;">or use a password and authenticator</p>
-        </form>
+        </div>
 
         <form id="login-form" style="display: grid; gap: 0.9rem; margin-top: 1.15rem;">
           <label style="display: grid; gap: 0.3rem;">
@@ -86,6 +84,8 @@ import '../styles/global.css';
     </main>
 
     <script>
+      import { renderSSOButtons, type SSOInfo } from '../lib/sso';
+
       const themeBtn = document.getElementById('login-theme-toggle') as HTMLButtonElement | null;
       const syncThemeLabel = () => {
         if (!themeBtn) return;
@@ -160,13 +160,12 @@ import '../styles/global.css';
 
       fetch('/api/v1/auth/config')
         .then((r) => (r.ok ? r.json() : null))
-        .then((data: { twoFaEnforced?: boolean; devMode?: boolean; sso?: { enabled: boolean; name?: string } } | null) => {
+        .then((data: { twoFaEnforced?: boolean; devMode?: boolean; sso?: SSOInfo } | null) => {
           if (typeof data?.twoFaEnforced === 'boolean') {
             syncTwoFaBadge(data.twoFaEnforced);
           }
-          if (data?.sso?.enabled) {
-            (document.getElementById('sso-button') as HTMLButtonElement).textContent = `Sign in with ${data.sso.name ?? 'SSO'}`;
-            (document.getElementById('sso-form') as HTMLFormElement).hidden = false;
+          if (data?.sso) {
+            renderSSOButtons(data.sso, document.getElementById('sso-section')!, document.getElementById('sso-buttons')!);
           }
           // Only in dev mode: pre-fill the well-known local credentials and show the TOTP seed hint
           if (data?.devMode) {

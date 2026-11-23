@@ -38,13 +38,11 @@ import '../styles/global.css';
           <h2 id="invite-heading" style="margin: 0 0 0.35rem; font-size: 1.1rem;"></h2>
           <p class="muted" style="margin-top: 0;" id="invite-summary"></p>
 
-          <form id="sso-form" method="post" action="/api/v1/auth/oidc/start" hidden style="margin: 1rem 0;">
-            <input type="hidden" name="invite" id="sso-invite-token" />
-            <button type="submit" class="btn-ceramic" style="width: 100%; padding: 0.6rem;" id="sso-button">
-              Continue with SSO
-            </button>
+          <!-- One "Continue with …" button per configured OIDC provider (see lib/sso.ts) -->
+          <div id="sso-section" hidden style="margin: 1rem 0;">
+            <div id="sso-buttons" style="display: grid; gap: 0.6rem;"></div>
             <p class="muted" style="text-align: center; margin: 0.85rem 0 0;">or set a password and authenticator</p>
-          </form>
+          </div>
 
           <form id="enroll-form" style="display: grid; gap: 0.9rem; margin-top: 1rem;">
             <label style="display: grid; gap: 0.3rem;">
@@ -81,13 +79,15 @@ import '../styles/global.css';
     </main>
 
     <script>
+      import { renderSSOButtons, type SSOInfo } from '../lib/sso';
+
       interface InviteInfo {
         email: string;
         role: string;
         purpose: 'enroll' | 'reset';
         expiresAt: string;
         totp: { secret: string; uri: string; qr: string };
-        sso: { enabled: boolean; name?: string };
+        sso: SSOInfo;
       }
 
       const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -130,11 +130,7 @@ import '../styles/global.css';
         $<HTMLImageElement>('totp-qr').src = info.totp.qr;
         $('totp-secret').textContent = info.totp.secret;
 
-        if (info.sso.enabled) {
-          $<HTMLInputElement>('sso-invite-token').value = token;
-          $('sso-button').textContent = `Continue with ${info.sso.name ?? 'SSO'}`;
-          $('sso-form').hidden = false;
-        }
+        renderSSOButtons(info.sso, $('sso-section'), $('sso-buttons'), token);
         $('invite-body').hidden = false;
       }
 
