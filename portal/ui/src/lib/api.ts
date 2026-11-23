@@ -37,6 +37,23 @@ export interface WatchedContainer {
   logsCommand: string;
   inspectCommand?: string;
   statsCommand?: string;
+  /** Latest resource sample; absent until the sampler has seen the container running. */
+  stats?: ContainerStats;
+}
+
+export interface ContainerStats {
+  /** 100 = one full CPU core, like `docker stats`. */
+  cpuPercent: number;
+  memoryBytes: number;
+  memoryLimitBytes: number;
+  netRxPerSec: number;
+  netTxPerSec: number;
+  diskReadPerSec: number;
+  diskWritePerSec: number;
+  pids: number;
+  sampledAt: string;
+  /** True on the first sample: CPU and rates need two samples. */
+  partial: boolean;
 }
 
 export interface DaemonStatus {
@@ -244,6 +261,18 @@ export function matchesEnv(item: { environment: string }, env: string, includeAl
 export function onViewChange(render: () => void): void {
   document.getElementById('env-filter')?.addEventListener('change', render);
   window.addEventListener('kintsugi:repo-settings-changed', render);
+}
+
+/** formatBytes renders a byte count with binary units (1.5 GiB). */
+export function formatBytes(n: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let v = Math.max(0, n);
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${i === 0 || v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
 export function formatPorts(ports?: PortMapping[]): string {

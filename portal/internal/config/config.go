@@ -58,6 +58,13 @@ type Config struct {
 	// keeping the latest of each (AUDIT_RETENTION_DAYS, default 90).
 	AuditRetention time.Duration
 
+	// MetricsDiskPaths are the mount points whose usage the host storage card
+	// shows (METRICS_DISK_PATHS, comma-separated, default "/").
+	MetricsDiskPaths []string
+	// HostProcPath is where host memory and load are read from
+	// (HOST_PROC_PATH, default /proc).
+	HostProcPath string
+
 	// OIDCProviders are the single sign-on providers (empty = SSO disabled). See oidc.go.
 	OIDCProviders []OIDCProvider
 }
@@ -105,6 +112,16 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, fmt.Errorf("AUDIT_RETENTION_DAYS must be a whole number of days (at least 1)")
 	}
 	cfg.AuditRetention = time.Duration(days) * 24 * time.Hour
+
+	for _, p := range strings.Split(envOrDefault("METRICS_DISK_PATHS", "/"), ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		} else if !filepath.IsAbs(p) {
+			return Config{}, fmt.Errorf("METRICS_DISK_PATHS: %q must be an absolute path", p)
+		}
+		cfg.MetricsDiskPaths = append(cfg.MetricsDiskPaths, filepath.Clean(p))
+	}
+	cfg.HostProcPath = envOrDefault("HOST_PROC_PATH", "/proc")
 
 	s := secretLoader{logger: logger, devMode: cfg.DevMode}
 	cfg.AdminPassword = s.get("ADMIN_PASSWORD", devAdminPassword)

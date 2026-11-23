@@ -35,11 +35,18 @@ var cardCatalog = []cardDef{
 	{"templates", "Templates", "Published templates, and blocks or templates waiting for review."},
 	{"monthly_cost", "Est. monthly cost", "Estimated hosting cost from power draw, electricity price and fixed costs (set by an admin)."},
 	{"uptime", "Portal uptime", "Time since the portal server last started."},
+	{"container_cpu", "Container CPU", "CPU used by watched containers (100% = one core), and the busiest one."},
+	{"container_memory", "Container memory", "Memory used by watched containers (without page cache), and the largest one."},
+	{"container_network", "Container network", "Network traffic of watched containers, received and sent per second."},
+	{"container_disk_io", "Container disk I/O", "Disk reads and writes of watched containers per second."},
+	{"host_storage", "Host storage", "Used space on the host's disks (the fullest of METRICS_DISK_PATHS)."},
+	{"host_memory", "Host memory", "Memory in use on the host, excluding reclaimable cache."},
+	{"host_load", "Host load", "Average number of processes running or waiting for CPU, compared with the number of CPUs."},
 }
 
 var defaultCards = []string{"containers", "policy_violations", "last_scan", "monthly_cost"}
 
-const maxCards = 8
+const maxCards = 12
 
 func knownCard(id string) bool {
 	for _, c := range cardCatalog {
@@ -249,6 +256,9 @@ func (c *cardSources) card(id string) Card {
 	}
 	dockerDown := func(st docker.DaemonStatus) Card {
 		card.Value, card.Detail, card.Tone = "—", "Docker "+st.State, "warn"
+		return card
+	}
+	if c.resourceCard(id, &card) { // container and host resource cards (dashboard_resources.go)
 		return card
 	}
 

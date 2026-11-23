@@ -79,6 +79,8 @@ type Client struct {
 
 	infoCache cached[HostInfo]
 	dfCache   cached[DiskUsage]
+	// sampler, if started, provides per-container resource stats.
+	sampler *Sampler
 }
 
 // unsupportedError marks configuration this client can't handle.

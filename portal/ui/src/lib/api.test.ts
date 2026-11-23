@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPorts, matchesEnv } from './api';
+import { formatBytes, formatPorts, matchesEnv } from './api';
 
 describe('matchesEnv', () => {
   it('matches everything for "all"', () => {
@@ -30,5 +30,15 @@ describe('formatPorts', () => {
         { privatePort: 9000, type: 'tcp' },
       ])
     ).toBe('0.0.0.0:5432→5432/tcp, 9000/tcp');
+  });
+});
+
+describe('formatBytes', () => {
+  it('uses binary units with one decimal below 10', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(1536)).toBe('1.5 KiB');
+    expect(formatBytes(20 * 1024 * 1024)).toBe('20 MiB');
+    expect(formatBytes(3.25 * 1024 ** 3)).toBe('3.3 GiB');
   });
 });
