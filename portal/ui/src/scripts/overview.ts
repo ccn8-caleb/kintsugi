@@ -2,7 +2,7 @@
 import { fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
 import { showCommandDrawer } from '../lib/drawer';
 import { html, setHtml } from '../lib/html';
-import { alignmentTone, clusterTone, containerTone, pill } from '../lib/status';
+import { alignmentTone, clusterTone, containerLabel, containerTone, daemonLabel, daemonTone, pill } from '../lib/status';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
@@ -70,8 +70,9 @@ function render(): void {
   );
 
   // Watched containers
-  const containers = data.dockerWatch?.containers ?? [];
-  byId('docker-daemon-status').textContent = data.dockerWatch?.daemonStatus ?? `${containers.length} watched`;
+  const watch = data.dockerWatch;
+  const containers = watch?.containers ?? [];
+  setHtml(byId('docker-daemon-status'), watch ? pill(daemonLabel(watch), daemonTone(watch.daemon)) : '');
   const grid = byId('watched-containers-grid');
   setHtml(
     grid,
@@ -79,12 +80,17 @@ function render(): void {
       (c) => html`
         <div class="container-tile">
           <div class="container-tile-name">${c.name}</div>
-          ${pill(`${c.tier} · ${c.state}`, containerTone(c.state))}
+          ${pill(`${c.tier} · ${containerLabel(c)}`, containerTone(c))}
           <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
         </div>
       `
     )
   );
+  if (watch && watch.daemon.state !== 'connected') {
+    setHtml(grid, html`<p class="muted">Docker ${watch.daemon.state}: ${watch.daemon.message}</p>`);
+  } else if (containers.length === 0) {
+    setHtml(grid, html`<p class="muted">No containers labelled <code>kintsugi.watch=true</code>.</p>`);
+  }
   grid.querySelectorAll<HTMLButtonElement>('button[data-logs]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const c = containers.find((x) => x.name === btn.dataset.logs);

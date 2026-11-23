@@ -5,11 +5,13 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
   <section class="card">
     <div class="section-heading">
       <span>Self-Hosted Platform Containers</span>
-      <span class="badge" id="docker-daemon-status">checking...</span>
+      <span id="docker-daemon-status"><span class="muted">checking…</span></span>
     </div>
     <p class="muted intro">
       Read-only runtime telemetry for containers labeled <code>kintsugi.watch=true</code>. Switch between <code>docker logs</code>, <code>docker stats</code>, and <code>docker inspect</code> in the CLI drawer.
     </p>
+    <!-- Shown when the portal can't read from Docker, with the reason -->
+    <p id="docker-daemon-message" class="form-error" role="status" hidden></p>
     <div class="table-wrap">
       <table>
         <thead>
@@ -19,7 +21,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
             <th>Image</th>
             <th>Ports</th>
             <th>Labels</th>
-            <th>State</th>
+            <th>State / Health</th>
             <th>Inspect &amp; CLI</th>
           </tr>
         </thead>

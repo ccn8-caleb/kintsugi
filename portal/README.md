@@ -87,12 +87,33 @@ docker build -f portal/Dockerfile -t kintsugi-portal .
 
 The image is a distroless, non-root static binary listening on port 9500. `docker compose --profile container up` runs it against the local Postgres in dev mode.
 
-## Audit CLI
+## Audits
+
+Policy rules live in the `policy_rules` table (seeded by migration `002`): they are the only definition of what is checked. The portal's **Run Audit Scan** and the `kintsugi-audit` CLI evaluate the same rules:
+
+| Scope | Checks | How |
+|---|---|---|
+| `k8s_label` | `metadata.labels` of every Kubernetes object under `gitops/` | YAML is parsed per object; kustomization files, patch files and templated (Helm) files are skipped |
+| `terraform_tag` | `tags` (`labels` for Google) of every resource under `infra/` or `terraform/` | HCL is parsed; tags may be literal, `local.*`, `merge(...)` or provider `default_tags`. Tags from variables or other functions can't be checked statically and are reported as drift, as are resources that set no tags (their type may not support tags) |
+| `docker_label` | labels of local containers that carry any `kintsugi.*` label or belong to `AUDIT_COMPOSE_PROJECTS` | Docker Engine API |
+
+A rule's **severity** decides the result for a failing resource: `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
+
+Each scan is stored as a **run**. The *current* findings are those of the latest run per source (`portal-scan`, `go-cli`) and environment, so fixed or deleted resources disappear on the next scan. Old runs are pruned after `AUDIT_RETENTION_DAYS`.
+
+### Audit CLI
 
 ```sh
-go run ./cmd/kintsugi-audit -env development            # scan and upload to the portal
-go run ./cmd/kintsugi-audit -json                       # also print the full report
-# flags: -repo <path> -portal <url> -token <CLI_API_TOKEN>  (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
+go run ./cmd/kintsugi-audit -env development            # scan, print problems, upload to the portal
+go run ./cmd/kintsugi-audit -json                       # print the full report
+go run ./cmd/kintsugi-audit -no-docker                  # skip container checks (e.g. in CI)
+# -repo <path>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
 ```
 
-The exit code is non-zero when the scan finds violations, so it can gate CI.
+The CLI fetches the rules from the portal, so it needs the portal to be reachable. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
+
+## Containers
+
+The portal reads containers from the Docker Engine API (`DOCKER_HOST`: a unix socket or plain `tcp://`; results are cached for 3 seconds). Containers labelled `kintsugi.watch=true` appear on **Platform Containers** with their health check result and exit code; the page explains when Docker can't be reached.
+
+Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy (allowing only `GET /containers/json`) in front and point `DOCKER_HOST` at it.

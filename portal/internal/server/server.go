@@ -12,6 +12,7 @@ import (
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
 )
 
 const sessionCookie = "kintsugi_session"
@@ -24,6 +25,8 @@ type Server struct {
 	logins *loginGuard
 	// invites limits invalid invitation-token guesses per client IP.
 	invites *failureLimiter
+	// docker reads local containers (cached briefly; see internal/docker).
+	docker *docker.Client
 	// sso lists the configured OIDC providers in display order (empty = SSO off).
 	sso []*ssoProvider
 }
@@ -35,6 +38,7 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		cfg: cfg, store: store, logger: logger, ui: ui,
 		logins:  newLoginGuard(),
 		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		docker:  docker.NewClientFromEnv(),
 	}
 	for _, pc := range cfg.OIDCProviders {
 		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
@@ -66,10 +70,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/me", s.requireSession(s.handleMe))
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
 	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
+	mux.HandleFunc("GET /api/v1/containers", s.requireRole(roleViewer, s.handleContainers))
 
 	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
+	mux.HandleFunc("GET /api/v1/cli/policy-rules", s.requireCLIToken(s.handleCLIPolicyRules))
 	mux.HandleFunc("POST /api/v1/cli/report", s.requireCLIToken(s.handleCLIReport))
 	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
+	mux.HandleFunc("GET /api/v1/audit/findings", s.requireRole(roleViewer, s.handleAuditFindings))
+	mux.HandleFunc("GET /api/v1/audit/log", s.requireRole(roleViewer, s.handleAuditLog))
 
 	// User administration (admin only; mutations also require step-up confirmation)
 	mux.HandleFunc("GET /api/v1/admin/users", s.requireRole(roleAdmin, s.handleListUsers))
@@ -129,6 +137,11 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Error("failed to delete stale sessions", "error", err)
 			} else if n > 0 {
 				s.logger.Info("deleted stale sessions", "count", n)
+			}
+			if runs, snaps, err := s.store.PruneAuditHistory(ctx, s.cfg.AuditRetention); err != nil {
+				s.logger.Error("failed to prune audit history", "error", err)
+			} else if runs+snaps > 0 {
+				s.logger.Info("pruned audit history", "runs", runs, "fleet_snapshots", snaps)
 			}
 			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
 				s.logger.Error("failed to delete expired OIDC login states", "error", err)

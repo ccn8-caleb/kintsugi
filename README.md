@@ -28,7 +28,7 @@ The motto for this project is, "We learn from our former failures. Through perse
 | Component | Status | What it does today |
 |---|---|---|
 | **Portal** ([`portal/`](./portal)) | ✅ Working | Operator dashboard (Go API + Astro UI). Sign-in with password + authenticator or SSO (Authentik, Microsoft 365); invitation-only accounts with viewer / operator / admin roles; audit log; policy scan of repo manifests and Docker labels; live view of local Docker containers. |
-| **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Runs the policy scan locally or in CI and uploads results to the portal. The checks are simple text matching for now. |
+| **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Checks Kubernetes labels, Terraform tags and Docker labels against the portal's policy rules, locally or in CI, and uploads the results. Exits non-zero on violations. |
 | **VSCode bridge** ([`tools/vscode-bridge/`](./tools/vscode-bridge)) | ✅ Working | Lets the portal open repo files and run CLI commands in VSCode (each command asks for confirmation). |
 | **Cluster, config and secret panels** | 🟡 Sample data | Shown in the portal with a *Sample data* badge until the cluster, config and secret-store integrations exist. Secret rotation is recorded in the audit log only. |
 | **Template builder** | ⏳ Planned | In-app editor (VSCode-like) with drag-and-drop building blocks for Terraform, Kubernetes, CI/CD and configuration files. Templates will be stored in the existing `template_snippets` table; today's *Template Catalog* page is a placeholder of links. |

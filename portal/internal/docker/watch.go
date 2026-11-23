@@ -1,0 +1,76 @@
+package docker
+
+import (
+	"context"
+	"strings"
+	"time"
+)
+
+// WatchLabel opts a container into the portal's container views.
+const WatchLabel = "kintsugi.watch"
+
+// WatchedContainer is a container labelled kintsugi.watch=true, shaped for the UI.
+type WatchedContainer struct {
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Image          string            `json:"image"`
+	Tier           string            `json:"tier"`
+	State          string            `json:"state"`
+	Status         string            `json:"status"`
+	Health         string            `json:"health,omitempty"`
+	ExitCode       *int              `json:"exitCode,omitempty"`
+	ComposeProject string            `json:"composeProject,omitempty"`
+	CreatedAt      time.Time         `json:"createdAt"`
+	Ports          []PortMapping     `json:"ports"`
+	Labels         map[string]string `json:"labels"` // kintsugi.* and com.docker.compose.* only
+	LogsCmd        string            `json:"logsCommand"`
+	InspectCmd     string            `json:"inspectCommand"`
+	StatsCmd       string            `json:"statsCommand"`
+}
+
+// WatchReport is the container view shown in the portal.
+type WatchReport struct {
+	Daemon       DaemonStatus       `json:"daemon"`
+	TotalScanned int                `json:"totalScanned"`
+	Containers   []WatchedContainer `json:"containers"`
+}
+
+// Watch lists containers labelled kintsugi.watch=true.
+func (c *Client) Watch(ctx context.Context) WatchReport {
+	all, err := c.List(ctx)
+	report := WatchReport{Daemon: Status(all, err), TotalScanned: len(all), Containers: []WatchedContainer{}}
+	for _, ct := range all {
+		if ct.Labels[WatchLabel] != "true" {
+			continue
+		}
+		tier := ct.Labels["kintsugi.tier"]
+		if tier == "" {
+			tier = "unassigned"
+		}
+		labels := map[string]string{}
+		for k, v := range ct.Labels {
+			if strings.HasPrefix(k, "kintsugi.") || strings.HasPrefix(k, "com.docker.compose.") {
+				labels[k] = v
+			}
+		}
+		report.Containers = append(report.Containers, WatchedContainer{
+			ID:             ct.ID,
+			Name:           ct.Name,
+			Image:          ct.Image,
+			Tier:           tier,
+			State:          ct.State,
+			Status:         ct.Status,
+			Health:         ct.Health,
+			ExitCode:       ct.ExitCode,
+			ComposeProject: ct.ComposeProject,
+			CreatedAt:      ct.CreatedAt,
+			Ports:          ct.Ports,
+			Labels:         labels,
+			// Container names are restricted to [a-zA-Z0-9][a-zA-Z0-9_.-]*, so they are shell-safe.
+			LogsCmd:    "docker logs -f --tail 100 " + ct.Name,
+			InspectCmd: "docker inspect " + ct.Name,
+			StatsCmd:   "docker stats --no-stream " + ct.Name,
+		})
+	}
+	return report
+}

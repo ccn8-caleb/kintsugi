@@ -903,3 +903,18 @@ details > summary {
   vertical-align: middle;
   border-style: dashed;
 }
+
+/* ---------- Audits ---------- */
+.run-warnings {
+  margin-top: 0.35rem;
+}
+
+.run-warnings ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.load-more-row {
+  justify-content: center;
+  margin-top: 0.75rem;
+}

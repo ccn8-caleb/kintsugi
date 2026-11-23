@@ -254,27 +254,61 @@ func (s *Store) RecordAudit(ctx context.Context, actorEmail, action, target, env
 	return err
 }
 
-func (s *Store) ListRecentAudits(ctx context.Context, limit int) ([]AuditEntry, error) {
+// AuditLogQuery selects a page of the audit log, newest first.
+type AuditLogQuery struct {
+	Limit int
+	// Environment filters to entries for that environment or "all"; empty means every entry.
+	Environment string
+	// Before continues after the last entry of the previous page (keyset pagination).
+	Before *AuditCursor
+}
+
+// AuditCursor identifies a position in the audit log.
+type AuditCursor struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// ListAuditLog returns up to q.Limit entries and, if more exist, the cursor for the next page.
+func (s *Store) ListAuditLog(ctx context.Context, q AuditLogQuery) ([]AuditEntry, *AuditCursor, error) {
+	var beforeTime *time.Time
+	var beforeID *string
+	if q.Before != nil {
+		beforeTime, beforeID = &q.Before.CreatedAt, &q.Before.ID
+	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, actor_email, action, target, environment, metadata, created_at
 		FROM audit_logs
-		ORDER BY created_at DESC
-		LIMIT $1
-	`, limit)
+		WHERE ($1 = '' OR environment = $1 OR environment = 'all')
+		  AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3::uuid))
+		ORDER BY created_at DESC, id DESC
+		LIMIT $4
+	`, q.Environment, beforeTime, beforeID, q.Limit+1)
+	if isInvalidUUID(err) {
+		return nil, nil, ErrNotFound
+	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 
-	entries := make([]AuditEntry, 0, limit)
+	entries := make([]AuditEntry, 0, q.Limit)
 	for rows.Next() {
 		var e AuditEntry
 		var rawMeta []byte
 		if err := rows.Scan(&e.ID, &e.ActorEmail, &e.Action, &e.Target, &e.Environment, &rawMeta, &e.CreatedAt); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		_ = json.Unmarshal(rawMeta, &e.Metadata)
 		entries = append(entries, e)
 	}
-	return entries, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	if len(entries) <= q.Limit {
+		return entries, nil, nil
+	}
+	entries = entries[:q.Limit]
+	last := entries[len(entries)-1]
+	return entries, &AuditCursor{CreatedAt: last.CreatedAt, ID: last.ID}, nil
 }
