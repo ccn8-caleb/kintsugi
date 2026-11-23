@@ -1,0 +1,44 @@
+# Next steps (working list)
+
+Things that can be done by hand, in roughly this order. Kept up to date at the end of each work session.
+
+## Verify what's built
+
+- [ ] **Push `development` and watch the first CI run** (`.github/workflows/ci.yml`). Every job passed when replayed locally, but it has never run on GitHub, and `actionlint` was not run. Fix anything GitHub reports.
+- [ ] **Restart the dev server** (`portal/startup.sh`). This applies migration `007` to your dev database: old findings and fake cluster snapshots are removed. Then click **Run Audit Scan** on *Audits & Policy*.
+- [ ] **Click through the UI in a browser.** None of the pages have been opened in a real browser; they were checked with type-checks, unit tests, API tests and an element-ID check. Look at:
+  - Login: password + code, wrong code, the SSO error message (open `/login?sso_error=not_linked`)
+  - *Users & Access*: invite (link modal + copy), change role, disable/enable, reset sign-in, delete, revoke; the confirmation code prompt
+  - Invite page: QR code, manual key, finishing setup signs you in
+  - *Audits & Policy*: latest scans table with warnings (expand), findings filter (Issues/All/Passing), "Load older entries"
+  - *Platform Containers*: health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
+  - *Sample data* badges on Overview, Clusters, Configs & Secrets, Template Catalog
+  - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
+  - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
+- [ ] **Authentik SSO:** set it up following `docs/authentication.md`. Check the **Signing Key** setting. Then check what `amr` values your flow sends before setting `OIDC_AUTHENTIK_REQUIRED_AMR=mfa` (a refused sign-in logs the values).
+- [ ] **`npm --prefix portal/ui audit fix`**: a moderate Astro advisory, for features this site doesn't use. Rebuild and click through afterwards.
+
+## Decisions waiting on you
+
+- [ ] **Docker access outside local development:** put a read-only socket proxy in front of Docker (see `portal/README.md`, *Containers*).
+- [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security), and the starter blocks once they exist.
+
+## Backlog (not started)
+
+- Trusted-proxy setting so per-IP login limits work behind a reverse proxy (`X-Forwarded-For` is ignored today).
+- Block reuse of a TOTP code within its 90-second window.
+- Typed status constants in Go (finding statuses, alignment states, roles).
+- Kubernetes label check: also check pod template labels of workloads (`spec.template.metadata.labels`).
+- Real fleet alignment: a cluster integration (e.g. read Flux `Kustomization` status with `kubectl`) that uploads snapshots via `/api/v1/cli/report`.
+- Policy rules editor in the portal (rules are only editable in the database today).
+
+## Template builder progress
+
+See `docs/design/template-builder.md` §10 for the phases.
+
+| Phase | Status |
+|---|---|
+| 1. Engine (render + merge, CRUD, review workflow, preview API) | in progress |
+| 2. Builder UI | not started |
+| 3. Repo write via VSCode extension | not started |
+| 4. Extensions (Dockerfile, existing files, schema validation) | not started |
