@@ -9,7 +9,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ccn8-caleb/kintsugi/portal"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -73,7 +72,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return err
 	}
 
-	entries, err := fs.ReadDir(portal.EmbeddedMigrations, "internal/db/migrations")
+	entries, err := fs.ReadDir(migrationsFS, "migrations")
 	if err != nil {
 		return err
 	}
@@ -92,7 +91,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			continue
 		}
 
-		sqlBytes, err := fs.ReadFile(portal.EmbeddedMigrations, "internal/db/migrations/"+name)
+		sqlBytes, err := fs.ReadFile(migrationsFS, "migrations/"+name)
 		if err != nil {
 			return err
 		}
