@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -130,10 +131,42 @@ func (s *Server) Handler() http.Handler {
 	return securityHeaders(csrf.Handler(mux))
 }
 
+// listen opens a listener per configured address (cfg.ListenAddrs; "" = all
+// interfaces). If IPv6 is unavailable, ::1 is skipped as long as another
+// address works, so dev mode still runs on IPv4-only hosts.
+func (s *Server) listen() ([]net.Listener, error) {
+	hosts := s.cfg.ListenAddrs
+	if len(hosts) == 0 {
+		hosts = []string{""}
+	}
+	var listeners []net.Listener
+	for _, host := range hosts {
+		l, err := net.Listen("tcp", net.JoinHostPort(host, s.cfg.Port))
+		if err != nil {
+			if host == "::1" && len(hosts) > 1 {
+				s.logger.Warn("IPv6 loopback unavailable; not listening on ::1", "error", err)
+				continue
+			}
+			for _, open := range listeners {
+				_ = open.Close()
+			}
+			return nil, err
+		}
+		listeners = append(listeners, l)
+	}
+	if len(listeners) == 0 {
+		return nil, errors.New("no address to listen on")
+	}
+	return listeners, nil
+}
+
 // ListenAndServe serves until ctx is cancelled, then shuts down gracefully.
 func (s *Server) ListenAndServe(ctx context.Context) error {
+	listeners, err := s.listen()
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
-		Addr:              ":" + s.cfg.Port,
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -148,9 +181,21 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	s.logger.Info("kintsugi portal listening", "url", fmt.Sprintf("http://localhost:%s", s.cfg.Port))
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	addrs := make([]string, len(listeners))
+	for i, l := range listeners {
+		addrs[i] = l.Addr().String()
+	}
+	s.logger.Info("kintsugi portal listening", "url", fmt.Sprintf("http://localhost:%s", s.cfg.Port), "addresses", addrs)
+
+	errs := make(chan error, len(listeners))
+	for _, l := range listeners {
+		go func() { errs <- srv.Serve(l) }()
+	}
+	for range listeners {
+		if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
+			_ = srv.Close() // stop the other listeners too
+			return err
+		}
 	}
 	return nil
 }

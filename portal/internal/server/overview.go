@@ -36,7 +36,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"operator":       s.operatorInfo(user),
+		"operator":       s.operatorInfo(r, user),
 		"grafanaBaseUrl": s.cfg.GrafanaURL,
 		"clusters":       demoClusters,
 		"configs":        demoConfigs,
@@ -73,14 +73,14 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 
 // handleMe returns the signed-in user, for the page header on every page.
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.operatorInfo(userFrom(r)))
+	writeJSON(w, http.StatusOK, s.operatorInfo(r, userFrom(r)))
 }
 
-func (s *Server) operatorInfo(user *db.User) map[string]any {
+func (s *Server) operatorInfo(r *http.Request, user *db.User) map[string]any {
 	return map[string]any{
 		"email":         user.Email,
 		"role":          user.Role,
-		"twoFaEnforced": !s.cfg.Bypass2FA && user.TOTPEnabled,
+		"twoFaEnforced": !s.bypass2FA(r) && user.TOTPEnabled,
 		"hasTotp":       user.TOTPEnabled && user.TOTPSecret != "",
 	}
 }

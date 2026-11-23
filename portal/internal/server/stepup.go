@@ -21,7 +21,7 @@ func (s *Server) confirmStepUp(w http.ResponseWriter, r *http.Request, code stri
 	}
 
 	if user.TOTPEnabled && user.TOTPSecret != "" {
-		if !s.verifyTOTP(user.TOTPSecret, code) {
+		if !s.verifyTOTP(r, user.TOTPSecret, code) {
 			s.logins.fail(key, ip)
 			writeJSON(w, http.StatusForbidden, map[string]string{
 				"error": "confirmation code is incorrect",

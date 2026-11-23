@@ -7,22 +7,25 @@ The operator portal: a Go server that serves a JSON API and the Astro UI (embedd
 Requirements: Docker (with Compose), Go 1.26+, Node 22+.
 
 ```sh
-./startup.sh
+npm run dev
 ```
 
-This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`.
+This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`. The steps are also separate scripts in [`package.json`](./package.json) (no dependencies to install):
 
-The same steps by hand:
-
-```sh
-docker compose up -d --wait postgres
-npm --prefix ui ci && npm --prefix ui run build    # the server embeds ui/dist
-KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server
-```
+| Script | Does |
+| --- | --- |
+| `npm run db` | `docker compose up -d --wait postgres` |
+| `npm run ui:build` | installs the UI's packages if needed, then builds `ui/dist` (the server embeds it) |
+| `npm run server:dev` | `KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server` |
 
 For UI work with hot reload, keep the server running and start `npm --prefix ui run dev` (port 4321, proxies `/api` to the server).
 
-**Dev mode** fills in well-known local defaults for every secret and makes cookies work over plain HTTP. `DEV_BYPASS_2FA` accepts `000000` as an authenticator code. Never enable either outside your machine. Without dev mode, the server refuses to start until the required settings are provided.
+**Dev mode** fills in well-known local defaults for every secret and makes cookies work over plain HTTP. `DEV_BYPASS_2FA` accepts `000000` as an authenticator code. Both are **localhost only**:
+
+- In dev mode the server listens on 127.0.0.1 and ::1 only and refuses a non-loopback `LISTEN_ADDR`, so the LAN and your tailnet can't reach it. Port forwarding to localhost (VSCode, `ssh -L`) still works.
+- The `000000` code is only accepted on connections from loopback, so it doesn't apply through a proxy container either.
+
+Without dev mode, the server listens on every interface (or `LISTEN_ADDR`) and refuses to start until the required settings are provided.
 
 ## Configuration
 
@@ -99,11 +102,11 @@ The image is a distroless, non-root static binary listening on port 9500.
 
 `docker compose --profile container up -d --build` runs it against the local Postgres, **not** in dev mode (no well-known credentials, no 2FA bypass, HTTPS-only cookies):
 
-1. `cp container.env.example .env.container` and fill it in (`.env.container` is gitignored; only the container reads it, not `./startup.sh`). If `ADMIN_EMAIL` is an existing admin, no account is created.
+1. `cp .env.container.example .env.container` and fill it in (`.env.container` is gitignored; only the container reads it, not `npm run dev`). If `ADMIN_EMAIL` is an existing admin, no account is created.
 2. Give it the Docker socket's group: `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`.
 3. It joins the external `proxy` network and carries Traefik labels for `https://kintsugi.concatn8.net`; port 9500 is published on 127.0.0.1 only.
 
-It shares the `kintsugi_portal` database with `./startup.sh`, which runs on the same port, so run one or the other. Note that `./startup.sh` still uses dev mode and the 2FA bypass, which then apply to every account in that database, so only run it while the portal is reachable from this machine alone.
+It shares the `kintsugi_portal` database with `npm run dev`, which uses the same port, so run one or the other. `npm run dev` stays in dev mode, but only on localhost (see *Run it locally*).
 
 ## Audits
 

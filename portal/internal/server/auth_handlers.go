@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -39,7 +40,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	if !s.verifyTOTP(user.TOTPSecret, req.TOTP) {
+	if !s.verifyTOTP(r, user.TOTPSecret, req.TOTP) {
 		s.logins.fail(email, ip)
 		writeError(w, http.StatusUnauthorized, "invalid 2FA authenticator code")
 		return
@@ -92,15 +93,27 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, token string, maxAge in
 // handleAuthConfig is public: the login page uses it to adjust its UI.
 func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"twoFaEnforced": !s.cfg.Bypass2FA,
+		"twoFaEnforced": !s.bypass2FA(r),
 		"devMode":       s.cfg.DevMode,
 		"sso":           s.ssoInfo(),
 	})
 }
 
-// verifyTOTP checks a code, honouring the dev-mode bypass code.
-func (s *Server) verifyTOTP(secret, code string) bool {
-	if s.cfg.Bypass2FA && code == "000000" {
+// bypass2FA reports whether the dev-mode bypass code applies to this request:
+// only for connections from this machine (loopback, which includes port
+// forwarding to localhost), never from the network or a proxy container.
+// The TCP peer is used, not X-Forwarded-For, which a client could forge.
+func (s *Server) bypass2FA(r *http.Request) bool {
+	if !s.cfg.Bypass2FA {
+		return false
+	}
+	ip, err := netip.ParseAddr(clientIP(r))
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
+// verifyTOTP checks a code, honouring the dev-mode bypass code (see bypass2FA).
+func (s *Server) verifyTOTP(r *http.Request, secret, code string) bool {
+	if code == "000000" && s.bypass2FA(r) {
 		return true
 	}
 	return auth.VerifyTOTP(secret, code, time.Now())

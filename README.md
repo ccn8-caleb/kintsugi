@@ -43,7 +43,7 @@ Run the portal locally (needs Docker, Go and Node):
 
 ```sh
 cd portal
-./startup.sh          # starts Postgres, builds the UI, runs the server in dev mode
+npm run dev           # starts Postgres, builds the UI, runs the server in dev mode (localhost only)
 ```
 
 Open <http://localhost:9500> and sign in as `admin@kintsugi.local` / `kintsugi-dev` with code `000000`. Details, configuration and tests: [`portal/README.md`](./portal/README.md). Sign-in and SSO setup: [`docs/authentication.md`](./docs/authentication.md).

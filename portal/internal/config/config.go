@@ -5,9 +5,11 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +31,12 @@ type Config struct {
 	Bypass2FA bool
 
 	Port string
+	// ListenAddrs are the IP addresses the server listens on (LISTEN_ADDR,
+	// comma-separated). "" means every interface (the default outside dev
+	// mode). Dev mode listens on loopback only (127.0.0.1 and ::1) and refuses
+	// anything else: its well-known credentials and the 2FA bypass must never be
+	// reachable from the network. Port forwarding to localhost still works.
+	ListenAddrs []string
 	// PublicURL is the externally reachable base URL (no trailing slash), used
 	// to build invitation links and the OIDC redirect URL.
 	PublicURL   string
@@ -83,6 +91,11 @@ func Load(logger *slog.Logger) (Config, error) {
 	if cfg.Bypass2FA && !cfg.DevMode {
 		return Config{}, fmt.Errorf("DEV_BYPASS_2FA=true requires KINTSUGI_DEV_MODE=true")
 	}
+	addrs, err := listenAddrs(os.Getenv("LISTEN_ADDR"), cfg.DevMode)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.ListenAddrs = addrs
 
 	cfg.CookieSecure = !cfg.DevMode
 	if v := os.Getenv("COOKIE_SECURE"); v != "" {
@@ -148,6 +161,37 @@ func Load(logger *slog.Logger) (Config, error) {
 		logger.Warn("2FA bypass is enabled: the code 000000 is accepted for every user")
 	}
 	return cfg, nil
+}
+
+// loopbackAddrs is where dev mode listens by default.
+var loopbackAddrs = []string{"127.0.0.1", "::1"}
+
+// listenAddrs parses LISTEN_ADDR. In dev mode every address must be loopback.
+func listenAddrs(value string, devMode bool) ([]string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		if devMode {
+			return slices.Clone(loopbackAddrs), nil
+		}
+		return []string{""}, nil
+	}
+	var addrs []string
+	for _, a := range strings.Split(value, ",") {
+		a = strings.TrimSpace(a)
+		if a == "localhost" {
+			addrs = append(addrs, loopbackAddrs...)
+			continue
+		}
+		ip, err := netip.ParseAddr(a)
+		if err != nil {
+			return nil, fmt.Errorf("LISTEN_ADDR: %q is not an IP address", a)
+		}
+		if devMode && !ip.Unmap().IsLoopback() {
+			return nil, fmt.Errorf("LISTEN_ADDR=%s: dev mode only listens on loopback addresses (127.0.0.1, ::1); its default credentials and 2FA bypass must not be reachable from the network", a)
+		}
+		addrs = append(addrs, ip.String())
+	}
+	return addrs, nil
 }
 
 // secretLoader reads required secrets. In dev mode a missing value falls back
