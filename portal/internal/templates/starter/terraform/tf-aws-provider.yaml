@@ -1,0 +1,39 @@
+slug: tf-aws-provider
+name: AWS provider with required default tags
+category: terraform
+format: hcl
+description: >
+  terraform/required_providers and an AWS provider whose default_tags apply the
+  required env, owner and managed-by tags to every taggable resource (the
+  pattern the tf-required-tags policy rule checks for).
+placement:
+  mode: append
+parameters:
+  properties:
+    region: {type: string, title: AWS region, default: ap-northeast-1, pattern: "^[a-z]{2}(-[a-z]+)+-[0-9]$"}
+    env: {type: string, title: Environment, enum: [development, staging, production]}
+    owner: {type: string, title: Owning team, pattern: "^[a-z][a-z0-9-]{0,62}$"}
+    providerVersion: {type: string, title: AWS provider version constraint, default: "~> 6.0", description: Check the latest major version before using.}
+  required: [env, owner]
+body: |
+  terraform {
+    required_version = ">= 1.6"
+    required_providers {
+      aws = {
+        source  = "hashicorp/aws"
+        version = {{% hclString .providerVersion %}}
+      }
+    }
+  }
+
+  provider "aws" {
+    region = {{% hclString .region %}}
+
+    default_tags {
+      tags = {
+        env          = {{% hclString .env %}}
+        owner        = {{% hclString .owner %}}
+        "managed-by" = "terraform"
+      }
+    }
+  }

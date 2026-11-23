@@ -1,0 +1,41 @@
+slug: k8s-hpa
+name: HorizontalPodAutoscaler (CPU)
+category: kubernetes
+format: k8s-yaml
+description: Scales a Deployment between min and max replicas on average CPU utilisation.
+requires: [k8s-deployment]
+placement:
+  mode: document
+parameters:
+  properties:
+    name: {type: string, title: Deployment name, pattern: "^[a-z][a-z0-9-]{0,40}$"}
+    namespace: {type: string, title: Namespace, default: apps, pattern: "^[a-z][a-z0-9-]{0,62}$"}
+    minReplicas: {type: integer, title: Minimum replicas, default: 2, minimum: 1, maximum: 50}
+    maxReplicas: {type: integer, title: Maximum replicas, default: 6, minimum: 1, maximum: 200}
+    cpuPercent: {type: integer, title: Target CPU %, default: 70, minimum: 10, maximum: 100}
+    tier: {type: string, title: Kintsugi tier, default: app, enum: [app, data, platform, jobs]}
+  required: [name]
+body: |
+  apiVersion: autoscaling/v2
+  kind: HorizontalPodAutoscaler
+  metadata:
+    name: {{% .name %}}
+    namespace: {{% .namespace %}}
+    labels:
+      app.kubernetes.io/name: {{% .name %}}
+      app.kubernetes.io/part-of: kintsugi
+      kintsugi.tier: {{% .tier %}}
+  spec:
+    scaleTargetRef:
+      apiVersion: apps/v1
+      kind: Deployment
+      name: {{% .name %}}
+    minReplicas: {{% .minReplicas %}}
+    maxReplicas: {{% .maxReplicas %}}
+    metrics:
+      - type: Resource
+        resource:
+          name: cpu
+          target:
+            type: Utilization
+            averageUtilization: {{% .cpuPercent %}}

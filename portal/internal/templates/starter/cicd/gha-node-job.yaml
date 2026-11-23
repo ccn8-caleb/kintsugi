@@ -1,0 +1,30 @@
+slug: gha-node-job
+name: Node — install, test, build
+category: cicd
+format: gha-yaml
+description: A job that installs dependencies with npm ci (cached), runs tests and builds.
+requires: [gha-workflow]
+placement:
+  mode: merge
+  path: jobs
+parameters:
+  properties:
+    jobId: {type: string, title: Job ID, default: node, pattern: "^[a-z][a-z0-9_-]{0,40}$"}
+    workingDirectory: {type: string, title: Package directory, default: ".", pattern: "^[^\\s]+$"}
+    nodeVersion: {type: integer, title: Node.js major version, default: 22, minimum: 18, maximum: 40}
+body: |
+  {{% .jobId %}}:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: {{% yamlString .workingDirectory %}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: {{% .nodeVersion %}}
+          cache: npm
+          cache-dependency-path: {{% yamlString (printf "%s/package-lock.json" .workingDirectory) %}}
+      - run: npm ci
+      - run: npm test --if-present
+      - run: npm run build --if-present

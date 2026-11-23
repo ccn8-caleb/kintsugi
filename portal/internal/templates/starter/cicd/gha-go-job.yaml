@@ -1,0 +1,29 @@
+slug: gha-go-job
+name: Go — vet, test, build
+category: cicd
+format: gha-yaml
+description: A job that checks formatting, vets, tests (with the race detector) and builds a Go module.
+requires: [gha-workflow]
+placement:
+  mode: merge
+  path: jobs
+parameters:
+  properties:
+    jobId: {type: string, title: Job ID, default: go, pattern: "^[a-z][a-z0-9_-]{0,40}$"}
+    workingDirectory: {type: string, title: Module directory, default: ".", pattern: "^[^\\s]+$"}
+body: |
+  {{% .jobId %}}:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: {{% yamlString .workingDirectory %}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: {{% yamlString (printf "%s/go.mod" .workingDirectory) %}}
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build ./...

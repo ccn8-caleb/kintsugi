@@ -1,0 +1,27 @@
+slug: k8s-probes
+name: HTTP liveness & readiness probes
+category: kubernetes
+format: k8s-yaml
+description: Adds HTTP liveness and readiness probes on the "http" port to every container of the Deployment(s) in the file.
+requires: [k8s-deployment]
+placement:
+  mode: merge
+  select: {kind: Deployment}
+  path: "spec.template.spec.containers[*]"
+parameters:
+  properties:
+    livenessPath: {type: string, title: Liveness path, default: /healthz, pattern: "^/[^\\s]*$"}
+    readinessPath: {type: string, title: Readiness path, default: /readyz, pattern: "^/[^\\s]*$"}
+    periodSeconds: {type: integer, title: Check interval (s), default: 10, minimum: 1, maximum: 300}
+body: |
+  livenessProbe:
+    httpGet:
+      path: {{% .livenessPath %}}
+      port: http
+    periodSeconds: {{% .periodSeconds %}}
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: {{% .readinessPath %}}
+      port: http
+    periodSeconds: {{% .periodSeconds %}}

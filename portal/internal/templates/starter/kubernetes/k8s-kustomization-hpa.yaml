@@ -1,0 +1,13 @@
+slug: k8s-kustomization-hpa
+name: Kustomization — HPA resource
+category: kubernetes
+format: yaml
+description: Adds hpa.yaml to a Kustomization's resources.
+requires: [k8s-kustomization]
+placement:
+  mode: merge
+  select: {kind: Kustomization}
+  path: resources
+  strategy: append
+body: |
+  - hpa.yaml

@@ -1,0 +1,32 @@
+slug: k8s-service
+name: Service (ClusterIP)
+category: kubernetes
+format: k8s-yaml
+description: A ClusterIP Service in front of a Deployment's "http" port.
+placement:
+  mode: document
+parameters:
+  properties:
+    name: {type: string, title: App name, pattern: "^[a-z][a-z0-9-]{0,40}$"}
+    namespace: {type: string, title: Namespace, default: apps, pattern: "^[a-z][a-z0-9-]{0,62}$"}
+    port: {type: integer, title: Service port, default: 80, minimum: 1, maximum: 65535}
+    tier: {type: string, title: Kintsugi tier, default: app, enum: [app, data, platform, jobs]}
+  required: [name]
+body: |
+  apiVersion: v1
+  kind: Service
+  metadata:
+    name: {{% .name %}}
+    namespace: {{% .namespace %}}
+    labels:
+      app.kubernetes.io/name: {{% .name %}}
+      app.kubernetes.io/part-of: kintsugi
+      kintsugi.tier: {{% .tier %}}
+  spec:
+    type: ClusterIP
+    selector:
+      app.kubernetes.io/name: {{% .name %}}
+    ports:
+      - name: http
+        port: {{% .port %}}
+        targetPort: http
