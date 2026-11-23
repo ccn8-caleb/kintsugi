@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"io/fs"
+	pathpkg "path"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -43,7 +43,7 @@ func (s *scanner) checkKubernetes(dir string, rules []Rule) {
 		if patches[path] {
 			continue
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := fs.ReadFile(s.fsys, path)
 		if err != nil {
 			s.warnf("could not read %s: %v", s.rel(path), err)
 			continue
@@ -124,11 +124,11 @@ func k8sObjectName(obj k8sObject) string {
 func (s *scanner) kustomizePatches(files []string) map[string]bool {
 	patches := map[string]bool{}
 	for _, path := range files {
-		base := filepath.Base(path)
+		base := pathpkg.Base(path)
 		if base != "kustomization.yaml" && base != "kustomization.yml" && base != "Kustomization" {
 			continue
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := fs.ReadFile(s.fsys, path)
 		if err != nil {
 			continue // reported when the file itself is scanned
 		}
@@ -136,7 +136,7 @@ func (s *scanner) kustomizePatches(files []string) map[string]bool {
 		if err := yaml.Unmarshal(raw, &k); err != nil {
 			continue
 		}
-		dir := filepath.Dir(path)
+		dir := pathpkg.Dir(path)
 		var refs []string
 		for _, p := range k.Patches {
 			refs = append(refs, p.Path)
@@ -148,7 +148,7 @@ func (s *scanner) kustomizePatches(files []string) map[string]bool {
 		for _, ref := range refs {
 			// Inline patches (YAML text instead of a path) contain newlines; skip them.
 			if ref != "" && !strings.Contains(ref, "\n") {
-				patches[filepath.Clean(filepath.Join(dir, ref))] = true
+				patches[pathpkg.Join(dir, ref)] = true
 			}
 		}
 	}

@@ -215,3 +215,17 @@ func TestReportSummary(t *testing.T) {
 		t.Error("the repository scan must not invent fleet snapshots")
 	}
 }
+
+func TestScanFilesInMemory(t *testing.T) {
+	r := ScanFiles(context.Background(), map[string]string{
+		"gitops/apps/web/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  labels:\n    app.kubernetes.io/part-of: kintsugi\n",
+		"infra/main.tf":                   "resource \"aws_s3_bucket\" \"b\" {\n  tags = { env = \"dev\", owner = \"x\", \"managed-by\" = \"tf\" }\n}\n",
+		"README.md":                       "ignored",
+	}, "development", seededRules)
+	found := findingsByName(r)
+	expectFinding(t, found, "gitops/apps/web/deployment.yaml#Deployment/web", StatusDrift, "kintsugi.tier")
+	expectFinding(t, found, "infra/main.tf#aws_s3_bucket.b", StatusPass)
+	if r.Repo != nil || len(r.Warnings) != 0 {
+		t.Errorf("in-memory scan: repo %+v, warnings %q", r.Repo, r.Warnings)
+	}
+}
