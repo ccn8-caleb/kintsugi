@@ -20,7 +20,7 @@ import ControlTowerLayout from '../../../layouts/ControlTowerLayout.astro';
     <p id="save-status" class="muted meta" role="status"></p>
 
     <div class="builder-split even">
-      <form id="block-form" class="stack-col" onsubmit="return false">
+      <form id="block-form" class="stack-col" data-no-submit>
        <fieldset class="plain-fieldset" id="block-fields" disabled>
         <label class="field">
           <span class="muted">Name *</span>
@@ -100,7 +100,7 @@ import ControlTowerLayout from '../../../layouts/ControlTowerLayout.astro';
               <select id="preview-context" aria-label="Preview this block inside"></select>
             </label>
           </div>
-          <form id="sample-form" class="sample-grid" onsubmit="return false"></form>
+          <form id="sample-form" class="sample-grid" data-no-submit></form>
           <div id="preview-problems" class="form-error" hidden></div>
           <div id="preview-editor" class="code-pane" aria-label="Preview output"></div>
         </div>
