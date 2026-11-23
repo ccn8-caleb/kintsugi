@@ -19,6 +19,7 @@ func (e *testEnv) adminClient() *client {
 
 func confirmCode(t *testing.T, secret string) string {
 	t.Helper()
+	allowCodeReuse(t, secret)
 	code, err := auth.TOTPCode(secret, time.Now())
 	if err != nil {
 		t.Fatal(err)

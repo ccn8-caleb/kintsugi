@@ -14,17 +14,21 @@ const stepUpMaxSessionAge = 10 * time.Minute
 // within stepUpMaxSessionAge. On failure it writes the response and returns false.
 func (s *Server) confirmStepUp(w http.ResponseWriter, r *http.Request, code string) bool {
 	user := userFrom(r)
-	key, ip := "step-up:"+user.ID, clientIP(r)
+	key, ip := "step-up:"+user.ID, s.clientIP(r)
 	if wait := s.logins.retryAfter(key, ip); wait > 0 {
 		writeTooManyAttempts(w, wait)
 		return false
 	}
 
 	if user.TOTPEnabled && user.TOTPSecret != "" {
-		if !s.verifyTOTP(r, user.TOTPSecret, code) {
+		if result := s.checkTOTP(r, user, code); result != totpOK {
 			s.logins.fail(key, ip)
+			msg := "confirmation code is incorrect"
+			if result == totpReused {
+				msg = totpReusedMessage
+			}
 			writeJSON(w, http.StatusForbidden, map[string]string{
-				"error": "confirmation code is incorrect",
+				"error": msg,
 				"code":  "step_up_failed",
 			})
 			return false

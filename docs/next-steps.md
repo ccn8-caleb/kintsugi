@@ -44,8 +44,6 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
 ## Backlog (not started)
 
 - **Grafana follow-ups:** a Prometheus `/metrics` endpoint on the portal (container samples, scans, sign-ins); scrape app metrics (Authentik, Gitea, Navidrome, Jellyfin; table in `infra/monitoring/README.md`) and add dashboards; container logs with Loki + Alloy; alerting (disk > 90%, unhealthy containers, OOM kills); the Clusters page links to a `k8s-cluster` dashboard that doesn't exist yet.
-- Trusted-proxy setting so per-IP login limits work behind a reverse proxy (`X-Forwarded-For` is ignored today).
-- Block reuse of a TOTP code within its 90-second window.
 - Typed status constants in Go (finding statuses, alignment states, roles).
 - Kubernetes label check: also check pod template labels of workloads (`spec.template.metadata.labels`).
 - Real fleet alignment: a cluster integration (e.g. read Flux `Kustomization` status with `kubectl`) that uploads snapshots via `/api/v1/cli/report`.

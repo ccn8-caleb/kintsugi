@@ -222,8 +222,21 @@ func (c *client) do(method, path string, body any, headers ...string) response {
 	return out
 }
 
+// allowCodeReuse forgets which authenticator codes were used for totpSecret.
+// Codes are single-use (migration 010), and tests sign in and confirm actions
+// many times within one 30-second step; TestTOTPCodesAreSingleUse covers the
+// replay protection itself.
+func allowCodeReuse(t *testing.T, totpSecret string) {
+	t.Helper()
+	if _, err := dbPool.Exec(context.Background(),
+		`UPDATE users SET totp_last_step = NULL WHERE totp_secret = $1`, totpSecret); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (c *client) login(email, totpSecret string) response {
 	c.t.Helper()
+	allowCodeReuse(c.t, totpSecret)
 	code, err := auth.TOTPCode(totpSecret, time.Now())
 	if err != nil {
 		c.t.Fatal(err)
