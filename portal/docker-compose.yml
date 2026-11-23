@@ -33,6 +33,7 @@ services:
     environment:
       PORT: "9500"
       DATABASE_URL: "postgres://kintsugi:localdevpassword@postgres:5432/kintsugi_portal?sslmode=disable"
+      KINTSUGI_DEV_MODE: "true"
       DEV_BYPASS_2FA: "true"
     depends_on:
       postgres:
