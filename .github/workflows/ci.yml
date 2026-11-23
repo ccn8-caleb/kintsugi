@@ -1,0 +1,112 @@
+# Checks every push to master/development and every pull request:
+#   ui            – front-end unit tests, type-check (astro check) and build
+#   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
+#   docker        – the production image builds (not pushed)
+#   vscode-bridge – the VSCode extension compiles
+name: CI
+
+on:
+  push:
+    branches: [master, development]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portal/ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/ui/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build # astro check + astro build
+      # The Go server embeds ui/dist, so the go job needs the built site.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ui-dist
+          path: portal/ui/dist
+          retention-days: 1
+
+  go:
+    needs: ui
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portal
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kintsugi
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: kintsugi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kintsugi -d kintsugi_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Integration tests drop and recreate this database's schema.
+      KINTSUGI_TEST_DATABASE_URL: postgres://kintsugi:ci-only-password@localhost:5432/kintsugi_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: portal/go.mod
+          cache-dependency-path: portal/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: portal/ui/dist
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: portal/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  vscode-bridge:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/vscode-bridge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/vscode-bridge/package-lock.json
+      - run: npm ci
+      - run: npm run compile
