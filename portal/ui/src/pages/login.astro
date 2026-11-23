@@ -35,6 +35,16 @@ import '../styles/global.css';
           Authenticate with your operator credentials and a 6-digit TOTP authenticator code.
         </p>
 
+        <p id="sso-error" class="admin-error" hidden></p>
+
+        <!-- Shown when OIDC single sign-on is configured on the server -->
+        <form id="sso-form" method="post" action="/api/v1/auth/oidc/start" hidden style="margin-top: 1.15rem;">
+          <button type="submit" id="sso-button" class="btn-ceramic" style="width: 100%; padding: 0.6rem;">
+            Sign in with SSO
+          </button>
+          <p class="muted" style="text-align: center; margin: 0.85rem 0 0;">or use a password and authenticator</p>
+        </form>
+
         <form id="login-form" style="display: grid; gap: 0.9rem; margin-top: 1.15rem;">
           <label style="display: grid; gap: 0.3rem;">
             <span class="muted">Operator Email</span>
@@ -128,11 +138,35 @@ import '../styles/global.css';
         twoFaBadge.classList.toggle('badge-2fa-off', !enforced);
       };
 
+      // Errors from a failed SSO sign-in come back as ?sso_error=<code>.
+      const SSO_ERRORS: Record<string, string> = {
+        not_linked: 'Your SSO account is not linked to a Kintsugi user. Ask an administrator for an invitation.',
+        mfa_required: 'Your identity provider did not confirm multi-factor authentication. Sign in with MFA and try again.',
+        invite_invalid: 'That invitation link is invalid, expired or already used. Ask an administrator for a new one.',
+        invite_email_mismatch: 'The SSO account you used does not match the email on the invitation.',
+        identity_taken: 'That SSO account is already linked to a different Kintsugi user.',
+        provider_error: 'The identity provider reported an error or the sign-in was cancelled.',
+        state_mismatch: 'The sign-in could not be verified. Please start again from this page.',
+        expired: 'The sign-in took too long or was already used. Please try again.',
+        rate_limited: 'Too many attempts. Please wait a few minutes and try again.',
+      };
+      const ssoError = new URLSearchParams(window.location.search).get('sso_error');
+      if (ssoError) {
+        const el = document.getElementById('sso-error') as HTMLParagraphElement;
+        el.textContent = SSO_ERRORS[ssoError] ?? 'Single sign-on failed. Please try again.';
+        el.hidden = false;
+        history.replaceState(null, '', window.location.pathname);
+      }
+
       fetch('/api/v1/auth/config')
         .then((r) => (r.ok ? r.json() : null))
-        .then((data: { twoFaEnforced?: boolean; devMode?: boolean } | null) => {
+        .then((data: { twoFaEnforced?: boolean; devMode?: boolean; sso?: { enabled: boolean; name?: string } } | null) => {
           if (typeof data?.twoFaEnforced === 'boolean') {
             syncTwoFaBadge(data.twoFaEnforced);
+          }
+          if (data?.sso?.enabled) {
+            (document.getElementById('sso-button') as HTMLButtonElement).textContent = `Sign in with ${data.sso.name ?? 'SSO'}`;
+            (document.getElementById('sso-form') as HTMLFormElement).hidden = false;
           }
           // Only in dev mode: pre-fill the well-known local credentials and show the TOTP seed hint
           if (data?.devMode) {

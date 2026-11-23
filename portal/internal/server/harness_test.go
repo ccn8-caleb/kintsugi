@@ -103,7 +103,17 @@ type testEnv struct {
 func newTestEnv(t *testing.T, mutate ...func(*config.Config)) *testEnv {
 	t.Helper()
 	store, pool := testDB(t)
+
+	// Start the listener first so PUBLIC_URL (used for invite links and the
+	// OIDC redirect URL) can point at it; the handler is attached below.
+	var handler http.Handler
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(hs.Close)
+
 	cfg := config.Config{
+		PublicURL:          hs.URL,
 		Port:               "0",
 		AdminEmail:         testAdminEmail,
 		CLIToken:           testCLIToken,
@@ -122,9 +132,11 @@ func newTestEnv(t *testing.T, mutate ...func(*config.Config)) *testEnv {
 		"admin.html":  {Data: []byte("<html>admin</html>")},
 		"invite.html": {Data: []byte("<html>invite</html>")},
 	}
-	srv := New(cfg, store, logger, ui)
-	hs := httptest.NewServer(srv.Handler())
-	t.Cleanup(hs.Close)
+	srv, err := New(context.Background(), cfg, store, logger, ui)
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	handler = srv.Handler()
 	return &testEnv{t: t, srv: srv, http: hs, store: store, pool: pool, cfg: cfg, logger: logger}
 }
 

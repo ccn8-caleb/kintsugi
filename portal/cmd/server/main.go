@@ -48,5 +48,9 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	return server.New(cfg, store, logger, ui).ListenAndServe(ctx)
+	srv, err := server.New(ctx, cfg, store, logger, ui)
+	if err != nil {
+		return err
+	}
+	return srv.ListenAndServe(ctx)
 }

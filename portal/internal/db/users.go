@@ -221,6 +221,12 @@ type Credentials struct {
 // AcceptInvite consumes a link and creates (enroll) or updates (reset) the
 // user with the given credentials, all in one transaction.
 func (s *Store) AcceptInvite(ctx context.Context, rawToken string, creds Credentials) (*User, Invite, error) {
+	return s.AcceptInviteByHash(ctx, auth.HashToken(rawToken), creds)
+}
+
+// AcceptInviteByHash is AcceptInvite for callers that only kept the token's hash
+// (the OIDC flow, which must not store raw invite tokens while the user is at the IdP).
+func (s *Store) AcceptInviteByHash(ctx context.Context, tokenHash string, creds Credentials) (*User, Invite, error) {
 	var user User
 	var inv Invite
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
@@ -228,7 +234,7 @@ func (s *Store) AcceptInvite(ctx context.Context, rawToken string, creds Credent
 		inv, err = scanInvite(tx.QueryRow(ctx, `
 			SELECT `+inviteColumns+` FROM user_invites
 			WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
-			FOR UPDATE`, auth.HashToken(rawToken)))
+			FOR UPDATE`, tokenHash))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInviteInvalid
 		}

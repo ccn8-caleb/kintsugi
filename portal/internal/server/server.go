@@ -24,14 +24,27 @@ type Server struct {
 	logins *loginGuard
 	// invites limits invalid invitation-token guesses per client IP.
 	invites *failureLimiter
+	// sso is the OIDC provider, or nil when single sign-on is not configured.
+	sso *ssoProvider
 }
 
-func New(cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) *Server {
-	return &Server{
+// New builds the server. When OIDC is configured it runs provider discovery,
+// so ctx must stay alive for the server's lifetime (signing keys refresh with it).
+func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) (*Server, error) {
+	s := &Server{
 		cfg: cfg, store: store, logger: logger, ui: ui,
 		logins:  newLoginGuard(),
 		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
 	}
+	if cfg.OIDC.Enabled() {
+		sso, err := newSSOProvider(ctx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		s.sso = sso
+		logger.Info("OIDC single sign-on enabled", "issuer", cfg.OIDC.IssuerURL, "redirect_url", sso.oauth.RedirectURL)
+	}
+	return s, nil
 }
 
 // Handler returns the fully routed HTTP handler with security middleware applied.
@@ -46,6 +59,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
+	mux.HandleFunc("POST /api/v1/auth/oidc/start", s.handleOIDCStart)
+	mux.HandleFunc("GET "+oidcCallbackPath, s.handleOIDCCallback)
 
 	// Dashboard data
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
@@ -113,6 +128,9 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Error("failed to delete stale sessions", "error", err)
 			} else if n > 0 {
 				s.logger.Info("deleted stale sessions", "count", n)
+			}
+			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
+				s.logger.Error("failed to delete expired OIDC login states", "error", err)
 			}
 			s.logins.sweep()
 			s.invites.sweep()

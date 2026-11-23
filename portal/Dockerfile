@@ -20,7 +20,7 @@ RUN npm --prefix portal/ui run build
 # ==============================================================================
 # Stage 2: Compile static Go binary with embedded Astro assets
 # ==============================================================================
-FROM golang:1.25-alpine AS go-builder
+FROM golang:1.27-alpine AS go-builder
 WORKDIR /src
 
 # Cache Go module downloads
