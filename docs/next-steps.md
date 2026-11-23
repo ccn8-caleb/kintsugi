@@ -57,5 +57,5 @@ See `docs/design/template-builder.md` §10 for the phases.
 |---|---|
 | 1. Engine (render + merge, CRUD, review workflow, preview API) | **done**: `portal/internal/templates` (engine + 15 starter blocks), migration `008`, `/api/v1/template-blocks`, `/api/v1/templates`, `/api/v1/templates/preview` |
 | 2. Builder UI | **done**: library + review queue, use page, block editor, composer (drag and drop); 17 Playwright browser tests, also run in CI |
-| 3. Repo write via VSCode extension | next: generation records, extension `apply` with review/diff/undo, `.zip` fallback |
+| 3. Repo write via VSCode extension | **backend done**: generations (migration `011`, permanent records, contents expire after 24 h, *Generate again*), one-time extension token, `.zip` download, audit entries. Next: extension `apply` with review/diff/undo, then the Use page buttons |
 | 4. Extensions (Dockerfile, existing files, schema validation) | not started |

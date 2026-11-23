@@ -587,25 +587,35 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 
 	resp := map[string]any{"files": res.Files, "problems": res.Problems, "values": res.Values}
 	if res.OK() {
-		rules, err := s.policyRules(r.Context())
+		policy, err := s.policyCheck(r.Context(), res)
 		if err != nil {
 			s.serverError(w, "load policy rules", err)
 			return
 		}
-		// Check by format: generated files can have any path.
-		k8s, tf := map[string]string{}, map[string]string{}
-		for _, f := range res.Files {
-			switch f.Format {
-			case templates.FormatK8sYAML:
-				k8s[f.Path] = f.Content
-			case templates.FormatHCL:
-				tf[f.Path] = f.Content
-			}
-		}
-		report := audit.ScanFiles(r.Context(), k8s, tf, previewEnvironment(res.Values), rules)
-		resp["policy"] = map[string]any{"exitCode": report.ExitCode, "findings": report.Findings, "warnings": report.Warnings}
+		resp["policy"] = policy
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// policyCheck runs the audit policy rules over rendered files, as the UI shows
+// them next to a preview or generation.
+func (s *Server) policyCheck(ctx context.Context, res templates.Result) (map[string]any, error) {
+	rules, err := s.policyRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Check by format: generated files can have any path.
+	k8s, tf := map[string]string{}, map[string]string{}
+	for _, f := range res.Files {
+		switch f.Format {
+		case templates.FormatK8sYAML:
+			k8s[f.Path] = f.Content
+		case templates.FormatHCL:
+			tf[f.Path] = f.Content
+		}
+	}
+	report := audit.ScanFiles(ctx, k8s, tf, previewEnvironment(res.Values), rules)
+	return map[string]any{"exitCode": report.ExitCode, "findings": report.Findings, "warnings": report.Warnings}, nil
 }
 
 // previewEnvironment picks which environment's rules apply: a template
