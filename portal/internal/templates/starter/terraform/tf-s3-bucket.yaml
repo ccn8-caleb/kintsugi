@@ -1,0 +1,54 @@
+slug: tf-s3-bucket
+name: S3 bucket (private, encrypted, versioned)
+category: terraform
+format: hcl
+description: >
+  An S3 bucket with all public access blocked, server-side encryption and
+  versioning. Tags come from the provider's default_tags plus a Name tag.
+placement:
+  mode: append
+parameters:
+  properties:
+    resourceName: {type: string, title: Terraform resource name, pattern: "^[a-z][a-z0-9_]{0,40}$"}
+    bucketName: {type: string, title: Bucket name, description: Globally unique, pattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"}
+    versioning: {type: boolean, title: Enable versioning, default: true}
+    kmsKeyArn: {type: string, title: KMS key ARN (optional), description: Leave empty for SSE-S3 (AES256), default: ""}
+  required: [resourceName, bucketName]
+body: |
+  resource "aws_s3_bucket" "{{% .resourceName %}}" {
+    bucket = {{% hclString .bucketName %}}
+    tags = {
+      Name = {{% hclString .bucketName %}}
+    }
+  }
+
+  resource "aws_s3_bucket_public_access_block" "{{% .resourceName %}}" {
+    bucket                  = aws_s3_bucket.{{% .resourceName %}}.id
+    block_public_acls       = true
+    block_public_policy     = true
+    ignore_public_acls      = true
+    restrict_public_buckets = true
+  }
+
+  resource "aws_s3_bucket_server_side_encryption_configuration" "{{% .resourceName %}}" {
+    bucket = aws_s3_bucket.{{% .resourceName %}}.id
+    rule {
+      apply_server_side_encryption_by_default {
+  {{%- if .kmsKeyArn %}}
+        sse_algorithm     = "aws:kms"
+        kms_master_key_id = {{% hclString .kmsKeyArn %}}
+  {{%- else %}}
+        sse_algorithm = "AES256"
+  {{%- end %}}
+      }
+    }
+  }
+  {{%- if .versioning %}}
+
+  resource "aws_s3_bucket_versioning" "{{% .resourceName %}}" {
+    bucket = aws_s3_bucket.{{% .resourceName %}}.id
+    versioning_configuration {
+      status = "Enabled"
+    }
+  }
+  {{%- end %}}

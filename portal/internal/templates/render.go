@@ -62,6 +62,15 @@ func renderText(name, text string, values map[string]any) (string, error) {
 	return buf.String(), nil
 }
 
+// renderTextParseOnly checks template syntax without executing it.
+func renderTextParseOnly(name, text string) (*template.Template, error) {
+	tmpl, err := template.New(name).Delims(leftDelim, rightDelim).Option("missingkey=error").Funcs(funcs).Parse(text)
+	if err != nil {
+		return nil, cleanTemplateError(err)
+	}
+	return tmpl, nil
+}
+
 // limitedBuffer refuses to grow past maxRenderedBytes.
 type limitedBuffer struct{ bytes.Buffer }
 

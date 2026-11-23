@@ -21,7 +21,8 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 ## Decisions waiting on you
 
 - [ ] **Docker access outside local development:** put a read-only socket proxy in front of Docker (see `portal/README.md`, *Containers*).
-- [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security), and the starter blocks once they exist.
+- [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security).
+- [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
 
 ## Backlog (not started)
 
@@ -38,7 +39,7 @@ See `docs/design/template-builder.md` §10 for the phases.
 
 | Phase | Status |
 |---|---|
-| 1. Engine (render + merge, CRUD, review workflow, preview API) | in progress: render/merge engine done (`portal/internal/templates`); next: policy check on generated files, database + API, starter blocks |
+| 1. Engine (render + merge, CRUD, review workflow, preview API) | in progress: render/merge engine and 15 starter blocks done (`portal/internal/templates`, `.../starter/`); next: policy check on generated files, database + API |
 | 2. Builder UI | not started |
 | 3. Repo write via VSCode extension | not started |
 | 4. Extensions (Dockerfile, existing files, schema validation) | not started |

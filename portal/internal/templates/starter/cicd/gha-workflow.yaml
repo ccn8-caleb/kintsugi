@@ -1,0 +1,28 @@
+slug: gha-workflow
+name: Workflow (push + pull request)
+category: cicd
+format: gha-yaml
+description: >
+  A GitHub Actions workflow skeleton triggered by pushes to the default branch
+  and by pull requests, with read-only permissions and superseded runs
+  cancelled. Add job blocks to it.
+placement:
+  mode: document
+parameters:
+  properties:
+    name: {type: string, title: Workflow name, default: CI}
+    branch: {type: string, title: Default branch, default: main, pattern: "^[A-Za-z0-9._/-]+$"}
+body: |
+  name: {{% yamlString .name %}}
+
+  on:
+    push:
+      branches: [{{% .branch %}}]
+    pull_request:
+
+  permissions:
+    contents: read
+
+  concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true

@@ -1,0 +1,63 @@
+slug: k8s-deployment
+name: Deployment (non-root)
+category: kubernetes
+format: k8s-yaml
+description: >
+  A Deployment running one container as a non-root user with a read-only root
+  filesystem, resource requests/limits and the Kintsugi standard labels.
+placement:
+  mode: document
+parameters:
+  properties:
+    name: {type: string, title: App name, pattern: "^[a-z][a-z0-9-]{0,40}$"}
+    namespace: {type: string, title: Namespace, default: apps, pattern: "^[a-z][a-z0-9-]{0,62}$"}
+    image: {type: string, title: Container image, description: "e.g. ghcr.io/org/app:1.2.3", pattern: "^[^\\s]+$"}
+    port: {type: integer, title: Container port, default: 8080, minimum: 1, maximum: 65535}
+    replicas: {type: integer, title: Replicas, default: 2, minimum: 0, maximum: 50}
+    tier: {type: string, title: Kintsugi tier, default: app, enum: [app, data, platform, jobs]}
+    cpu: {type: string, title: CPU request, default: 100m, pattern: "^[0-9]+m?$"}
+    memory: {type: string, title: Memory request/limit, default: 128Mi, pattern: "^[0-9]+(Mi|Gi)$"}
+  required: [name, image]
+body: |
+  apiVersion: apps/v1
+  kind: Deployment
+  metadata:
+    name: {{% .name %}}
+    namespace: {{% .namespace %}}
+    labels:
+      app.kubernetes.io/name: {{% .name %}}
+      app.kubernetes.io/part-of: kintsugi
+      kintsugi.tier: {{% .tier %}}
+  spec:
+    replicas: {{% .replicas %}}
+    selector:
+      matchLabels:
+        app.kubernetes.io/name: {{% .name %}}
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/name: {{% .name %}}
+          app.kubernetes.io/part-of: kintsugi
+          kintsugi.tier: {{% .tier %}}
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: {{% .name %}}
+            image: {{% yamlString .image %}}
+            ports:
+              - name: http
+                containerPort: {{% .port %}}
+            resources:
+              requests:
+                cpu: {{% .cpu %}}
+                memory: {{% .memory %}}
+              limits:
+                memory: {{% .memory %}}
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: [ALL]
