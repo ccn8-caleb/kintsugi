@@ -95,7 +95,15 @@ From the repository root:
 docker build -f portal/Dockerfile -t kintsugi-portal .
 ```
 
-The image is a distroless, non-root static binary listening on port 9500. `docker compose --profile container up` runs it against the local Postgres in dev mode.
+The image is a distroless, non-root static binary listening on port 9500.
+
+`docker compose --profile container up -d --build` runs it against the local Postgres, **not** in dev mode (no well-known credentials, no 2FA bypass, HTTPS-only cookies):
+
+1. `cp container.env.example .env.container` and fill it in (`.env.container` is gitignored; only the container reads it, not `./startup.sh`). If `ADMIN_EMAIL` is an existing admin, no account is created.
+2. Give it the Docker socket's group: `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`.
+3. It joins the external `proxy` network and carries Traefik labels for `https://kintsugi.concatn8.net`; port 9500 is published on 127.0.0.1 only.
+
+It shares the `kintsugi_portal` database with `./startup.sh`, which runs on the same port, so run one or the other. Note that `./startup.sh` still uses dev mode and the 2FA bypass, which then apply to every account in that database, so only run it while the portal is reachable from this machine alone.
 
 ## Audits
 

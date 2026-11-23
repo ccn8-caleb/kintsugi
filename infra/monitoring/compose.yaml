@@ -15,7 +15,16 @@ services:
     image: grafana/grafana:13.2.6
     container_name: grafana
     restart: unless-stopped
-    labels: *watched
+    labels:
+      <<: *watched
+      # Traefik (proxy network, tailnet only): https://grafana.concatn8.net
+      # Set GRAFANA_ROOT_URL=https://grafana.concatn8.net (and GRAFANA_COOKIE_SECURE=true) in .env to match.
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.grafana.rule: Host(`grafana.concatn8.net`)
+      traefik.http.routers.grafana.entrypoints: websecure
+      traefik.http.routers.grafana.tls: "true"
+      traefik.http.services.grafana.loadbalancer.server.port: "3000"
     ports:
       - "${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT:-3300}:3000"
     environment:
@@ -55,7 +64,7 @@ services:
     depends_on:
       prometheus:
         condition: service_healthy
-    networks: [monitoring]
+    networks: [monitoring, proxy]
 
   prometheus:
     image: prom/prometheus:v3.15.1
@@ -127,6 +136,9 @@ services:
 networks:
   monitoring:
     name: kintsugi-monitoring
+  # Shared with Traefik (~/docker-hosts/traefik); only Grafana joins it.
+  proxy:
+    external: true
 
 volumes:
   grafana-data:
