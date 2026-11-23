@@ -4,16 +4,16 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
 <ControlTowerLayout title="Users & Access" activePage="admin">
   <section class="card">
     <h3 class="section-heading">Invite a User</h3>
-    <p class="muted" style="margin-top: 0;">
+    <p class="muted intro">
       Creates a one-time link (valid 24 hours). The new user sets their own password and authenticator;
       you never see their credentials. Every change here asks for your authenticator code.
     </p>
-    <form id="invite-form" class="btn-row" style="align-items: flex-end;">
-      <label style="display: grid; gap: 0.3rem; flex: 1; min-width: 14rem;">
+    <form id="invite-form" class="btn-row invite-form">
+      <label class="field grow invite-email">
         <span class="muted">Email</span>
         <input type="email" id="invite-email" required autocomplete="off" />
       </label>
-      <label style="display: grid; gap: 0.3rem;">
+      <label class="field">
         <span class="muted">Role</span>
         <select id="invite-role">
           <option value="viewer">Viewer — read-only</option>
@@ -23,7 +23,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       </label>
       <button type="submit" class="btn-ceramic">Create Invite Link</button>
     </form>
-    <p id="admin-error" class="admin-error" hidden></p>
+    <p id="admin-error" class="form-error" hidden></p>
   </section>
 
   <section class="card">

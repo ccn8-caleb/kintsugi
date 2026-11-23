@@ -1,5 +1,5 @@
 // portal/ui/src/scripts/admin.ts — user administration (admins only; enforced server-side)
-import { bindSharedShellEvents, fetchOverview, type OverviewResponse } from '../lib/api';
+import { fetchMe, type Operator } from '../lib/api';
 import { html, setHtml } from '../lib/html';
 import { openConfirmModal, openLinkModal } from '../lib/modal';
 
@@ -36,7 +36,7 @@ interface UsersResponse {
 
 const ROLES: Role[] = ['viewer', 'operator', 'admin'];
 
-let overview: OverviewResponse | null = null;
+let me: Operator | null = null;
 let data: UsersResponse | null = null;
 
 const errorEl = document.getElementById('admin-error') as HTMLParagraphElement;
@@ -71,7 +71,7 @@ async function confirmAndSend(
   url: string,
   body: Record<string, unknown> = {}
 ): Promise<Record<string, unknown> | null> {
-  const hasTotp = overview?.operator?.hasTotp ?? true;
+  const hasTotp = me?.hasTotp ?? true;
   const code = await openConfirmModal({ ...confirm, requireCode: hasTotp });
   if (code === null) return null;
 
@@ -300,8 +300,7 @@ document.getElementById('invite-form')?.addEventListener('submit', async (e) => 
   await load();
 });
 
-bindSharedShellEvents(() => overview, () => {});
-fetchOverview().then((d) => {
-  overview = d;
+fetchMe().then((m) => {
+  me = m;
 });
 load();

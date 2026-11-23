@@ -9,7 +9,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
         <span>Fleet Alignment (Desired vs. Observed)</span>
         <button type="button" id="run-audit-btn" class="btn-ceramic">↻ Run Audit Scan</button>
       </div>
-      <p class="muted" style="margin-top: 0;">
+      <p class="muted intro">
         Compares desired Git revisions against latest cluster and local environment snapshots.
       </p>
       <div class="table-wrap">
@@ -40,7 +40,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
         </div>
       </div>
 
-      <div class="btn-row" style="margin-bottom: 0.75rem;">
+      <div class="btn-row spaced-below">
         <button type="button" class="btn-ceramic" data-policy-filter="all">All</button>
         <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="issues">Issues Only</button>
         <button type="button" class="btn-ceramic btn-subtle" data-policy-filter="pass">Passing</button>
