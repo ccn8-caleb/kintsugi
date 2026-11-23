@@ -38,7 +38,7 @@ See `docs/design/template-builder.md` §10 for the phases.
 
 | Phase | Status |
 |---|---|
-| 1. Engine (render + merge, CRUD, review workflow, preview API) | in progress |
+| 1. Engine (render + merge, CRUD, review workflow, preview API) | in progress: render/merge engine done (`portal/internal/templates`); next: policy check on generated files, database + API, starter blocks |
 | 2. Builder UI | not started |
 | 3. Repo write via VSCode extension | not started |
 | 4. Extensions (Dockerfile, existing files, schema validation) | not started |
