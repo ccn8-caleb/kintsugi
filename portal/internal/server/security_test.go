@@ -12,26 +12,50 @@ import (
 func TestRoleEnforcement(t *testing.T) {
 	env := newTestEnv(t)
 	cases := []struct {
-		role                string
-		overview, mutations int
+		role          string
+		canOperate    bool // rotate secrets, run audits
+		canAdminister bool
 	}{
-		{roleViewer, http.StatusOK, http.StatusForbidden},
-		{roleOperator, http.StatusOK, http.StatusOK},
-		{roleAdmin, http.StatusOK, http.StatusOK},
+		{roleViewer, false, false},
+		{roleOperator, true, false},
+		{roleAdmin, true, true},
+	}
+	expectAllowed := func(t *testing.T, what string, r response, allowed bool) {
+		t.Helper()
+		ok := r.Status >= 200 && r.Status < 300
+		if allowed != ok || (!allowed && r.Status != http.StatusForbidden) {
+			t.Errorf("%s: status %d, allowed=%v (body: %s)", what, r.Status, allowed, strings.TrimSpace(r.Raw))
+		}
 	}
 	for _, tc := range cases {
 		t.Run(tc.role, func(t *testing.T) {
 			c := env.client()
 			c.mustLogin(env.createUser(tc.role, testTOTPSecret), testTOTPSecret)
-			expectStatus(t, "overview", c.do("GET", "/api/v1/overview", nil), tc.overview)
+			expectStatus(t, "overview", c.do("GET", "/api/v1/overview", nil), http.StatusOK)
 			me := c.do("GET", "/api/v1/me", nil)
 			expectStatus(t, "me", me, http.StatusOK)
 			if me.Body["role"] != tc.role {
 				t.Errorf("me role = %v, want %s", me.Body["role"], tc.role)
 			}
-			expectStatus(t, "rotate", c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}), tc.mutations)
-			expectStatus(t, "audit run", c.do("POST", "/api/v1/audit/run", nil), tc.mutations)
+			expectAllowed(t, "rotate", c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}), tc.canOperate)
+			expectAllowed(t, "audit run", c.do("POST", "/api/v1/audit/run", nil), tc.canOperate)
+			expectAllowed(t, "list users", c.do("GET", "/api/v1/admin/users", nil), tc.canAdminister)
 		})
+	}
+}
+
+func TestSecretRotationIsNotStored(t *testing.T) {
+	env := newTestEnv(t)
+	c := env.adminClient()
+	r := c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "DATABASE_URL", "value": "new"})
+	expectStatus(t, "rotate", r, http.StatusAccepted)
+	if r.Body["stored"] != false || r.Body["status"] != "recorded" {
+		t.Errorf("rotate response claims more than happened: %s", r.Raw)
+	}
+	ov := c.do("GET", "/api/v1/overview", nil)
+	sample, _ := ov.Body["sampleData"].([]any)
+	if len(sample) == 0 {
+		t.Error("overview does not label its sample data")
 	}
 }
 
@@ -63,7 +87,7 @@ func TestCrossOriginRequestsRejected(t *testing.T) {
 
 	r = c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"},
 		"Origin", env.http.URL, "Sec-Fetch-Site", "same-origin")
-	expectStatus(t, "same-origin POST", r, http.StatusOK)
+	expectStatus(t, "same-origin POST", r, http.StatusAccepted)
 
 	// The CLI sends neither header and must keep working.
 	r = c.do("POST", "/api/v1/cli/report", map[string]string{"command": "ci"}, "Authorization", "Bearer "+testCLIToken)

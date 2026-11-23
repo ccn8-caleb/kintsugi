@@ -1,8 +1,12 @@
 ---
 import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+import SampleBadge from '../components/SampleBadge.astro';
 ---
 <ControlTowerLayout title="Control Tower" activePage="overview">
-  <h2 class="section-heading">Control Tower Summary</h2>
+  <h2 class="section-heading">
+    <span>Control Tower Summary</span>
+    <SampleBadge field="summary" />
+  </h2>
 
   <section class="summary-grid" aria-label="Fleet Summary Metrics">
     <div class="ceramic-stat">
@@ -28,7 +32,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       <!-- Condensed Clusters -->
       <section class="card">
         <div class="section-heading">
-          <span>Assigned Infrastructure</span>
+          <span>Assigned Infrastructure <SampleBadge field="clusters" /></span>
           <a href="/clusters" class="btn-ceramic">Cluster Inspector →</a>
         </div>
         <div class="table-wrap">

@@ -7,6 +7,17 @@ package server
 //   - demoConfigs: config storage (SSM / ConfigMaps)
 //   - demoSecrets: secret store metadata (Secrets Manager / ESO status)
 
+// demoFields lists the overview response fields that come from this file, so
+// the UI can label them "Sample data". Keep it in sync when replacing a piece.
+var demoFields = []string{
+	"summary.clustersHealthy",
+	"summary.gitopsStatus",
+	"summary.monthlySpendUsd",
+	"clusters",
+	"configs",
+	"secrets",
+}
+
 func demoSummary(activeAlerts int) map[string]any {
 	return map[string]any{
 		"clustersHealthy": "2 / 3 Active",

@@ -895,3 +895,11 @@ details > summary {
 .invite-email {
   min-width: 14rem;
 }
+
+/* Placeholder-data marker (components/SampleBadge.astro). */
+.badge-sample {
+  margin-left: 0.4rem;
+  font-size: 0.68rem;
+  vertical-align: middle;
+  border-style: dashed;
+}
