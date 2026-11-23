@@ -9,9 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
+	pathpkg "path"
 	"sort"
 	"strings"
+	"testing/fstest"
 	"time"
 
 	"github.com/hashicorp/hcl/v2/hclparse"
@@ -51,7 +52,11 @@ type RepoInfo struct {
 type ContainerLister func(ctx context.Context) ([]docker.Container, error)
 
 type Options struct {
-	RepoRoot    string
+	// RepoRoot is the repository checkout to scan (also used for Git info).
+	RepoRoot string
+	// FS, if set, is scanned instead of RepoRoot (e.g. generated files held in
+	// memory). Paths in it are repository-relative.
+	FS          fs.FS
 	Environment string
 	Rules       []Rule
 	// Containers is nil to skip Docker checks entirely (e.g. in CI).
@@ -64,7 +69,7 @@ type Options struct {
 
 // scanner accumulates findings and warnings for one scan.
 type scanner struct {
-	root     string
+	fsys     fs.FS // repository contents; paths are slash-separated and relative
 	env      string
 	hcl      *hclparse.Parser
 	findings []db.PolicyFindingInput
@@ -76,20 +81,27 @@ type scanner struct {
 // RunScan checks the repository and containers against the rules.
 func RunScan(ctx context.Context, opts Options) ReportPayload {
 	start := time.Now()
-	s := &scanner{root: opts.RepoRoot, env: opts.Environment, hcl: hclparse.NewParser()}
+	s := &scanner{fsys: opts.FS, env: opts.Environment, hcl: hclparse.NewParser()}
+	var repo *RepoInfo
 
-	if info, err := os.Stat(opts.RepoRoot); err != nil || !info.IsDir() {
+	if s.fsys == nil {
+		if info, err := os.Stat(opts.RepoRoot); err == nil && info.IsDir() {
+			s.fsys = os.DirFS(opts.RepoRoot)
+			repo = repoInfo(ctx, opts.RepoRoot)
+		}
+	}
+	if s.fsys == nil {
 		s.warnf("repository root %q is not a readable directory; file checks skipped", opts.RepoRoot)
 	} else {
 		if rules := rulesFor(opts.Rules, ScopeK8sLabel, opts.Environment); len(rules) > 0 {
-			if dir := filepath.Join(opts.RepoRoot, "gitops"); isDir(dir) {
+			if dir := "gitops"; s.isDir(dir) {
 				s.checkKubernetes(dir, rules)
 			}
 		}
 		if rules := rulesFor(opts.Rules, ScopeTerraformTag, opts.Environment); len(rules) > 0 {
 			var dirs []string
 			for _, name := range []string{"infra", "terraform"} {
-				if dir := filepath.Join(opts.RepoRoot, name); isDir(dir) {
+				if dir := name; s.isDir(dir) {
 					dirs = append(dirs, dir)
 				}
 			}
@@ -120,7 +132,7 @@ func RunScan(ctx context.Context, opts Options) ReportPayload {
 			counts[StatusPass], counts[StatusDrift], counts[StatusViolation], len(s.warnings), duration),
 		Source:         opts.Source,
 		Warnings:       s.warnings,
-		Repo:           repoInfo(ctx, opts.RepoRoot),
+		Repo:           repo,
 		Findings:       s.findings,
 		FleetSnapshots: []db.FleetSnapshotInput{},
 	}
@@ -196,10 +208,7 @@ func (s *scanner) warnf(format string, args ...any) {
 
 // rel returns path relative to the repository root, with forward slashes.
 func (s *scanner) rel(path string) string {
-	if r, err := filepath.Rel(s.root, path); err == nil {
-		return filepath.ToSlash(r)
-	}
-	return filepath.ToSlash(path)
+	return path // paths in s.fsys are already repository-relative
 }
 
 // skippedDirs are never scanned (tool caches, dependencies, VCS data).
@@ -208,7 +217,7 @@ var skippedDirs = map[string]bool{".git": true, ".terraform": true, "node_module
 // collectFiles returns files under dir with one of the extensions, sorted.
 func (s *scanner) collectFiles(dir string, exts ...string) []string {
 	var files []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(s.fsys, dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			s.warnf("could not read %s: %v", s.rel(path), err)
 			if d != nil && d.IsDir() {
@@ -222,7 +231,7 @@ func (s *scanner) collectFiles(dir string, exts ...string) []string {
 			}
 			return nil
 		}
-		ext := strings.ToLower(filepath.Ext(path))
+		ext := strings.ToLower(pathpkg.Ext(path))
 		for _, want := range exts {
 			if ext == want {
 				files = append(files, path)
@@ -238,8 +247,8 @@ func (s *scanner) collectFiles(dir string, exts ...string) []string {
 	return files
 }
 
-func isDir(path string) bool {
-	info, err := os.Stat(path)
+func (s *scanner) isDir(path string) bool {
+	info, err := fs.Stat(s.fsys, path)
 	return err == nil && info.IsDir()
 }
 
@@ -256,4 +265,22 @@ func repoInfo(ctx context.Context, root string) *RepoInfo {
 	branch, _ := git("rev-parse", "--abbrev-ref", "HEAD")
 	status, _ := git("status", "--porcelain")
 	return &RepoInfo{Revision: rev, Branch: branch, Dirty: status != ""}
+}
+
+// ScanFiles runs the file checks (Kubernetes labels, Terraform tags) on files
+// held in memory, keyed by repository-relative path. Used to check what a
+// template would generate before it is written anywhere.
+func ScanFiles(ctx context.Context, files map[string]string, env string, rules []Rule) ReportPayload {
+	fsys := fstest.MapFS{}
+	for p, content := range files {
+		fsys[p] = &fstest.MapFile{Data: []byte(content), Mode: 0o644}
+	}
+	// Only file-based rules apply; containers and clusters aren't part of generated files.
+	var fileRules []Rule
+	for _, r := range rules {
+		if r.Scope == ScopeK8sLabel || r.Scope == ScopeTerraformTag {
+			fileRules = append(fileRules, r)
+		}
+	}
+	return RunScan(ctx, Options{FS: fsys, Environment: env, Rules: fileRules, Source: "template-preview"})
 }

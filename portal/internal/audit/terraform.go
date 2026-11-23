@@ -2,7 +2,8 @@ package audit
 
 import (
 	"fmt"
-	"path/filepath"
+	"io/fs"
+	pathpkg "path"
 	"sort"
 	"strings"
 
@@ -43,7 +44,7 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 			if !ok {
 				continue
 			}
-			modDir := filepath.Dir(path)
+			modDir := pathpkg.Dir(path)
 			mod := modules[modDir]
 			if mod == nil {
 				mod = &tfModule{locals: map[string]hclsyntax.Expression{}}
@@ -133,7 +134,12 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 }
 
 func (s *scanner) parseHCL(path string) (*hclsyntax.Body, bool) {
-	file, diags := s.hcl.ParseHCLFile(path)
+	src, err := fs.ReadFile(s.fsys, path)
+	if err != nil {
+		s.warnf("could not read %s: %v", s.rel(path), err)
+		return nil, false
+	}
+	file, diags := s.hcl.ParseHCL(src, path)
 	if diags.HasErrors() {
 		s.warnf("could not parse %s: %s", s.rel(path), firstDiag(diags))
 		return nil, false
