@@ -352,7 +352,7 @@ POST   /api/v1/generations/{id}/applied                 extension report {writte
 |---|---|---|
 | **1. Engine** | Migration; render + merge engine for **Kubernetes YAML, workflow YAML and Terraform HCL**; validation and policy check on in-memory files; block and template CRUD with versions and the review workflow; preview API | Most of the risk lives here, so it comes first, with extensive fixture tests (one fixture per placement rule and conflict case) |
 | **2. Builder UI** | Library, block editor, composer (palette, drag and drop, inspector, live preview, policy panel), parameter form, review queue | Monaco integration |
-| **3. Repo write** | Generations, extension `apply` flow with review/diff/undo, `.zip` fallback, audit entries | Extension settings `kintsugi.portalUrl` and `kintsugi.repoRoot`. Backend done (migration 011, `/api/v1/generations`); extension and Use page next |
+| **3. Repo write** | Generations, extension `apply` flow with review/diff/undo, `.zip` fallback, audit entries | Extension settings `kintsugi.portalUrl` and `kintsugi.repoRoot`. Backend done (migration 011, `/api/v1/generations`); extension `apply` done (`tools/vscode-bridge` 0.2.0); Use page next |
 | **4. Extend** | Dockerfile and key-value formats; merge into existing repo files; Kubernetes schema validation; "newer block version available" for templates; seed library of blocks | |
 
 ---

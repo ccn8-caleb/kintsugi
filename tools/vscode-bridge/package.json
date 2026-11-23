@@ -1,22 +1,47 @@
 {
   "name": "kintsugi-bridge",
   "displayName": "Kintsugi Portal Bridge",
-  "description": "Receives CLI execution and workspace scaffolding URIs from the Kintsugi portal.",
-  "version": "0.1.0",
+  "description": "Runs CLI commands and writes generated template files from the Kintsugi portal into your repository, after you review them.",
+  "version": "0.2.0",
   "publisher": "concatn8",
+  "license": "MIT",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.90.0"
   },
+  "extensionKind": [
+    "workspace"
+  ],
   "activationEvents": [
     "onUri"
   ],
   "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Kintsugi",
+      "properties": {
+        "kintsugi.portalUrl": {
+          "type": "string",
+          "default": "http://localhost:9500",
+          "scope": "machine-overridable",
+          "markdownDescription": "Address of your Kintsugi portal, as seen from the machine your workspace is on (over Remote-SSH, that's the remote host). Generated files are only ever fetched from here, never from an address in a link."
+        },
+        "kintsugi.repoRoot": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Workspace folder to write generated files into: its name or absolute path. Empty: the only open folder, or you're asked."
+        }
+      }
+    }
+  },
   "scripts": {
-    "compile": "tsc -p ./"
+    "compile": "tsc -p ./",
+    "test": "tsc -p ./ && node --test \"out/test/*.test.js\"",
+    "package": "npm run compile && npx --yes @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/vscode": "^1.85.0",
+    "@types/vscode": "^1.90.0",
     "typescript": "^5.8.0"
   }
 }
