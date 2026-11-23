@@ -10,12 +10,15 @@ var pageRoutes = map[string]struct {
 	file    string
 	minRole string
 }{
-	"/clusters":   {"clusters.html", roleViewer},
-	"/containers": {"containers.html", roleViewer},
-	"/audits":     {"audits.html", roleViewer},
-	"/secrets":    {"secrets.html", roleViewer},
-	"/templates":  {"templates.html", roleViewer},
-	"/admin":      {"admin.html", roleAdmin},
+	"/clusters":              {"clusters.html", roleViewer},
+	"/containers":            {"containers.html", roleViewer},
+	"/audits":                {"audits.html", roleViewer},
+	"/secrets":               {"secrets.html", roleViewer},
+	"/templates":             {"templates.html", roleViewer},
+	"/templates/use":         {"templates/use.html", roleViewer},
+	"/templates/edit":        {"templates/edit.html", roleOperator},
+	"/templates/blocks/edit": {"templates/blocks/edit.html", roleOperator},
+	"/admin":                 {"admin.html", roleAdmin},
 }
 
 // Pages anyone can load: signing in and accepting an invitation.
@@ -34,7 +37,13 @@ func (s *Server) uiHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
-		if strings.HasPrefix(path, "/_astro/") || path == "/favicon.ico" {
+		if strings.HasPrefix(path, "/_astro/") {
+			// Build assets have content hashes in their names: cache them for good.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			gzipIfAccepted(fileServer).ServeHTTP(w, r)
+			return
+		}
+		if path == "/favicon.ico" {
 			fileServer.ServeHTTP(w, r)
 			return
 		}

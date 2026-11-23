@@ -28,7 +28,7 @@ const pages = [
   { path: '/containers', ready: '#docker-daemon-status .pill' },
   { path: '/audits', ready: '#runs-tbody tr' },
   { path: '/secrets', ready: '#secrets-tbody tr' },
-  { path: '/templates', ready: '#template-catalog-list .card' },
+  { path: '/templates', ready: '#blocks-tbody tr' },
   { path: '/admin', ready: '#users-tbody tr' },
 ];
 

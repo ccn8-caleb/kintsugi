@@ -1,10 +1,14 @@
 package server
 
 import (
+	"compress/gzip"
 	"context"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
 )
@@ -185,5 +189,41 @@ func TestSessionCookieAndHeaders(t *testing.T) {
 		if got := r.Header.Get(header); got != want {
 			t.Errorf("%s = %q, want %q", header, got, want)
 		}
+	}
+}
+
+func TestAssetsAreCompressedAndCached(t *testing.T) {
+	env := newTestEnv(t, func(c *config.Config) {})
+	env.srv.ui = fstest.MapFS{"_astro/app.abc123.js": {Data: []byte(strings.Repeat("console.log('kintsugi');\n", 400))}}
+	handler := env.srv.Handler()
+
+	req := httptest.NewRequest("GET", "/_astro/app.abc123.js", nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != 200 || rec.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("status %d, headers %v", rec.Code, rec.Header())
+	}
+	zr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := io.ReadAll(zr)
+	if !strings.HasPrefix(string(plain), "console.log") || len(plain) != 400*25 {
+		t.Errorf("decompressed %d bytes", len(plain))
+	}
+
+	req = httptest.NewRequest("GET", "/_astro/app.abc123.js", nil) // no Accept-Encoding
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Header().Get("Content-Encoding") != "" || !strings.HasPrefix(rec.Body.String(), "console.log") {
+		t.Error("clients without gzip must get plain content")
+	}
+	req = httptest.NewRequest("GET", "/_astro/missing.js", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != 404 || rec.Header().Get("Content-Encoding") != "" {
+		t.Errorf("missing asset: %d %v", rec.Code, rec.Header())
 	}
 }

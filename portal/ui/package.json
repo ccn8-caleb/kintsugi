@@ -10,7 +10,8 @@
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
-    "astro": "^7.4.0"
+    "astro": "^7.4.0",
+    "monaco-editor": "^0.57.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.4",
