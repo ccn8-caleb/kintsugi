@@ -73,7 +73,10 @@ func testDB(t *testing.T) (*db.Store, *pgxpool.Pool) {
 		if dbSetErr != nil {
 			return
 		}
-		dbSetErr = dbStore.EnsureBootstrapAdmin(ctx, testAdminEmail, testPassword, testTOTPSecret)
+		if dbSetErr = dbStore.EnsureBootstrapAdmin(ctx, testAdminEmail, testPassword, testTOTPSecret); dbSetErr != nil {
+			return
+		}
+		dbSetErr = SeedStarterBlocks(ctx, dbStore, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	})
 	if dbSetErr != nil {
 		t.Fatalf("test database setup: %v", dbSetErr)
