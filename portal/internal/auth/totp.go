@@ -1,0 +1,68 @@
+// Package auth contains credential primitives: TOTP codes and random tokens.
+package auth
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base32"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"time"
+)
+
+const (
+	totpPeriod = 30 // seconds per time step (RFC 6238 default)
+	totpDigits = 6
+	// totpSkew accepts codes from this many steps before/after now, to tolerate clock drift.
+	totpSkew = 1
+)
+
+var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+// VerifyTOTP reports whether code is a valid RFC 6238 code for the base32 secret at time now.
+func VerifyTOTP(base32Secret, code string, now time.Time) bool {
+	key, err := b32.DecodeString(strings.ToUpper(strings.TrimSpace(base32Secret)))
+	if err != nil || len(key) == 0 || len(code) != totpDigits {
+		return false
+	}
+	counter := now.Unix() / totpPeriod
+	for offset := int64(-totpSkew); offset <= totpSkew; offset++ {
+		if subtle.ConstantTimeCompare([]byte(totpCode(key, counter+offset)), []byte(code)) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// totpCode computes the HOTP value (RFC 4226) for one counter step.
+func totpCode(key []byte, counter int64) string {
+	var buf [8]byte
+	binary.BigEndian.PutUint64(buf[:], uint64(counter))
+	mac := hmac.New(sha1.New, key)
+	mac.Write(buf[:])
+	sum := mac.Sum(nil)
+
+	offset := sum[len(sum)-1] & 0x0f
+	bin := binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff
+	return fmt.Sprintf("%0*d", totpDigits, bin%1_000_000)
+}
+
+// RandomToken returns a hex-encoded token with 192 bits of entropy.
+func RandomToken() string {
+	var b [24]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("crypto/rand failed: " + err.Error()) // never happens on supported platforms
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// HashToken returns the SHA-256 hex digest used to store tokens at rest.
+func HashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
