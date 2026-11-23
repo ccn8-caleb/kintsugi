@@ -31,15 +31,17 @@ Then point Kintsugi at it: `GRAFANA_URL=http://localhost:3300` in `portal/.env` 
 
 ## Change the dashboards
 
-The dashboards are generated, and Grafana refuses edits made in its UI (they would be overwritten). Edit `grafana/generate.py`, then:
+The dashboards are Go code, built with Grafana's [Foundation SDK](https://github.com/grafana/grafana-foundation-sdk) (`dashboards/`: one file per dashboard, shared panel styles and thresholds in `helpers.go`). The JSON in `grafana/dashboards/` is generated from it and committed, because that is what Grafana loads.
 
 ```sh
-python3 grafana/generate.py grafana/dashboards
+cd infra/monitoring
+go run ./cmd/dashgen      # regenerate grafana/dashboards/*.json
+go test ./...             # fails if the JSON is out of date, or panels overlap / lack queries
 ```
 
-Grafana reloads the JSON within a minute. To experiment, use **Save as** in Grafana to make a copy outside the Kintsugi folder.
+Grafana reloads the JSON within a minute. It refuses edits made in its UI, because they would be overwritten on the next load. To experiment, use **Save as** in Grafana to make a copy outside the Kintsugi folder, then port the change to Go. CI runs the same tests, plus `docker compose config` and `promtool check config`.
 
-The files must stay readable by Grafana's user (UID 472): if Grafana restarts in a loop with `open /etc/grafana/dashboards: permission denied`, run `chmod 755 grafana/dashboards && chmod 644 grafana/dashboards/*.json`.
+The files must stay readable by Grafana's user (UID 472; `dashgen` writes them as 0644). If Grafana restarts in a loop with `open /etc/grafana/dashboards: permission denied`, run `chmod 755 grafana/dashboards && chmod 644 grafana/dashboards/*.json`.
 
 ## Sign in with Authentik
 

@@ -1,7 +1,7 @@
 {
   "uid": "kintsugi-containers",
   "title": "Docker containers",
-  "description": "Per-container CPU, memory, network and disk I/O from cAdvisor. Kintsugi links here with ?var-container=<name>.",
+  "description": "Per-container CPU, memory, network and disk I/O from cAdvisor. Kintsugi links here with ?var-container=\u003cname\u003e.",
   "tags": [
     "kintsugi",
     "docker"
@@ -9,93 +9,17 @@
   "timezone": "browser",
   "editable": false,
   "graphTooltip": 1,
-  "refresh": "30s",
   "time": {
     "from": "now-6h",
     "to": "now"
   },
-  "schemaVersion": 41,
-  "version": 1,
-  "links": [],
-  "templating": {
-    "list": [
-      {
-        "name": "project",
-        "label": "Compose project",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
-        "query": {
-          "query": "label_values(container_last_seen, container_label_com_docker_compose_project)",
-          "refId": "project"
-        },
-        "definition": "label_values(container_last_seen, container_label_com_docker_compose_project)",
-        "refresh": 2,
-        "sort": 1,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".*",
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        }
-      },
-      {
-        "name": "container",
-        "label": "Container",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
-        "query": {
-          "query": "label_values(container_last_seen{container_label_com_docker_compose_project=~\"$project\"}, name)",
-          "refId": "container"
-        },
-        "definition": "label_values(container_last_seen{container_label_com_docker_compose_project=~\"$project\"}, name)",
-        "refresh": 2,
-        "sort": 1,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".*",
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        }
-      }
-    ]
-  },
-  "annotations": {
-    "list": []
-  },
+  "fiscalYearStartMonth": 0,
+  "refresh": "30s",
+  "schemaVersion": 42,
   "panels": [
     {
-      "id": 1,
       "type": "stat",
-      "title": "Running containers",
-      "description": "Containers cAdvisor currently sees running (in the selected projects).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 4,
-        "h": 4
-      },
+      "id": 1,
       "targets": [
         {
           "datasource": {
@@ -103,20 +27,49 @@
             "uid": "prometheus"
           },
           "expr": "count(count by (name) (container_last_seen{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}))",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
+      "title": "Running containers",
+      "description": "Containers cAdvisor currently sees running (in the selected projects).",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "area",
+        "colorMode": "background",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
       "fieldConfig": {
         "defaults": {
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
@@ -125,33 +78,11 @@
           }
         },
         "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
       }
     },
     {
-      "id": 2,
       "type": "stat",
-      "title": "CPU (all selected)",
-      "description": "100% = one full CPU core, like docker stats.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 4,
-        "y": 0,
-        "w": 5,
-        "h": 4
-      },
+      "id": 2,
       "targets": [
         {
           "datasource": {
@@ -159,12 +90,41 @@
             "uid": "prometheus"
           },
           "expr": "sum(sum by (name) (rate(container_cpu_usage_seconds_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval])) * 100)",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
+      "title": "CPU (all selected)",
+      "description": "100% = one full CPU core, like docker stats.",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 4,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "area",
+        "colorMode": "background",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
@@ -172,8 +132,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
@@ -182,33 +142,11 @@
           }
         },
         "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
       }
     },
     {
-      "id": 3,
       "type": "stat",
-      "title": "Memory (all selected)",
-      "description": "Working set: usage minus reclaimable page cache, like docker stats.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 9,
-        "y": 0,
-        "w": 5,
-        "h": 4
-      },
+      "id": 3,
       "targets": [
         {
           "datasource": {
@@ -216,12 +154,41 @@
             "uid": "prometheus"
           },
           "expr": "sum(sum by (name) (container_memory_working_set_bytes{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}))",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
+      "title": "Memory (all selected)",
+      "description": "Working set: usage minus reclaimable page cache, like docker stats.",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 9,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "area",
+        "colorMode": "background",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -229,8 +196,8 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
@@ -239,33 +206,11 @@
           }
         },
         "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
       }
     },
     {
-      "id": 4,
       "type": "stat",
-      "title": "Unhealthy",
-      "description": "Containers whose Docker health check is failing.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 14,
-        "y": 0,
-        "w": 5,
-        "h": 4
-      },
+      "id": 4,
       "targets": [
         {
           "datasource": {
@@ -273,24 +218,53 @@
             "uid": "prometheus"
           },
           "expr": "count(max by (name) (container_health_state{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}) == 0) or vector(0)",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
+      "title": "Unhealthy",
+      "description": "Containers whose Docker health check is failing.",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 14,
+        "y": 0
+      },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "area",
+        "colorMode": "background",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
       "fieldConfig": {
         "defaults": {
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               },
               {
-                "color": "red",
-                "value": 1
+                "value": 1,
+                "color": "red"
               }
             ]
           },
@@ -299,33 +273,11 @@
           }
         },
         "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
       }
     },
     {
-      "id": 5,
       "type": "stat",
-      "title": "OOM kills (range)",
-      "description": "Out-of-memory kills in the selected time range.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 19,
-        "y": 0,
-        "w": 5,
-        "h": 4
-      },
+      "id": 5,
       "targets": [
         {
           "datasource": {
@@ -333,60 +285,67 @@
             "uid": "prometheus"
           },
           "expr": "sum(increase(container_oom_events_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__range])) or vector(0)",
+          "instant": true,
           "legendFormat": "",
-          "refId": "A",
           "range": false,
-          "instant": true
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value"
-      }
-    },
-    {
-      "id": 6,
-      "type": "timeseries",
-      "title": "CPU by container",
-      "description": "100% = one full CPU core.",
+      "title": "OOM kills (range)",
+      "description": "Out-of-memory kills in the selected time range.",
+      "transparent": false,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 24,
-        "h": 9
+        "h": 4,
+        "w": 5,
+        "x": 19,
+        "y": 0
       },
+      "repeatDirection": "h",
+      "options": {
+        "graphMode": "area",
+        "colorMode": "background",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "percentChangeColorMode": "standard",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 6,
       "targets": [
         {
           "datasource": {
@@ -394,12 +353,44 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval])) * 100",
+          "instant": false,
           "legendFormat": "{{name}}",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         }
       ],
+      "title": "CPU by container",
+      "description": "100% = one full CPU core.",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "percent",
@@ -407,53 +398,24 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
         },
         "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 7,
       "type": "timeseries",
-      "title": "Memory by container",
-      "description": "Working set (without reclaimable page cache).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 24,
-        "h": 9
-      },
+      "id": 7,
       "targets": [
         {
           "datasource": {
@@ -461,12 +423,44 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (container_memory_working_set_bytes{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"})",
+          "instant": false,
           "legendFormat": "{{name}}",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         }
       ],
+      "title": "Memory by container",
+      "description": "Working set (without reclaimable page cache).",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
@@ -474,53 +468,24 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
         },
         "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 8,
       "type": "timeseries",
-      "title": "Network (↑ receive / ↓ transmit)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 12,
-        "h": 9
-      },
+      "id": 8,
       "targets": [
         {
           "datasource": {
@@ -528,10 +493,10 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (rate(container_network_receive_bytes_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{name}} rx",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         },
         {
           "datasource": {
@@ -539,12 +504,44 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (rate(container_network_transmit_bytes_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{name}} tx",
-          "refId": "B",
           "range": true,
-          "instant": false
+          "refId": "B"
         }
       ],
+      "title": "Network (↑ receive / ↓ transmit)",
+      "description": "",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "Bps",
@@ -552,14 +549,14 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
@@ -578,40 +575,11 @@
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 9,
       "type": "timeseries",
-      "title": "Disk I/O (↑ read / ↓ write)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 22,
-        "w": 12,
-        "h": 9
-      },
+      "id": 9,
       "targets": [
         {
           "datasource": {
@@ -619,10 +587,10 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (rate(container_fs_reads_bytes_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{name}} read",
-          "refId": "A",
           "range": true,
-          "instant": false
+          "refId": "A"
         },
         {
           "datasource": {
@@ -630,12 +598,44 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (rate(container_fs_writes_bytes_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{name}} write",
-          "refId": "B",
           "range": true,
-          "instant": false
+          "refId": "B"
         }
       ],
+      "title": "Disk I/O (↑ read / ↓ write)",
+      "description": "",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "repeatDirection": "h",
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true,
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "Bps",
@@ -643,14 +643,14 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
           },
           "custom": {
-            "fillOpacity": 10,
             "lineWidth": 1,
+            "fillOpacity": 10,
             "showPoints": "never",
             "spanNulls": false
           }
@@ -669,40 +669,11 @@
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "mean",
-            "max",
-            "lastNotNull"
-          ],
-          "sortBy": "Max",
-          "sortDesc": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
-      "id": 10,
       "type": "table",
-      "title": "Containers now",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 31,
-        "w": 24,
-        "h": 10
-      },
+      "id": 10,
       "targets": [
         {
           "datasource": {
@@ -710,11 +681,11 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name, container_label_com_docker_compose_project, image) (rate(container_cpu_usage_seconds_total{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"}[5m])) * 100",
-          "legendFormat": "",
-          "refId": "A",
-          "range": false,
+          "format": "table",
           "instant": true,
-          "format": "table"
+          "legendFormat": "",
+          "range": false,
+          "refId": "A"
         },
         {
           "datasource": {
@@ -722,11 +693,11 @@
             "uid": "prometheus"
           },
           "expr": "sum by (name) (container_memory_working_set_bytes{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"})",
-          "legendFormat": "",
-          "refId": "B",
-          "range": false,
+          "format": "table",
           "instant": true,
-          "format": "table"
+          "legendFormat": "",
+          "range": false,
+          "refId": "B"
         },
         {
           "datasource": {
@@ -734,11 +705,11 @@
             "uid": "prometheus"
           },
           "expr": "max by (name) (container_spec_memory_limit_bytes{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"})",
-          "legendFormat": "",
-          "refId": "C",
-          "range": false,
+          "format": "table",
           "instant": true,
-          "format": "table"
+          "legendFormat": "",
+          "range": false,
+          "refId": "C"
         },
         {
           "datasource": {
@@ -746,11 +717,11 @@
             "uid": "prometheus"
           },
           "expr": "max by (name) (time() - container_start_time_seconds{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"})",
-          "legendFormat": "",
-          "refId": "D",
-          "range": false,
+          "format": "table",
           "instant": true,
-          "format": "table"
+          "legendFormat": "",
+          "range": false,
+          "refId": "D"
         },
         {
           "datasource": {
@@ -758,23 +729,99 @@
             "uid": "prometheus"
           },
           "expr": "max by (name) (container_health_state{name=~\"$container\", container_label_com_docker_compose_project=~\"$project\"})",
-          "legendFormat": "",
-          "refId": "E",
-          "range": false,
+          "format": "table",
           "instant": true,
-          "format": "table"
+          "legendFormat": "",
+          "range": false,
+          "refId": "E"
         }
       ],
+      "title": "Containers now",
+      "transparent": false,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 31
+      },
+      "repeatDirection": "h",
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "name",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "Time 4": true,
+              "Time 5": true
+            },
+            "indexByName": {
+              "Value #A": 4,
+              "Value #B": 5,
+              "Value #C": 6,
+              "Value #D": 7,
+              "Value #E": 3,
+              "container_label_com_docker_compose_project": 1,
+              "image": 2,
+              "name": 0
+            },
+            "renameByName": {
+              "Value #A": "CPU (5m)",
+              "Value #B": "Memory",
+              "Value #C": "Memory limit",
+              "Value #D": "Up for",
+              "Value #E": "Health",
+              "container_label_com_docker_compose_project": "Project",
+              "image": "Image",
+              "name": "Container"
+            }
+          }
+        }
+      ],
+      "options": {
+        "frameIndex": 0,
+        "showHeader": true,
+        "showTypeIcons": false,
+        "sortBy": [
+          {
+            "displayName": "CPU (5m)",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false,
+          "reducer": null,
+          "countRows": false
+        },
+        "cellHeight": "sm"
+      },
       "fieldConfig": {
         "defaults": {
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
-                "value": null
+                "value": null,
+                "color": "green"
               }
             ]
+          },
+          "custom": {
+            "align": "auto",
+            "inspect": false
           }
         },
         "overrides": [
@@ -859,17 +906,17 @@
                   {
                     "type": "value",
                     "options": {
-                      "1": {
-                        "text": "healthy",
-                        "color": "green"
+                      "-1": {
+                        "text": "no check",
+                        "color": "text"
                       },
                       "0": {
                         "text": "unhealthy",
                         "color": "red"
                       },
-                      "-1": {
-                        "text": "no check",
-                        "color": "text"
+                      "1": {
+                        "text": "healthy",
+                        "color": "green"
                       }
                     }
                   }
@@ -884,58 +931,78 @@
             ]
           }
         ]
-      },
-      "options": {
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "CPU (5m)",
-            "desc": true
-          }
-        ]
-      },
-      "transformations": [
-        {
-          "id": "joinByField",
-          "options": {
-            "byField": "name",
-            "mode": "outer"
-          }
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "Time 1": true,
-              "Time 2": true,
-              "Time 3": true,
-              "Time 4": true,
-              "Time 5": true
-            },
-            "renameByName": {
-              "name": "Container",
-              "container_label_com_docker_compose_project": "Project",
-              "image": "Image",
-              "Value #A": "CPU (5m)",
-              "Value #B": "Memory",
-              "Value #C": "Memory limit",
-              "Value #D": "Up for",
-              "Value #E": "Health"
-            },
-            "indexByName": {
-              "name": 0,
-              "container_label_com_docker_compose_project": 1,
-              "image": 2,
-              "Value #E": 3,
-              "Value #A": 4,
-              "Value #B": 5,
-              "Value #C": 6,
-              "Value #D": 7
-            }
-          }
-        }
-      ]
+      }
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "project",
+        "label": "Compose project",
+        "skipUrlSync": false,
+        "query": {
+          "query": "label_values(container_last_seen, container_label_com_docker_compose_project)",
+          "refId": "project"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "multi": true,
+        "allowCustomValue": true,
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "auto": false,
+        "auto_min": "10s",
+        "auto_count": 30,
+        "definition": "label_values(container_last_seen, container_label_com_docker_compose_project)"
+      },
+      {
+        "type": "query",
+        "name": "container",
+        "label": "Container",
+        "skipUrlSync": false,
+        "query": {
+          "query": "label_values(container_last_seen{container_label_com_docker_compose_project=~\"$project\"}, name)",
+          "refId": "container"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "multi": true,
+        "allowCustomValue": true,
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "auto": false,
+        "auto_min": "10s",
+        "auto_count": 30,
+        "definition": "label_values(container_last_seen{container_label_com_docker_compose_project=~\"$project\"}, name)"
+      }
+    ]
+  },
+  "annotations": {}
 }
