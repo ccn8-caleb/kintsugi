@@ -11,7 +11,7 @@ import (
 var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
-	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH",
+	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR",
 	"OIDC_ISSUER_URL", "OIDC_PROVIDERS",
 }
 
@@ -104,6 +104,9 @@ func TestProductionDefaults(t *testing.T) {
 	if len(cfg.MetricsDiskPaths) != 1 || cfg.MetricsDiskPaths[0] != "/" || cfg.HostProcPath != "/proc" {
 		t.Errorf("metrics defaults: disks %v, proc %q", cfg.MetricsDiskPaths, cfg.HostProcPath)
 	}
+	if len(cfg.ListenAddrs) != 1 || cfg.ListenAddrs[0] != "" {
+		t.Errorf("ListenAddrs = %q, want every interface outside dev mode", cfg.ListenAddrs)
+	}
 	if cfg.AuditRetention != 90*24*time.Hour || len(cfg.AuditComposeProjects) != 0 {
 		t.Errorf("audit defaults: retention %v, projects %v", cfg.AuditRetention, cfg.AuditComposeProjects)
 	}
@@ -118,11 +121,44 @@ func TestDevModeDefaults(t *testing.T) {
 	if cfg.CookieSecure || !cfg.Bypass2FA || cfg.AdminPassword == "" || cfg.PublicURL != "http://localhost:9500" {
 		t.Errorf("unexpected dev config: %+v", cfg)
 	}
+	if strings.Join(cfg.ListenAddrs, ",") != "127.0.0.1,::1" {
+		t.Errorf("dev mode ListenAddrs = %q, want loopback only", cfg.ListenAddrs)
+	}
+}
+
+func TestListenAddr(t *testing.T) {
+	dev := func(addr string) map[string]string {
+		return map[string]string{"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": addr}
+	}
+	valid := map[string]struct {
+		vars map[string]string
+		want string
+	}{
+		"dev, IPv4 loopback":   {dev("127.0.0.1"), "127.0.0.1"},
+		"dev, localhost":       {dev("localhost"), "127.0.0.1,::1"},
+		"prod, all interfaces": {prodEnv(map[string]string{"LISTEN_ADDR": "0.0.0.0"}), "0.0.0.0"},
+		"prod, two addresses":  {prodEnv(map[string]string{"LISTEN_ADDR": "127.0.0.1, 100.64.0.7"}), "127.0.0.1,100.64.0.7"},
+	}
+	for name, c := range valid {
+		t.Run(name, func(t *testing.T) {
+			setEnv(t, c.vars)
+			cfg, err := load(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(cfg.ListenAddrs, ","); got != c.want {
+				t.Errorf("ListenAddrs = %q, want %q", got, c.want)
+			}
+		})
+	}
 }
 
 func TestInvalidSettings(t *testing.T) {
 	cases := map[string]map[string]string{
 		"bypass without dev mode":     prodEnv(map[string]string{"DEV_BYPASS_2FA": "true"}),
+		"dev mode on all interfaces":  {"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": "0.0.0.0"},
+		"dev mode on a tailnet IP":    {"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": "127.0.0.1,100.64.0.7"},
+		"LISTEN_ADDR not an IP":       prodEnv(map[string]string{"LISTEN_ADDR": "portal.example.com"}),
 		"bad COOKIE_SECURE":           prodEnv(map[string]string{"COOKIE_SECURE": "maybe"}),
 		"bad idle timeout":            prodEnv(map[string]string{"SESSION_IDLE_TIMEOUT": "-5m"}),
 		"bad retention":               prodEnv(map[string]string{"AUDIT_RETENTION_DAYS": "0"}),

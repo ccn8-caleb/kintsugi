@@ -41,8 +41,8 @@ services:
     # default: reaches postgres; proxy: reached by Traefik.
     networks: [default, proxy]
     # Not dev mode: secrets come from portal/.env.container (gitignored; template:
-    # container.env.example). Without it the portal refuses to start and names
-    # the missing settings. Only this container reads it, not ./startup.sh.
+    # .env.container.example). Without it the portal refuses to start and names
+    # the missing settings. Only this container reads it, not `npm run dev`.
     env_file:
       - path: .env.container
         required: false

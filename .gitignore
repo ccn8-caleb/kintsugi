@@ -10,6 +10,7 @@ portal/portal
 .env
 .env.*
 !.env.example
+!.env.container.example
 
 # Terraform local cache and state files
 .terraform/
