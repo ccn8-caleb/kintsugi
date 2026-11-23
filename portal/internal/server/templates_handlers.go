@@ -592,11 +592,17 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, "load policy rules", err)
 			return
 		}
-		files := map[string]string{}
+		// Check by format: generated files can have any path.
+		k8s, tf := map[string]string{}, map[string]string{}
 		for _, f := range res.Files {
-			files[f.Path] = f.Content
+			switch f.Format {
+			case templates.FormatK8sYAML:
+				k8s[f.Path] = f.Content
+			case templates.FormatHCL:
+				tf[f.Path] = f.Content
+			}
 		}
-		report := audit.ScanFiles(r.Context(), files, previewEnvironment(res.Values), rules)
+		report := audit.ScanFiles(r.Context(), k8s, tf, previewEnvironment(res.Values), rules)
 		resp["policy"] = map[string]any{"exitCode": report.ExitCode, "findings": report.Findings, "warnings": report.Warnings}
 	}
 	writeJSON(w, http.StatusOK, resp)

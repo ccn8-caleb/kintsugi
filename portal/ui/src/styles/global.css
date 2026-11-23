@@ -1063,3 +1063,187 @@ details > summary {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ---------- Template composer ---------- */
+.details-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.75rem;
+}
+
+.composer {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr) minmax(15rem, 1.2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .composer,
+  .details-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.composer > * {
+  min-width: 0;
+}
+
+.composer-palette,
+.composer-inspector {
+  border: 1px solid var(--rim-side);
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.palette-list {
+  display: grid;
+  gap: 0.75rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.palette-heading {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 0.3rem;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--rim-side);
+  border-radius: 6px;
+  margin-bottom: 0.3rem;
+  font-size: 0.85rem;
+  cursor: grab;
+  background: var(--surface, transparent);
+}
+
+.palette-item[draggable='false'] {
+  cursor: default;
+}
+
+.palette-grip {
+  color: var(--text-muted);
+}
+
+.palette-add {
+  padding: 0.1rem 0.5rem;
+}
+
+.file-card {
+  border: 1px solid var(--rim-side);
+  border-radius: 10px;
+  padding: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.file-card-head {
+  margin-bottom: 0.4rem;
+}
+
+.instance-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.instance {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--rim-side);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.instance.selected {
+  border-color: var(--rim-hover);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rim-hover) 35%, transparent);
+}
+
+.instance.has-problem {
+  border-color: var(--danger);
+}
+
+.problem-dot {
+  color: var(--danger);
+}
+
+.drop-zone {
+  transition: background 0.15s ease;
+}
+
+#new-file-drop {
+  border: 1px dashed var(--rim-side);
+  border-radius: 10px;
+  padding: 0.9rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.drop-target {
+  background: color-mix(in srgb, var(--rim-hover) 14%, transparent);
+  outline: 2px dashed var(--rim-hover);
+  outline-offset: -2px;
+}
+
+.chip {
+  border: 1px solid var(--rim-side);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  padding: 0.05rem 0.55rem;
+  margin: 0.15rem 0.2rem 0 0;
+  font-family: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.notice-info {
+  border-left: 3px solid var(--rim-hover);
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.problem-list {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+
+.code-pane.short {
+  height: 220px;
+}
+
+.preview-title {
+  margin-top: 1.25rem;
+}
+
+/* Panels keep content at the top when a neighbour is taller. */
+.fieldset,
+.sample-grid {
+  align-content: start;
+  align-items: start;
+}
+
+.schema-table input,
+.schema-table select {
+  min-width: 6rem;
+}
+
+.schema-table td:first-child input {
+  min-width: 7.5rem;
+}

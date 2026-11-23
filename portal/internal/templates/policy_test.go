@@ -2,6 +2,7 @@ package templates
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
@@ -26,7 +27,15 @@ func TestStarterOutputMeetsPolicy(t *testing.T) {
 		file("infra/envs/dev/storage.tf", FormatHCL, use("tf-s3-bucket", map[string]string{"resourceName": "logs", "bucketName": "acme-logs"})),
 		file("infra/envs/dev/network.tf", FormatHCL, use("tf-vpc", map[string]string{"name": "dev"})),
 	)
-	report := audit.ScanFiles(context.Background(), files, "development", seededRules)
+	k8s, tf := map[string]string{}, map[string]string{}
+	for path, content := range files {
+		if strings.HasSuffix(path, ".tf") {
+			tf[path] = content
+		} else if !strings.HasSuffix(path, "kustomization.yaml") {
+			k8s[path] = content
+		}
+	}
+	report := audit.ScanFiles(context.Background(), k8s, tf, "development", seededRules)
 	if report.ExitCode != 0 || len(report.Warnings) != 0 {
 		t.Errorf("exit %d, warnings %q", report.ExitCode, report.Warnings)
 	}

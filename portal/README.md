@@ -45,7 +45,15 @@ docker exec kintsugi-postgres createdb -U kintsugi kintsugi_test
 KINTSUGI_TEST_DATABASE_URL='postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_test?sslmode=disable' \
   go test ./...
 
+npm --prefix ui test         # front-end unit tests (Vitest)
 npm --prefix ui run build    # also type-checks the UI (astro check)
+
+# Browser tests (Playwright): build the UI, start the real portal on :9594 in dev
+# mode against its own database, and click through every page and the
+# template builder flows. One-time setup:
+#   docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e
+#   npx --prefix ui playwright install chromium
+npm --prefix ui run test:e2e
 ```
 
 Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The tests refuse to run against a database whose name doesn't contain `test`. The OIDC tests run against an in-process mock identity provider.
@@ -65,7 +73,9 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 | `internal/docker` | Reads containers labelled `kintsugi.watch=true` from the Docker socket |
 | `ui/src/pages` | One Astro page per route; `layouts/ControlTowerLayout.astro` is the shared frame |
 | `ui/src/scripts` | Per-page behaviour (`<page>.ts`) |
-| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode` |
+| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode`; template builder: `catalog` (API client), `editor` (Monaco), `params` (forms and schema editor), `preview` |
+| `ui/e2e` | Playwright browser tests |
+| `internal/templates` | Template engine (render + merge) and the starter blocks (`starter/`) |
 
 ### Front-end conventions
 
