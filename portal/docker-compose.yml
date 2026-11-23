@@ -28,13 +28,28 @@ services:
     labels:
       kintsugi.watch: "true"
       kintsugi.tier: "control-plane"
+      # Traefik (proxy network, tailnet only): https://kintsugi.concatn8.net
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.kintsugi.rule: Host(`kintsugi.concatn8.net`)
+      traefik.http.routers.kintsugi.entrypoints: websecure
+      traefik.http.routers.kintsugi.tls: "true"
+      traefik.http.services.kintsugi.loadbalancer.server.port: "9500"
+    # Loopback only: other machines reach the portal through Traefik.
     ports:
-      - "9500:9500"
+      - "127.0.0.1:9500:9500"
+    # default: reaches postgres; proxy: reached by Traefik.
+    networks: [default, proxy]
+    # Not dev mode: secrets come from portal/.env.container (gitignored; template:
+    # container.env.example). Without it the portal refuses to start and names
+    # the missing settings. Only this container reads it, not ./startup.sh.
+    env_file:
+      - path: .env.container
+        required: false
     environment:
       PORT: "9500"
       DATABASE_URL: "postgres://kintsugi:localdevpassword@postgres:5432/kintsugi_portal?sslmode=disable"
-      KINTSUGI_DEV_MODE: "true"
-      DEV_BYPASS_2FA: "true"
+      KINTSUGI_DEV_MODE: "false"
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,3 +69,8 @@ services:
 
 volumes:
   pgdata:
+
+networks:
+  # Shared with Traefik (~/docker-hosts/traefik); only the portal joins it.
+  proxy:
+    external: true
