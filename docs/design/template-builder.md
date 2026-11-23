@@ -1,6 +1,6 @@
 # Design: Template Builder
 
-**Status:** approved for phase 1 · **Owner:** portal · **Last updated:** 2026-11-23
+**Status:** phase 1 implemented; phase 2 next · **Owner:** portal · **Last updated:** 2026-11-23
 
 An in-portal builder for infrastructure templates. Authors assemble reusable **blocks** (fragments of Terraform, Kubernetes, CI/CD and configuration files) in a VSCode-like editor by drag and drop. Users fill in a form, preview the result, and have the files **written into their local repository** through the Kintsugi VSCode extension.
 
@@ -15,7 +15,8 @@ An in-portal builder for infrastructure templates. Authors assemble reusable **b
 | CI system | **GitHub Actions only** (`gha-yaml`) |
 | Existing repo files | **New files only** for the first release; an existing file is shown as a full diff to accept or skip (§6). Merging into existing files stays in phase 4 |
 | Visibility | All published templates are visible to every signed-in user (no team scoping yet) |
-| Starter blocks | Drafted as part of phase 1, for review |
+| Starter blocks | Drafted as part of phase 1, for review (`portal/internal/templates/starter/`) |
+| Example values | Added during phase 1: each template stores example parameter values. The composer previews with them, and publishing requires the template to render cleanly with them |
 
 ---
 

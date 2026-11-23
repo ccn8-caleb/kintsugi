@@ -43,6 +43,10 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
+	if err := server.SeedStarterBlocks(ctx, store, logger); err != nil {
+		return err
+	}
+
 	ui, err := fs.Sub(portal.EmbeddedUI, "ui/dist")
 	if err != nil {
 		return err

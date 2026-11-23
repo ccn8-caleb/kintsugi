@@ -87,6 +87,26 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/invites", s.requireRole(roleAdmin, s.handleCreateInvite))
 	mux.HandleFunc("DELETE /api/v1/admin/invites/{id}", s.requireRole(roleAdmin, s.handleRevokeInvite))
 
+	// Template builder: blocks and templates. Viewers see published versions and
+	// can preview them; operators create and edit drafts; admins publish.
+	for _, kind := range []struct{ name, path string }{{"block", "/api/v1/template-blocks"}, {"template", "/api/v1/templates"}} {
+		mux.HandleFunc("POST "+kind.path+"/{id}/submit", s.requireRole(roleOperator, s.transition(kind.name, "submit")))
+		mux.HandleFunc("POST "+kind.path+"/{id}/publish", s.requireRole(roleAdmin, s.transition(kind.name, "publish")))
+		mux.HandleFunc("POST "+kind.path+"/{id}/request-changes", s.requireRole(roleAdmin, s.transition(kind.name, "request-changes")))
+		mux.HandleFunc("POST "+kind.path+"/{id}/deprecate", s.requireRole(roleAdmin, s.transition(kind.name, "deprecate")))
+	}
+	mux.HandleFunc("GET /api/v1/template-blocks", s.requireRole(roleViewer, s.handleListBlocks))
+	mux.HandleFunc("GET /api/v1/template-blocks/{id}", s.requireRole(roleViewer, s.handleGetBlock))
+	mux.HandleFunc("POST /api/v1/template-blocks", s.requireRole(roleOperator, s.handleCreateBlock))
+	mux.HandleFunc("PUT /api/v1/template-blocks/{id}", s.requireRole(roleOperator, s.handleUpdateBlock))
+	mux.HandleFunc("POST /api/v1/template-blocks/{id}/new-version", s.requireRole(roleOperator, s.handleNewBlockVersion))
+	mux.HandleFunc("GET /api/v1/templates", s.requireRole(roleViewer, s.handleListTemplates))
+	mux.HandleFunc("GET /api/v1/templates/{id}", s.requireRole(roleViewer, s.handleGetTemplate))
+	mux.HandleFunc("POST /api/v1/templates", s.requireRole(roleOperator, s.handleCreateTemplate))
+	mux.HandleFunc("PUT /api/v1/templates/{id}", s.requireRole(roleOperator, s.handleUpdateTemplate))
+	mux.HandleFunc("POST /api/v1/templates/{id}/new-version", s.requireRole(roleOperator, s.handleNewTemplateVersion))
+	mux.HandleFunc("POST /api/v1/templates/preview", s.requireRole(roleViewer, s.handlePreview))
+
 	// Invitation acceptance (public; the one-time token is the credential)
 	mux.HandleFunc("POST /api/v1/invites/open", s.handleOpenInvite)
 	mux.HandleFunc("POST /api/v1/invites/accept", s.handleAcceptInvite)
