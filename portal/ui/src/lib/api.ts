@@ -101,12 +101,6 @@ export interface SecretMeta {
 export interface OverviewResponse {
   operator?: Operator;
   grafanaBaseUrl: string;
-  summary: {
-    clustersHealthy: string;
-    gitopsStatus: string;
-    activeAlerts: number;
-    monthlySpendUsd: number;
-  };
   clusters: Cluster[];
   configs: ConfigItem[];
   secrets: SecretMeta[];
@@ -116,7 +110,7 @@ export interface OverviewResponse {
   /** Parts of the response that failed to load (e.g. "auditLogs"). */
   errors?: string[];
   fleetSnapshots?: FleetSnapshot[];
-  /** Response fields that are placeholders, e.g. ["clusters", "summary.gitopsStatus"]. */
+  /** Response fields that are placeholders, e.g. ["clusters", "configs"]. */
   sampleData?: string[];
 }
 

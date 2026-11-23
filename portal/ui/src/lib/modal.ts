@@ -6,7 +6,7 @@ import {
   type HostOS,
 } from './vscode';
 
-function getModalElements() {
+export function getModalElements() {
   const dialog = document.getElementById('kintsugi-modal') as HTMLDialogElement | null;
   const form = document.getElementById('modal-form') as HTMLFormElement | null;
   const titleEl = document.getElementById('modal-title');

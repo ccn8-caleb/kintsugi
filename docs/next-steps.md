@@ -5,7 +5,8 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 ## Verify what's built
 
 - [ ] **Push `development` and watch the first CI run** (`.github/workflows/ci.yml`). Every job passed when replayed locally, but it has never run on GitHub, and `actionlint` was not run. Fix anything GitHub reports.
-- [ ] **Restart the dev server** (`portal/startup.sh`). This applies migrations `007` and `008` to your dev database: old findings and fake cluster snapshots are removed, `template_snippets` becomes `template_blocks`, and the 15 starter blocks are loaded (both tested on a copy of your database). Then click **Run Audit Scan** on *Audits & Policy*.
+- [ ] **Restart the dev server** (`portal/startup.sh`). This applies migrations `007`–`009` to your dev database: old findings and fake cluster snapshots are removed, `template_snippets` becomes `template_blocks`, the 15 starter blocks are loaded (tested on a copy of your database), and tables for dashboard preferences and settings are added. Then click **Run Audit Scan** on *Audits & Policy*.
+- [ ] **Set up the summary cards:** on the Overview, **⚙ Customize** → pick cards, and (as admin) enter the hosting cost: average power draw of all your hosts in watts (a smart plug or UPS readout is easiest), electricity price per kWh, currency, and fixed monthly costs (internet, hardware financing, colo).
 - [ ] **Click through the UI in a browser.** Playwright now opens every page (`npm --prefix portal/ui run test:e2e`, needs the `kintsugi_e2e` database) and the main flows are browser-tested, but a human look is still worth it. Look at:
   - Login: password + code, wrong code, the SSO error message (open `/login?sso_error=not_linked`)
   - *Users & Access*: invite (link modal + copy), change role, disable/enable, reset sign-in, delete, revoke; the confirmation code prompt

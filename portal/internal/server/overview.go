@@ -6,7 +6,7 @@ import (
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 )
 
-// handleOverview returns the dashboard summary. Real data: operator, recent
+// handleOverview returns the overview page's panels (summary cards come from /api/v1/dashboard). Real data: operator, recent
 // audit log entries, compliance counts, fleet snapshots, Docker containers.
 // Placeholder data: see demo.go. Each part degrades independently: a failing
 // source is logged and reported in "errors" instead of failing the whole page.
@@ -36,7 +36,6 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"operator":       s.operatorInfo(user),
 		"grafanaBaseUrl": s.cfg.GrafanaURL,
-		"summary":        demoSummary(complianceCounts.Violations),
 		"clusters":       demoClusters,
 		"configs":        demoConfigs,
 		"secrets":        demoSecrets,

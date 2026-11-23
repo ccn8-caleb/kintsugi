@@ -76,6 +76,9 @@ type Client struct {
 	cached    []Container
 	cachedErr error
 	now       func() time.Time
+
+	infoCache cached[HostInfo]
+	dfCache   cached[DiskUsage]
 }
 
 // unsupportedError marks configuration this client can't handle.

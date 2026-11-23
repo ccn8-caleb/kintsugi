@@ -5,27 +5,11 @@ import SampleBadge from '../components/SampleBadge.astro';
 <ControlTowerLayout title="Control Tower" activePage="overview">
   <h2 class="section-heading">
     <span>Control Tower Summary</span>
-    <SampleBadge field="summary" />
+    <button type="button" class="btn-ceramic btn-subtle" id="customize-summary-btn" aria-label="Customize summary cards">⚙ Customize</button>
   </h2>
 
-  <section class="summary-grid" aria-label="Fleet Summary Metrics">
-    <div class="ceramic-stat">
-      <div class="stat-label">Clusters Healthy</div>
-      <div class="stat-value" id="stat-clusters">—</div>
-    </div>
-    <div class="ceramic-stat tone-celadon">
-      <div class="stat-label">GitOps Status</div>
-      <div class="stat-value" id="stat-gitops">—</div>
-    </div>
-    <div class="ceramic-stat tone-vermilion">
-      <div class="stat-label">Active Alerts</div>
-      <div class="stat-value" id="stat-alerts">—</div>
-    </div>
-    <div class="ceramic-stat">
-      <div class="stat-label">Est. Monthly Spend</div>
-      <div class="stat-value" id="stat-spend">—</div>
-    </div>
-  </section>
+  <!-- Cards chosen per user (lib/dashboard.ts); values come from /api/v1/dashboard -->
+  <section class="summary-grid" id="summary-cards" aria-label="Summary metrics" aria-busy="true"></section>
 
   <div class="content-split">
     <div class="stack-col">

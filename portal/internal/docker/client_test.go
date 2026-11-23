@@ -82,11 +82,16 @@ func fakeDaemon(t *testing.T, body string) (sock string, hits *atomic.Int32) {
 	hits = &atomic.Int32{}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		if r.URL.Path != "/containers/json" || r.URL.Query().Get("all") != "true" {
+		switch {
+		case r.URL.Path == "/containers/json" && r.URL.Query().Get("all") == "true":
+			fmt.Fprint(w, body)
+		case r.URL.Path == "/info":
+			fmt.Fprint(w, `{"NCPU":8,"MemTotal":17179869184,"Containers":5,"ContainersRunning":3,"ContainersStopped":2,"Images":12,"ServerVersion":"29.0.1"}`)
+		case r.URL.Path == "/system/df":
+			fmt.Fprint(w, `{"LayersSize":1000,"Containers":[{"SizeRw":10},{"SizeRw":5}],"Volumes":[{"UsageData":{"Size":200}},{"UsageData":{"Size":-1}}],"BuildCache":[{"Size":7}]}`)
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		fmt.Fprint(w, body)
 	})}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
@@ -183,4 +188,23 @@ func deref(p *int) any {
 		return nil
 	}
 	return *p
+}
+
+func TestHostInfoAndDiskUsage(t *testing.T) {
+	sock, hits := fakeDaemon(t, "[]")
+	t.Setenv("DOCKER_HOST", "unix://"+sock)
+	c := NewClientFromEnv()
+	info, err := c.Info(context.Background())
+	if err != nil || info.CPUs != 8 || info.MemoryBytes != 16<<30 || info.ContainersRunning != 3 {
+		t.Fatalf("info = %+v, %v", info, err)
+	}
+	df, err := c.DiskUsage(context.Background())
+	if err != nil || df.Total() != 1000+15+200+7 {
+		t.Fatalf("disk usage = %+v (total %d), %v", df, df.Total(), err)
+	}
+	c.Info(context.Background())
+	c.DiskUsage(context.Background())
+	if hits.Load() != 2 {
+		t.Errorf("daemon queried %d times; info and df should be cached", hits.Load())
+	}
 }

@@ -1247,3 +1247,87 @@ details > summary {
 .schema-table td:first-child input {
   min-width: 7.5rem;
 }
+
+/* Summary card tones: warning (amber) and neutral (muted glaze). */
+.ceramic-stat.tone-amber {
+  background:
+    radial-gradient(130% 90% at 15% 0%, rgba(252, 211, 77, 0.22) 0%, transparent 55%),
+    linear-gradient(180deg, #7a5410 0%, #4d3407 100%);
+}
+
+.ceramic-stat.tone-amber .stat-value {
+  color: #fcd34d;
+}
+
+.stat-detail {
+  margin-top: 0.3rem;
+  font-size: 0.74rem;
+  color: rgba(232, 242, 255, 0.78);
+}
+
+.summary-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+/* Dashboard settings modal */
+.modal-card.wide {
+  width: min(760px, 94vw);
+}
+
+.card-picker {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.card-picker li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--rim-side);
+  border-radius: 6px;
+}
+
+.card-picker li.chosen {
+  border-color: var(--rim-hover);
+}
+
+.card-picker label {
+  display: flex;
+  gap: 0.5rem;
+  flex: 1;
+  cursor: pointer;
+}
+
+.cost-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.6rem;
+}
+
+/* Settings modal: two-column card list so the dialog stays within the screen. */
+.modal-card.wide .card-picker {
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  max-height: 18rem;
+}
+
+.card-picker li {
+  padding: 0.3rem 0.45rem;
+  font-size: 0.85rem;
+}
+
+.cost-grid input {
+  width: 100%;
+  min-width: 0;
+}
+
+.ceramic-dialog .modal-card.wide {
+  max-height: 90vh;
+  overflow-y: auto;
+}
