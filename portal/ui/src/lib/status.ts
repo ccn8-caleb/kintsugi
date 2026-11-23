@@ -36,6 +36,13 @@ export function containerLabel(c: Pick<WatchedContainer, 'state' | 'health' | 'e
   return c.health ? `${c.state} · ${c.health}` : c.state;
 }
 
+/** One-word condition for tight spaces (Overview tiles): the health result if any, else the state. */
+export function containerShortLabel(c: Pick<WatchedContainer, 'state' | 'health' | 'exitCode'>): string {
+  if (c.state === 'exited' && c.exitCode !== undefined) return `exited (${c.exitCode})`;
+  if (c.state === 'running' && c.health) return c.health;
+  return c.state;
+}
+
 export const daemonTone = (d: DaemonStatus): Tone => (d.state === 'connected' ? 'ok' : 'fail');
 
 /** Badge text for the Docker daemon, e.g. "3 watched of 12" or "unreachable". */

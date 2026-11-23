@@ -240,8 +240,18 @@ export function fetchAuditLog(env: string, before?: string | null, limit = 50): 
   return getJSON<AuditLogPage>(`/api/v1/audit/log?${params}`);
 }
 
-export function fetchContainers(): Promise<DockerWatchReport | null> {
-  return getJSON<DockerWatchReport>('/api/v1/containers');
+export interface ContainersReport extends DockerWatchReport {
+  /** Grafana's per-container dashboard (from GRAFANA_URL); see grafanaContainerLink. */
+  grafanaDashboardUrl: string;
+}
+
+export function fetchContainers(): Promise<ContainersReport | null> {
+  return getJSON<ContainersReport>('/api/v1/containers');
+}
+
+/** grafanaContainerLink opens the container dashboard filtered to one container. */
+export function grafanaContainerLink(dashboardUrl: string, containerName: string): string {
+  return `${dashboardUrl}?${new URLSearchParams({ 'var-container': containerName })}`;
 }
 
 /** The environment chosen in the header filter ("all" or an environment name). */

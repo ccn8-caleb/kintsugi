@@ -481,6 +481,8 @@ input {
 .pill {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap; /* a wrapped pill turns into a blob */
+  border: 1px solid var(--rim-side); /* neutral pills; tone classes override */
   gap: 0.32rem;
   padding: 0.16rem 0.55rem;
   border-radius: 999px;
@@ -533,7 +535,8 @@ input {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-primary);
-  word-break: break-all;
+  /* Break at hyphens first ("kintsugi-" / "postgres"), mid-word only if a part is still too long. */
+  overflow-wrap: anywhere;
 }
 
 .container-tile-meta {
@@ -738,19 +741,11 @@ pre {
   font-size: 0.72rem;
 }
 
-.labels-cell code {
-  display: block;
+/* Long unbroken values (image refs, port lists) wrap instead of widening the table. */
+.wrap-cell {
+  min-width: 8rem;
+  max-width: 13rem;
   overflow-wrap: anywhere;
-}
-
-.labels-cell {
-  min-width: 11rem;
-  max-width: 22rem;
-}
-
-.resources-cell {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Label + control stacked vertically. */
@@ -1345,4 +1340,120 @@ details > summary {
 .ceramic-dialog .modal-card.wide {
   max-height: 90vh;
   overflow-y: auto;
+}
+
+/* ---------- Platform Containers: compact table + details modal ---------- */
+th.num,
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.btn-row.nowrap {
+  flex-wrap: nowrap;
+}
+
+/* A button that reads as a link (e.g. a container name that opens details). */
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.detail-actions {
+  margin-left: auto;
+}
+
+.detail-section h4 {
+  margin: 0 0 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.detail-section > p {
+  margin: 0.5rem 0 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.stat-item {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--rim-side);
+  border-radius: 8px;
+  background: var(--bg-well);
+}
+
+.stat-item dt {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.stat-item dd {
+  margin: 0.15rem 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.35rem 1rem;
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.kv dt {
+  color: var(--text-muted);
+}
+
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.label-table {
+  max-height: 15rem;
+  overflow: auto;
+  border: 1px solid var(--rim-side);
+  border-radius: 8px;
+}
+
+.label-table table {
+  font-size: 0.76rem;
+}
+
+.label-table td {
+  padding: 0.35rem 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.label-table td:first-child {
+  width: 45%;
 }

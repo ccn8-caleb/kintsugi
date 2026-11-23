@@ -73,12 +73,6 @@ test('host resource cards report real usage', async ({ page }) => {
   await expect(page.locator('[data-card="container_cpu"] .stat-label')).toHaveText('Container CPU');
   await page.screenshot({ path: 'test-results/screens/dashboard-resources.png' });
 
-  // The containers table has a Resources column whether or not Docker is reachable.
-  await page.goto('/containers');
-  await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
-  await expect(page.locator('table th', { hasText: 'Resources' })).toBeVisible();
-  await page.screenshot({ path: 'test-results/screens/containers-resources.png' });
-
   noErrors();
   await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
 });

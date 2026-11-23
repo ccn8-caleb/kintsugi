@@ -1,3 +1,4 @@
+import { setHtml, type SafeHtml } from './html';
 import {
   buildVscodeFileUri,
   getHostOS,
@@ -243,6 +244,66 @@ export function openConfirmModal(opts: {
     dialog.showModal();
     (codeInput ?? submitBtn).focus();
   });
+}
+
+export interface InfoModal {
+  /** Replaces the body, e.g. when fresh data arrives while the modal is open. */
+  update(body: SafeHtml): void;
+  close(): void;
+  /** Resolves once the modal is closed (by the user or close()). */
+  closed: Promise<void>;
+}
+
+/**
+ * Shows read-only content in the wide modal with a single Close button.
+ * The body is escaped HTML from the html`` template tag.
+ */
+export function openInfoModal(opts: { title: string; description: string; body: SafeHtml }): InfoModal {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = 'Close';
+  cancelBtn.style.display = 'none';
+  form.classList.add('wide');
+  setHtml(fieldsEl, opts.body);
+
+  let resolveClosed!: () => void;
+  const closed = new Promise<void>((resolve) => (resolveClosed = resolve));
+  let open = true;
+  const close = () => {
+    if (!open) return;
+    open = false;
+    fieldsEl.innerHTML = '';
+    cancelBtn.style.display = '';
+    form.classList.remove('wide');
+    form.onsubmit = null;
+    closeXBtn.onclick = null;
+    dialog.oncancel = null;
+    if (dialog.open) dialog.close();
+    resolveClosed();
+  };
+  closeXBtn.onclick = close;
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    close();
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    close();
+  };
+
+  dialog.showModal();
+  // Focus the top close button so long content opens scrolled to the top.
+  form.scrollTop = 0;
+  closeXBtn.focus();
+  return {
+    update: (body) => {
+      if (open) setHtml(fieldsEl, body);
+    },
+    close,
+    closed,
+  };
 }
 
 /** Shows a one-time link (e.g. an invitation) with a copy button. */

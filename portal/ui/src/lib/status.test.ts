@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FleetSnapshot } from './api';
-import { alignmentTone, auditActionTone, clusterTone, containerLabel, containerTone, findingTone, pill } from './status';
+import { alignmentTone, auditActionTone, clusterTone, containerLabel, containerShortLabel, containerTone, findingTone, pill } from './status';
 
 const snapshot = (over: Partial<FleetSnapshot>): FleetSnapshot => ({
   id: '1',
@@ -52,5 +52,15 @@ describe('status tones', () => {
 describe('pill', () => {
   it('renders an escaped label with the tone class', () => {
     expect(pill('<b>', 'fail').value).toBe('<span class="pill pill-fail">&lt;b&gt;</span>');
+  });
+});
+
+describe('containerShortLabel', () => {
+  it('prefers the health result, then the state', () => {
+    expect(containerShortLabel({ state: 'running', health: 'healthy' })).toBe('healthy');
+    expect(containerShortLabel({ state: 'running', health: 'unhealthy' })).toBe('unhealthy');
+    expect(containerShortLabel({ state: 'running' })).toBe('running');
+    expect(containerShortLabel({ state: 'exited', exitCode: 0 })).toBe('exited (0)');
+    expect(containerShortLabel({ state: 'paused', health: 'healthy' })).toBe('paused');
   });
 });
