@@ -37,7 +37,7 @@ export function openRepoSettingsModal(): Promise<boolean> {
   const currentRoot = getRepoRoot();
 
   fieldsEl.innerHTML = `
-    <label style="display: grid; gap: 0.3rem;">
+    <label class="field">
       <span class="muted">Local Host Operating System</span>
       <select id="modal-host-os">
         <option value="posix" ${currentOS === 'posix' ? 'selected' : ''}>Linux / macOS (POSIX — /home/...)</option>
@@ -45,7 +45,7 @@ export function openRepoSettingsModal(): Promise<boolean> {
       </select>
     </label>
 
-    <label style="display: grid; gap: 0.3rem;">
+    <label class="field">
       <span class="muted">Local Repository Root Path</span>
       <input
         type="text"
@@ -56,7 +56,7 @@ export function openRepoSettingsModal(): Promise<boolean> {
       />
     </label>
 
-    <div style="display: grid; gap: 0.25rem;">
+    <div class="field">
       <span class="muted">Generated VSCode URI Preview</span>
       <code id="modal-uri-preview" class="uri-preview-box"></code>
     </div>
@@ -133,17 +133,16 @@ export function openSecretRotateModal(secretKey: string, vaultPath: string): Pro
   submitBtn.textContent = 'Rotate Secret';
 
   fieldsEl.innerHTML = `
-    <label style="display: grid; gap: 0.3rem;">
+    <label class="field">
       <span class="muted">New Secret Value</span>
-      <div style="display: flex; gap: 0.45rem;">
+      <div class="inline-row">
         <input
           type="password"
           id="modal-secret-value"
-          class="mono"
           autocomplete="new-password"
           spellcheck="false"
           placeholder="Enter new credential value..."
-          style="flex: 1;"
+          class="mono grow"
           required
         />
         <button type="button" id="modal-toggle-secret" class="btn-ceramic btn-subtle">Show</button>
@@ -210,7 +209,7 @@ export function openConfirmModal(opts: {
   submitBtn.textContent = opts.confirmLabel;
   fieldsEl.innerHTML = opts.requireCode
     ? `
-      <label style="display: grid; gap: 0.3rem;">
+      <label class="field">
         <span class="muted">Your authenticator code</span>
         <input type="text" id="modal-confirm-code" class="mono" inputmode="numeric"
           autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
@@ -255,8 +254,8 @@ export function openLinkModal(opts: { title: string; description: string; link: 
   submitBtn.textContent = 'Done';
   cancelBtn.style.display = 'none';
   fieldsEl.innerHTML = `
-    <div style="display: flex; gap: 0.45rem;">
-      <input type="text" id="modal-link" class="mono" readonly style="flex: 1;" />
+    <div class="inline-row">
+      <input type="text" id="modal-link" class="mono grow" readonly />
       <button type="button" id="modal-copy-link" class="btn-ceramic">Copy</button>
     </div>
   `;

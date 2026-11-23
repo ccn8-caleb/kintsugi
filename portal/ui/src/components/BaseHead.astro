@@ -1,0 +1,34 @@
+---
+// Shared <head> contents for every page: metadata, fonts, styles, and the
+// theme applied before first paint (avoids a light/dark flash).
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  /** Pages that carry secrets in the URL (e.g. invitation links) set this. */
+  noReferrer?: boolean;
+}
+
+const { title, noReferrer = false } = Astro.props;
+---
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+{noReferrer && <meta name="referrer" content="no-referrer" />}
+<title>{title} — Kintsugi Infrastructure Portal</title>
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+  rel="stylesheet"
+/>
+<script is:inline>
+  (() => {
+    let saved = null;
+    try {
+      saved = localStorage.getItem('kintsugi_theme');
+    } catch {}
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+  })();
+</script>

@@ -1,5 +1,3 @@
-import { buildVscodeTerminalUri } from './vscode';
-
 export interface Cluster {
   name: string;
   environment: string;
@@ -88,7 +86,7 @@ export interface SecretMeta {
 }
 
 export interface OverviewResponse {
-  operator?: { email: string; role: string; twoFaEnforced?: boolean; hasTotp?: boolean };
+  operator?: Operator;
   grafanaBaseUrl: string;
   summary: {
     clustersHealthy: string;
@@ -108,36 +106,56 @@ export interface OverviewResponse {
   fleetSnapshots?: FleetSnapshot[];
 }
 
-let activeCommand = '';
+export interface Operator {
+  email: string;
+  role: 'viewer' | 'operator' | 'admin';
+  twoFaEnforced: boolean;
+  hasTotp: boolean;
+}
 
-export async function fetchOverview(): Promise<OverviewResponse | null> {
-  const res = await fetch('/api/v1/overview');
+async function getJSON<T>(url: string): Promise<T | null> {
+  const res = await fetch(url);
   if (res.status === 401) {
     window.location.href = '/login';
     return null;
   }
-  const data = (await res.json()) as OverviewResponse;
-  syncHeaderBadges(data);
-  return data;
+  if (!res.ok) throw new Error(`GET ${url} failed: HTTP ${res.status}`);
+  return (await res.json()) as T;
 }
 
-export function syncHeaderBadges(data: OverviewResponse): void {
-  const opBadge = document.getElementById('operator-badge');
-  if (opBadge && data.operator) {
-    opBadge.textContent = `${data.operator.email} (${data.operator.role})`;
-  }
-  const adminNav = document.getElementById('nav-admin');
-  if (adminNav) adminNav.hidden = data.operator?.role !== 'admin';
-  const twoFaBadge = document.getElementById('twofa-status-badge');
-  if (twoFaBadge) {
-    const enforced = data.operator?.twoFaEnforced ?? true;
-    twoFaBadge.textContent = enforced ? '2FA Enforced' : '2FA Off (Dev Bypass)';
-    twoFaBadge.classList.toggle('badge-2fa-off', !enforced);
-  }
+/** The signed-in user (used by the page shell for the header). */
+export function fetchMe(): Promise<Operator | null> {
+  return getJSON<Operator>('/api/v1/me');
 }
 
+let overviewRequest: Promise<OverviewResponse | null> | null = null;
+
+/**
+ * Dashboard data. Cached per page load so the page script and the shell's
+ * mobile dock share one request; pass refresh=true after a change.
+ */
+export function fetchOverview(refresh = false): Promise<OverviewResponse | null> {
+  if (refresh || !overviewRequest) overviewRequest = getJSON<OverviewResponse>('/api/v1/overview');
+  return overviewRequest;
+}
+
+/** The environment chosen in the header filter ("all" or an environment name). */
 export function getSelectedEnv(): string {
   return (document.getElementById('env-filter') as HTMLSelectElement | null)?.value ?? 'all';
+}
+
+/** True if item belongs to env; items tagged "all" match every env when includeAll is set. */
+export function matchesEnv(item: { environment: string }, env: string, includeAll = false): boolean {
+  return env === 'all' || item.environment === env || (includeAll && item.environment === 'all');
+}
+
+/**
+ * Calls render when anything that affects how data is displayed changes: the
+ * environment filter, or the local repo path / host OS used for VSCode links.
+ */
+export function onViewChange(render: () => void): void {
+  document.getElementById('env-filter')?.addEventListener('change', render);
+  window.addEventListener('kintsugi:repo-settings-changed', render);
 }
 
 export function formatPorts(ports?: PortMapping[]): string {
@@ -149,79 +167,4 @@ export function formatPorts(ports?: PortMapping[]): string {
         : `${p.privatePort}/${p.type}`
     )
     .join(', ');
-}
-
-export function showCommandDrawer(
-  title: string,
-  prereq: string,
-  command: string,
-  showContainerModes = false
-): void {
-  activeCommand = command;
-  const panel = document.getElementById('connect-panel');
-  if (!panel) return;
-
-  const modeBar = document.getElementById('container-cmd-modes');
-  if (modeBar && !showContainerModes) {
-    modeBar.style.display = 'none';
-  }
-
-  document.getElementById('connect-title')!.textContent = title;
-  document.getElementById('connect-prereq')!.textContent = prereq;
-  document.getElementById('connect-snippet')!.textContent = command;
-
-  panel.style.display = 'block';
-  panel.style.borderColor = 'var(--rim-hover)';
-  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-export function bindSharedShellEvents(
-  getData: () => OverviewResponse | null,
-  onRender: () => void
-): void {
-  document.getElementById('env-filter')?.addEventListener('change', onRender);
-  window.addEventListener('kintsugi:repo-settings-changed', onRender);
-
-  document.getElementById('close-connect')?.addEventListener('click', () => {
-    const panel = document.getElementById('connect-panel');
-    if (panel) panel.style.display = 'none';
-  });
-
-  document.getElementById('copy-snippet-btn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget as HTMLButtonElement;
-    if (!activeCommand) return;
-    await navigator.clipboard.writeText(activeCommand);
-    const orig = btn.textContent;
-    btn.textContent = '✓ Copied';
-    setTimeout(() => {
-      btn.textContent = orig;
-    }, 1500);
-  });
-
-  document.getElementById('vscode-terminal-btn')?.addEventListener('click', () => {
-    if (!activeCommand) return;
-    window.location.href = buildVscodeTerminalUri(activeCommand);
-  });
-
-  // Mobile dock quick-actions available across all pages
-  document.getElementById('dock-connect-btn')?.addEventListener('click', () => {
-    const data = getData();
-    const first = data?.clusters[0];
-    if (first) {
-      showCommandDrawer(`Connect to ${first.name}`, first.connectPrereq, first.connectCommand);
-    }
-  });
-
-  document.getElementById('dock-logs-btn')?.addEventListener('click', () => {
-    const data = getData();
-    const containers = data?.dockerWatch?.containers ?? [];
-    const first = containers[0];
-    if (first) {
-      showCommandDrawer(
-        `Tail Logs — ${first.name}`,
-        `Container ${first.id} (${first.image}) · ${first.status}`,
-        first.logsCommand
-      );
-    }
-  });
 }

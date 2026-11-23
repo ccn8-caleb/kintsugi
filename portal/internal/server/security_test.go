@@ -24,6 +24,11 @@ func TestRoleEnforcement(t *testing.T) {
 			c := env.client()
 			c.mustLogin(env.createUser(tc.role, testTOTPSecret), testTOTPSecret)
 			expectStatus(t, "overview", c.do("GET", "/api/v1/overview", nil), tc.overview)
+			me := c.do("GET", "/api/v1/me", nil)
+			expectStatus(t, "me", me, http.StatusOK)
+			if me.Body["role"] != tc.role {
+				t.Errorf("me role = %v, want %s", me.Body["role"], tc.role)
+			}
 			expectStatus(t, "rotate", c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}), tc.mutations)
 			expectStatus(t, "audit run", c.do("POST", "/api/v1/audit/run", nil), tc.mutations)
 		})
@@ -34,6 +39,7 @@ func TestUnauthenticatedAccess(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.client()
 	expectStatus(t, "overview", c.do("GET", "/api/v1/overview", nil), http.StatusUnauthorized)
+	expectStatus(t, "me", c.do("GET", "/api/v1/me", nil), http.StatusUnauthorized)
 	expectStatus(t, "rotate", c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}), http.StatusUnauthorized)
 	r := c.do("GET", "/", nil)
 	expectStatus(t, "index page", r, http.StatusSeeOther)

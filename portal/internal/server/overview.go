@@ -35,12 +35,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"operator": map[string]any{
-			"email":         user.Email,
-			"role":          user.Role,
-			"twoFaEnforced": !s.cfg.Bypass2FA && user.TOTPEnabled,
-			"hasTotp":       user.TOTPEnabled && user.TOTPSecret != "",
-		},
+		"operator":       s.operatorInfo(user),
 		"grafanaBaseUrl": s.cfg.GrafanaURL,
 		"summary":        demoSummary(complianceCounts.Violations),
 		"clusters":       demoClusters,
@@ -54,6 +49,20 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"auditLogs":      audits,
 		"dockerWatch":    docker.InspectWatched(ctx),
 	})
+}
+
+// handleMe returns the signed-in user, for the page header on every page.
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.operatorInfo(userFrom(r)))
+}
+
+func (s *Server) operatorInfo(user *db.User) map[string]any {
+	return map[string]any{
+		"email":         user.Email,
+		"role":          user.Role,
+		"twoFaEnforced": !s.cfg.Bypass2FA && user.TOTPEnabled,
+		"hasTotp":       user.TOTPEnabled && user.TOTPSecret != "",
+	}
 }
 
 // handleRotateSecret records a rotation request. It does not yet write to a

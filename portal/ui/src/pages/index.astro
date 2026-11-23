@@ -47,7 +47,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
           <span>Policy &amp; Fleet Alignment</span>
           <a href="/audits" class="btn-ceramic">Open Audit Workbench →</a>
         </div>
-        <div class="btn-row" style="margin-bottom: 0.85rem;">
+        <div class="btn-row spaced-below">
           <span class="pill pill-ok" id="pill-policy-pass">0 Passing</span>
           <span class="pill pill-sleep" id="pill-policy-drift">0 Drift</span>
           <span class="pill pill-fail" id="pill-policy-fail">0 Violations</span>
@@ -86,14 +86,14 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
           <span>Platform Containers</span>
           <a href="/containers" class="btn-ceramic">Inspect →</a>
         </div>
-        <span class="badge" id="docker-daemon-status" style="margin-bottom: 0.75rem; display: inline-flex;">checking...</span>
+        <span class="badge spaced-below" id="docker-daemon-status">checking...</span>
         <div class="container-tiles" id="watched-containers-grid"></div>
       </section>
 
       <!-- Quick Links to Configs & Templates -->
       <section class="card">
         <h3 class="section-heading">Developer &amp; Vault Bridges</h3>
-        <div class="stack-col" style="gap: 0.65rem;">
+        <div class="stack-col stack-sm">
           <a href="/templates" class="btn-ceramic">❐ Open Centralized Template Catalog →</a>
           <a href="/secrets" class="btn-ceramic btn-subtle">⚷ Manage Configs &amp; Rotate Secrets →</a>
         </div>

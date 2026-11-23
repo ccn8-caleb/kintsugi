@@ -1,112 +1,101 @@
-import {
-  bindSharedShellEvents,
-  fetchOverview,
-  getSelectedEnv,
-  showCommandDrawer,
-  type OverviewResponse,
-} from '../lib/api';
+// portal/ui/src/scripts/overview.ts — the Control Tower summary page.
+import { fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
+import { showCommandDrawer } from '../lib/drawer';
 import { html, setHtml } from '../lib/html';
+import { alignmentTone, clusterTone, containerTone, pill } from '../lib/status';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
 
+const byId = (id: string) => document.getElementById(id)!;
+
 function render(): void {
   if (!state) return;
-  const current = state;
-  const envFilter = getSelectedEnv();
+  const data = state;
+  const env = getSelectedEnv();
 
-  document.getElementById('stat-clusters')!.textContent = current.summary.clustersHealthy;
-  document.getElementById('stat-gitops')!.textContent = current.summary.gitopsStatus;
-  document.getElementById('stat-alerts')!.textContent = String(current.summary.activeAlerts);
-  document.getElementById('stat-spend')!.textContent = `$${current.summary.monthlySpendUsd}/mo`;
+  byId('stat-clusters').textContent = data.summary.clustersHealthy;
+  byId('stat-gitops').textContent = data.summary.gitopsStatus;
+  byId('stat-alerts').textContent = String(data.summary.activeAlerts);
+  byId('stat-spend').textContent = `$${data.summary.monthlySpendUsd}/mo`;
 
   // Clusters
-  const filteredClusters = current.clusters.filter(
-    (c) => envFilter === 'all' || c.environment === envFilter
-  );
-  const clusterTbody = document.getElementById('cluster-tbody')!;
+  const clusterTbody = byId('cluster-tbody');
   setHtml(
     clusterTbody,
-    filteredClusters.map((c) => {
-      const pillClass = c.status === 'healthy' ? 'pill-ok' : 'pill-sleep';
-      return html`
-        <tr>
-          <td><strong>${c.name}</strong> <span class="muted">(${c.environment})</span></td>
-          <td><span class="pill ${pillClass}">${c.status}</span></td>
-          <td><code>${c.gitRevision}</code></td>
-          <td class="btn-row">
-            <button type="button" class="btn-ceramic" data-connect="${c.name}">Connect</button>
-            <a href="${buildVscodeFileUri(c.overlayPath)}" class="btn-ceramic btn-subtle">VSCode ↗</a>
-          </td>
-        </tr>
-      `;
-    })
+    data.clusters
+      .filter((c) => matchesEnv(c, env))
+      .map(
+        (c) => html`
+          <tr>
+            <td><strong>${c.name}</strong> <span class="muted">(${c.environment})</span></td>
+            <td>${pill(c.status, clusterTone(c.status))}</td>
+            <td><code>${c.gitRevision}</code></td>
+            <td class="btn-row">
+              <button type="button" class="btn-ceramic" data-connect="${c.name}">Connect</button>
+              <a href="${buildVscodeFileUri(c.overlayPath)}" class="btn-ceramic btn-subtle">VSCode ↗</a>
+            </td>
+          </tr>
+        `
+      )
   );
-
   clusterTbody.querySelectorAll<HTMLButtonElement>('button[data-connect]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const c = current.clusters.find((x) => x.name === btn.dataset.connect);
-      if (c) showCommandDrawer(`Connect to ${c.name}`, c.connectPrereq, c.connectCommand);
+      const c = data.clusters.find((x) => x.name === btn.dataset.connect);
+      if (c) showCommandDrawer({ title: `Connect to ${c.name}`, detail: c.connectPrereq, command: c.connectCommand });
     });
   });
 
-  // Compliance pills & Fleet Alignment
-  const counts = current.compliance?.counts ?? { passing: 0, drifted: 0, violations: 0 };
-  document.getElementById('pill-policy-pass')!.textContent = `${counts.passing} Passing`;
-  document.getElementById('pill-policy-drift')!.textContent = `${counts.drifted} Drift`;
-  document.getElementById('pill-policy-fail')!.textContent = `${counts.violations} Violations`;
+  // Compliance counts and fleet alignment
+  const counts = data.compliance?.counts ?? { passing: 0, drifted: 0, violations: 0 };
+  byId('pill-policy-pass').textContent = `${counts.passing} Passing`;
+  byId('pill-policy-drift').textContent = `${counts.drifted} Drift`;
+  byId('pill-policy-fail').textContent = `${counts.violations} Violations`;
 
-  const fleetTbody = document.getElementById('ov-fleet-tbody')!;
-  const snapshots = (current.fleetSnapshots ?? []).filter(
-    (s) => envFilter === 'all' || s.environment === envFilter
-  );
+  const snapshots = (data.fleetSnapshots ?? []).filter((s) => matchesEnv(s, env));
   setHtml(
-    fleetTbody,
+    byId('ov-fleet-tbody'),
     snapshots.length === 0
       ? html`<tr><td colspan="4" class="muted">No alignment snapshots yet. <a href="/audits">Run an audit scan →</a></td></tr>`
-      : snapshots.map((s) => {
-          const pillClass = s.alignmentState === 'aligned' ? 'pill-ok' : 'pill-fail';
-          return html`
+      : snapshots.map(
+          (s) => html`
             <tr>
               <td><strong>${s.clusterName}</strong></td>
               <td><code>${s.desiredRevision}</code></td>
               <td><code>${s.observedRevision}</code></td>
-              <td><span class="pill ${pillClass}">${s.alignmentState}</span></td>
+              <td>${pill(s.alignmentState, alignmentTone(s))}</td>
             </tr>
-          `;
-        })
+          `
+        )
   );
 
-  // Watched Containers
-  const containers = current.dockerWatch?.containers ?? [];
-  document.getElementById('docker-daemon-status')!.textContent =
-    current.dockerWatch?.daemonStatus ?? `${containers.length} watched`;
-  const grid = document.getElementById('watched-containers-grid')!;
+  // Watched containers
+  const containers = data.dockerWatch?.containers ?? [];
+  byId('docker-daemon-status').textContent = data.dockerWatch?.daemonStatus ?? `${containers.length} watched`;
+  const grid = byId('watched-containers-grid');
   setHtml(
     grid,
     containers.map(
       (c) => html`
         <div class="container-tile">
           <div class="container-tile-name">${c.name}</div>
-          <span class="pill ${c.state === 'running' ? 'pill-ok' : 'pill-sleep'}">${c.tier} · ${c.state}</span>
+          ${pill(`${c.tier} · ${c.state}`, containerTone(c.state))}
           <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
         </div>
       `
     )
   );
-
   grid.querySelectorAll<HTMLButtonElement>('button[data-logs]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const c = containers.find((x) => x.name === btn.dataset.logs);
-      if (c) showCommandDrawer(`Tail Logs — ${c.name}`, `${c.image} · ${c.status}`, c.logsCommand);
+      if (c) showCommandDrawer({ title: `Tail Logs — ${c.name}`, detail: `${c.image} · ${c.status}`, command: c.logsCommand });
     });
   });
 
-  // Latest 5 Audits
-  const auditTbody = document.getElementById('audit-tbody')!;
+  // Latest audit entries
   setHtml(
-    auditTbody,
-    (current.auditLogs ?? []).slice(0, 5).map(
+    byId('audit-tbody'),
+    (data.auditLogs ?? []).slice(0, 5).map(
       (a) => html`
         <tr>
           <td class="muted">${new Date(a.createdAt).toLocaleString()}</td>
@@ -119,7 +108,7 @@ function render(): void {
   );
 }
 
-bindSharedShellEvents(() => state, render);
+onViewChange(render);
 fetchOverview().then((data) => {
   state = data;
   render();
