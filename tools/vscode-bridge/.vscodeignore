@@ -1,0 +1,7 @@
+# Only the compiled extension, manifest, README and licence go into the .vsix.
+src/**
+out/test/**
+**/*.map
+tsconfig.json
+node_modules/**
+*.vsix

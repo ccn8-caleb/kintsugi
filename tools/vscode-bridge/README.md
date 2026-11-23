@@ -1,0 +1,50 @@
+# Kintsugi Portal Bridge (VSCode extension)
+
+Lets the Kintsugi portal hand work to VSCode:
+
+- **Run a CLI command** (`Run in VSCode` in the command drawer). VSCode asks before running anything.
+- **Write a template's generated files into your repository** (`Open in VSCode` on a template's Use page). You review every file first.
+
+## Install
+
+```sh
+cd tools/vscode-bridge
+npm ci
+npm run package                                  # builds kintsugi-bridge-<version>.vsix
+code --install-extension kintsugi-bridge-0.2.0.vsix
+```
+
+Over **Remote-SSH**, run `code --install-extension` in a terminal of the remote window (or use *Extensions › … › Install from VSIX* there). The extension runs on the machine your workspace is on, so it writes into the remote checkout and reaches the portal from there.
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| `kintsugi.portalUrl` | `http://localhost:9500` | The portal, as seen from the workspace's machine. Files are only ever fetched from here. |
+| `kintsugi.repoRoot` | *(empty)* | Workspace folder to write into (name or absolute path). Empty: the only open folder, or you're asked. |
+
+## Writing generated files
+
+`Open in VSCode` opens `vscode://concatn8.kintsugi-bridge/apply?generation=<id>&token=<one-time token>`. The extension then:
+
+1. Fetches the files from `kintsugi.portalUrl` with the token. The token works once and only for 10 minutes; open the link again from the portal (*Generate again*) if it has expired.
+2. Checks every path: relative, no `..`, nothing inside `.git`, and it must stay inside the repository folder even through symbolic links. Each file must match the checksum the portal recorded.
+3. Shows a review: **new** files are ticked, **changed** files (your version differs) are only overwritten if you tick them, unchanged files are left alone. The diff button next to a file shows it (or compares it with your version).
+4. After a final confirmation, writes everything as **one edit**: *Edit › Undo* reverts it.
+5. Reports which files were written and skipped; the portal records it in the audit log.
+
+## Security
+
+Any web page can open a `vscode://` link, so:
+
+- The portal address comes from the setting, never from the link, and redirects are refused, so the token can't be sent elsewhere.
+- Nothing runs or is written without your confirmation.
+- Paths are checked by the portal and again here.
+
+## Development
+
+```sh
+npm test        # compile + unit tests (path checks, review, portal client against a fake portal)
+```
+
+The VSCode-facing code (`src/apply.ts`, `src/extension.ts`) has no automated tests; try it in VSCode after changes.

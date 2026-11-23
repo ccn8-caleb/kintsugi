@@ -3,7 +3,7 @@
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
 #   monitoring    – Grafana dashboard generator (Go) tests, compose and Prometheus config checks
 #   docker        – the production image builds (not pushed)
-#   vscode-bridge – the VSCode extension compiles
+#   vscode-bridge – the VSCode extension compiles and its unit tests pass
 #   e2e           – Playwright browser tests against the real portal
 name: CI
 
@@ -139,7 +139,7 @@ jobs:
           cache: npm
           cache-dependency-path: tools/vscode-bridge/package-lock.json
       - run: npm ci
-      - run: npm run compile
+      - run: npm test # compiles, then unit tests (paths, review, portal client against a fake portal)
 
   e2e:
     runs-on: ubuntu-latest
