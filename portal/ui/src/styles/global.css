@@ -918,3 +918,80 @@ details > summary {
   justify-content: center;
   margin-top: 0.75rem;
 }
+
+/* ---------- Template builder ---------- */
+.builder-split {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr);
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 900px) {
+  .builder-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pane-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.code-pane {
+  height: 460px;
+  border: 1px solid var(--rim-side);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.code-pane.tall {
+  height: 560px;
+}
+
+.file-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+
+.file-actions {
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.policy-panel {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.policy-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.schema-table input,
+.schema-table select {
+  width: 100%;
+  min-width: 4.5rem;
+}
+
+.schema-table td {
+  padding: 0.25rem 0.3rem;
+}
+
+/* Columns in builder layouts keep their content at the top instead of
+   stretching rows to the height of the neighbouring column. */
+.builder-split > .stack-col {
+  align-content: start;
+}
+
+.btn-ceramic:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}

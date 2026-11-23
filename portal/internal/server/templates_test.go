@@ -235,3 +235,27 @@ func TestTemplateLifecycleAndPreview(t *testing.T) {
 		"blocks": []any{map[string]any{"block": "00000000-0000-0000-0000-000000000000"}}}}}
 	expectStatus(t, "missing block", op.do("POST", "/api/v1/templates", missing), http.StatusBadRequest)
 }
+
+func TestPreviewInlineBlock(t *testing.T) {
+	env := newTestEnv(t)
+	op := roleClient(t, env, roleOperator)
+	deploymentID := starterID(t, op, "k8s-deployment")
+	unsaved := labelBlock("unsaved-label")
+	req := map[string]any{
+		"composition": map[string]any{"files": []any{map[string]any{"path": "d.yaml", "format": "k8s-yaml", "blocks": []any{
+			map[string]any{"block": deploymentID, "bind": map[string]string{"name": "web", "image": "img:1"}},
+			map[string]any{"block": "draft-1", "bind": map[string]string{"owner": "payments"}},
+		}}}},
+		"inlineBlocks": map[string]any{"draft-1": unsaved},
+	}
+	r := op.do("POST", "/api/v1/templates/preview", req)
+	expectStatus(t, "inline preview", r, http.StatusOK)
+	if !strings.Contains(r.Raw, "kintsugi.io/owner: payments") {
+		t.Errorf("inline block not applied: %s", r.Raw)
+	}
+	unsaved["body"] = "broken: {{% .owner"
+	r = op.do("POST", "/api/v1/templates/preview", req)
+	if !strings.Contains(r.Raw, "body: line") {
+		t.Errorf("invalid inline block not reported: %s", r.Raw)
+	}
+}

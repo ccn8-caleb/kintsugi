@@ -292,3 +292,44 @@ export function openLinkModal(opts: { title: string; description: string; link: 
     linkInput.select();
   });
 }
+/** Asks for a line of text (e.g. a review note). Resolves to the text, or null if cancelled. */
+export function openTextModal(opts: { title: string; description: string; label: string; confirmLabel: string }): Promise<string | null> {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = opts.confirmLabel;
+  fieldsEl.innerHTML = `
+    <label class="field">
+      <span class="muted" id="modal-text-label"></span>
+      <textarea id="modal-text" rows="4" required></textarea>
+    </label>
+  `;
+  (document.getElementById('modal-text-label') as HTMLElement).textContent = opts.label;
+  const input = document.getElementById('modal-text') as HTMLTextAreaElement;
+
+  return new Promise((resolve) => {
+    const cleanup = (value: string | null) => {
+      fieldsEl.innerHTML = '';
+      form.onsubmit = null;
+      cancelBtn.onclick = null;
+      closeXBtn.onclick = null;
+      dialog.oncancel = null;
+      if (dialog.open) dialog.close();
+      resolve(value);
+    };
+    cancelBtn.onclick = () => cleanup(null);
+    closeXBtn.onclick = () => cleanup(null);
+    dialog.oncancel = (e) => {
+      e.preventDefault();
+      cleanup(null);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (text) cleanup(text);
+    };
+    dialog.showModal();
+    input.focus();
+  });
+}

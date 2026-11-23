@@ -494,10 +494,18 @@ func (s *Server) renderTemplate(ctx context.Context, compositionJSON, schemaJSON
 }
 
 func (s *Server) render(ctx context.Context, comp templates.Composition, schema templates.Schema, values map[string]any) (templates.Result, map[string]db.TemplateBlock, error) {
+	return s.renderWith(ctx, comp, schema, values, nil)
+}
+
+// renderWith renders a composition; inline blocks (unsaved edits) take
+// precedence over stored blocks with the same ID.
+func (s *Server) renderWith(ctx context.Context, comp templates.Composition, schema templates.Schema, values map[string]any, inline map[string]templates.Block) (templates.Result, map[string]db.TemplateBlock, error) {
 	var ids []string
 	for _, f := range comp.Files {
 		for _, inst := range f.Blocks {
-			ids = append(ids, inst.Block)
+			if _, ok := inline[inst.Block]; !ok && uuidPattern.MatchString(inst.Block) {
+				ids = append(ids, inst.Block)
+			}
 		}
 	}
 	rows, err := s.store.GetTemplateBlocks(ctx, ids)
@@ -512,6 +520,9 @@ func (s *Server) render(ctx context.Context, comp templates.Composition, schema 
 		}
 		blocks[id] = b
 	}
+	for id, b := range inline {
+		blocks[id] = b
+	}
 	return templates.Render(comp, blocks, schema, values), rows, nil
 }
 
@@ -524,6 +535,9 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		Composition      *templates.Composition `json:"composition"`
 		ParametersSchema templates.Schema       `json:"parametersSchema"`
 		Values           map[string]any         `json:"values"`
+		// InlineBlocks are unsaved block definitions (keyed by a temporary ID
+		// the composition refers to), so the block editor can preview edits.
+		InlineBlocks map[string]blockRequest `json:"inlineBlocks"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -550,7 +564,18 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "only operators can preview unsaved templates")
 			return
 		}
-		res, _, err = s.render(r.Context(), *req.Composition, req.ParametersSchema, req.Values)
+		inline := map[string]templates.Block{}
+		for id, b := range req.InlineBlocks {
+			cb := b.catalogBlock()
+			if problems := templates.CheckBlock(cb); len(problems) > 0 {
+				writeJSON(w, http.StatusOK, map[string]any{"files": []any{}, "values": map[string]any{},
+					"problems": []templates.Problem{{Instance: -1, Block: b.Slug, Message: strings.Join(problems, "; ")}}})
+				return
+			}
+			cb.Block.ID = id
+			inline[id] = cb.Block
+		}
+		res, _, err = s.renderWith(r.Context(), *req.Composition, req.ParametersSchema, req.Values, inline)
 	default:
 		writeError(w, http.StatusBadRequest, "templateId or composition is required")
 		return

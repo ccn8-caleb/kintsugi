@@ -6,7 +6,7 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 
 - [ ] **Push `development` and watch the first CI run** (`.github/workflows/ci.yml`). Every job passed when replayed locally, but it has never run on GitHub, and `actionlint` was not run. Fix anything GitHub reports.
 - [ ] **Restart the dev server** (`portal/startup.sh`). This applies migrations `007` and `008` to your dev database: old findings and fake cluster snapshots are removed, `template_snippets` becomes `template_blocks`, and the 15 starter blocks are loaded (both tested on a copy of your database). Then click **Run Audit Scan** on *Audits & Policy*.
-- [ ] **Click through the UI in a browser.** None of the pages have been opened in a real browser; they were checked with type-checks, unit tests, API tests and an element-ID check. Look at:
+- [ ] **Click through the UI in a browser.** Playwright now opens every page (`npm --prefix portal/ui run test:e2e`, needs the `kintsugi_e2e` database) and the main flows are browser-tested, but a human look is still worth it. Look at:
   - Login: password + code, wrong code, the SSO error message (open `/login?sso_error=not_linked`)
   - *Users & Access*: invite (link modal + copy), change role, disable/enable, reset sign-in, delete, revoke; the confirmation code prompt
   - Invite page: QR code, manual key, finishing setup signs you in
@@ -42,6 +42,6 @@ See `docs/design/template-builder.md` §10 for the phases.
 | Phase | Status |
 |---|---|
 | 1. Engine (render + merge, CRUD, review workflow, preview API) | **done**: `portal/internal/templates` (engine + 15 starter blocks), migration `008`, `/api/v1/template-blocks`, `/api/v1/templates`, `/api/v1/templates/preview` |
-| 2. Builder UI | next: library page, block editor, composer (Monaco, drag and drop, inspector, live preview, policy panel), review queue |
+| 2. Builder UI | in progress: library + review queue and "use template" page done (Monaco, live preview, policy panel; browser-tested); next: block editor, composer |
 | 3. Repo write via VSCode extension | not started |
 | 4. Extensions (Dockerfile, existing files, schema validation) | not started |
