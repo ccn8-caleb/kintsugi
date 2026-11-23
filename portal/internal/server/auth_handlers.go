@@ -100,7 +100,10 @@ func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
 
 // ssoInfo tells the login and invite pages whether to offer single sign-on.
 func (s *Server) ssoInfo() map[string]any {
-	return map[string]any{"enabled": false}
+	if s.sso == nil {
+		return map[string]any{"enabled": false}
+	}
+	return map[string]any{"enabled": true, "name": s.sso.name}
 }
 
 // verifyTOTP checks a code, honouring the dev-mode bypass code.
