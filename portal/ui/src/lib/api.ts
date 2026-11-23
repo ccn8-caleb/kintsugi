@@ -104,6 +104,8 @@ export interface OverviewResponse {
     findings: PolicyFinding[];
   };
   fleetSnapshots?: FleetSnapshot[];
+  /** Response fields that are placeholders, e.g. ["clusters", "summary.gitopsStatus"]. */
+  sampleData?: string[];
 }
 
 export interface Operator {
@@ -135,8 +137,24 @@ let overviewRequest: Promise<OverviewResponse | null> | null = null;
  * mobile dock share one request; pass refresh=true after a change.
  */
 export function fetchOverview(refresh = false): Promise<OverviewResponse | null> {
-  if (refresh || !overviewRequest) overviewRequest = getJSON<OverviewResponse>('/api/v1/overview');
+  if (refresh || !overviewRequest) {
+    overviewRequest = getJSON<OverviewResponse>('/api/v1/overview').then((data) => {
+      if (data) markSampleData(data.sampleData ?? []);
+      return data;
+    });
+  }
   return overviewRequest;
+}
+
+/**
+ * Shows each <SampleBadge field="x"> whose field (or a sub-field like "x.y")
+ * the server reports as placeholder data.
+ */
+function markSampleData(fields: string[]): void {
+  document.querySelectorAll<HTMLElement>('[data-sample]').forEach((badge) => {
+    const key = badge.dataset.sample ?? '';
+    badge.hidden = !fields.some((f) => f === key || f.startsWith(`${key}.`));
+  });
 }
 
 /** The environment chosen in the header filter ("all" or an environment name). */

@@ -41,6 +41,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"clusters":       demoClusters,
 		"configs":        demoConfigs,
 		"secrets":        demoSecrets,
+		// Tells the UI which fields above are placeholders (see demo.go).
+		"sampleData": demoFields,
 		"compliance": map[string]any{
 			"counts":   complianceCounts,
 			"findings": latestFindings,
@@ -78,7 +80,15 @@ func (s *Server) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAudit(r, user.Email, "secret.rotate", req.Key, "production", map[string]any{"eso_sync": "triggered"})
-	s.logger.Info("secret rotation requested", "actor", user.Email, "secret_key", req.Key)
-	writeJSON(w, http.StatusOK, map[string]string{"status": "rotated", "key": req.Key})
+	// The value is discarded: no secret store is connected yet (see demo.go).
+	s.recordAudit(r, user.Email, "secret.rotate.requested", req.Key, "production",
+		map[string]any{"secret_store": "not_connected"})
+	s.logger.Info("secret rotation requested (no secret store connected; value discarded)",
+		"actor", user.Email, "secret_key", req.Key)
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"status":  "recorded",
+		"key":     req.Key,
+		"stored":  false,
+		"message": "Rotation request recorded in the audit log. No secret store is connected yet, so the value was not saved.",
+	})
 }

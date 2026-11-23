@@ -19,6 +19,11 @@ async function rotate(key: string, vaultPath: string): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key, value }),
   });
+  // The server says what actually happened (e.g. recorded but not stored).
+  const body = await res.json().catch(() => ({}));
+  const status = document.getElementById('rotate-status')!;
+  status.textContent = body.message ?? body.error ?? `Rotation failed (HTTP ${res.status})`;
+  status.hidden = false;
   if (res.ok) await reload(true);
 }
 

@@ -1,0 +1,16 @@
+---
+// "Sample data" label for panels showing placeholder content.
+// With `field`, it stays hidden until the overview API lists that field in
+// `sampleData` (see lib/api.ts markSampleData), so it disappears on its own
+// once real data replaces the placeholder. Without `field`, it is always shown.
+interface Props {
+  field?: string;
+}
+const { field } = Astro.props;
+---
+<span
+  class="badge badge-sample"
+  data-sample={field}
+  hidden={field !== undefined}
+  title="Placeholder data: not connected to a real system yet"
+>Sample data</span>
