@@ -26,6 +26,8 @@ type Server struct {
 	logins *loginGuard
 	// invites limits invalid invitation-token guesses per client IP.
 	invites *failureLimiter
+	// genTokens limits invalid generation-token guesses (VSCode extension) per client IP.
+	genTokens *failureLimiter
 	// docker reads local containers (cached briefly; see internal/docker).
 	docker *docker.Client
 	// sampler collects per-container resource stats in the background (started by ListenAndServe).
@@ -41,10 +43,11 @@ type Server struct {
 func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) (*Server, error) {
 	s := &Server{
 		cfg: cfg, store: store, logger: logger, ui: ui,
-		logins:  newLoginGuard(),
-		invites: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
-		docker:  docker.NewClientFromEnv(),
-		started: time.Now(),
+		logins:    newLoginGuard(),
+		invites:   newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		genTokens: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		docker:    docker.NewClientFromEnv(),
+		started:   time.Now(),
 	}
 	s.sampler = s.docker.NewSampler(statsInterval)
 	for _, pc := range cfg.OIDCProviders {
@@ -117,6 +120,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/templates/{id}", s.requireRole(roleOperator, s.handleUpdateTemplate))
 	mux.HandleFunc("POST /api/v1/templates/{id}/new-version", s.requireRole(roleOperator, s.handleNewTemplateVersion))
 	mux.HandleFunc("POST /api/v1/templates/preview", s.requireRole(roleViewer, s.handlePreview))
+	mux.HandleFunc("POST /api/v1/templates/{id}/generate", s.requireRole(roleViewer, s.handleGenerate))
+	mux.HandleFunc("GET /api/v1/generations", s.requireRole(roleViewer, s.handleListGenerations))
+	mux.HandleFunc("GET /api/v1/generations/{id}", s.requireRole(roleViewer, s.handleGetGeneration))
+	mux.HandleFunc("GET /api/v1/generations/{id}/zip", s.requireRole(roleViewer, s.handleGenerationZip))
+	mux.HandleFunc("POST /api/v1/generations/{id}/regenerate", s.requireRole(roleViewer, s.handleRegenerate))
+
+	// VSCode extension (no session; the generation's one-time token is the credential)
+	mux.HandleFunc("GET /api/v1/generations/{id}/files", s.handleFetchGenerationFiles)
+	mux.HandleFunc("POST /api/v1/generations/{id}/applied", s.handleGenerationApplied)
 
 	// Invitation acceptance (public; the one-time token is the credential)
 	mux.HandleFunc("POST /api/v1/invites/open", s.handleOpenInvite)
@@ -222,8 +234,10 @@ func (s *Server) runMaintenance(ctx context.Context) {
 			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
 				s.logger.Error("failed to delete expired OIDC login states", "error", err)
 			}
+			s.expireGenerations(ctx)
 			s.logins.sweep()
 			s.invites.sweep()
+			s.genTokens.sweep()
 		}
 	}
 }
