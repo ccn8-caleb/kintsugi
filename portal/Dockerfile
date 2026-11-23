@@ -10,8 +10,7 @@ WORKDIR /build
 COPY portal/ui/package.json portal/ui/package-lock.json ./portal/ui/
 RUN npm --prefix portal/ui ci
 
-# Copy root documentation (for Starlight) and Astro source
-COPY docs ./docs
+# Copy Astro source
 COPY portal/ui ./portal/ui
 
 # Outputs static HTML/JS/CSS into /build/portal/ui/dist
@@ -28,10 +27,11 @@ WORKDIR /src
 COPY portal/go.mod portal/go.sum ./
 RUN go mod download
 
-# Copy Go backend source and inject compiled Astro assets into embed path
+# Copy Go backend source and inject compiled Astro assets into the embed path (see embed.go)
+COPY portal/embed.go ./
 COPY portal/cmd ./cmd
 COPY portal/internal ./internal
-COPY --from=ui-builder /build/portal/ui/dist ./internal/ui/dist
+COPY --from=ui-builder /build/portal/ui/dist ./ui/dist
 
 # Build a statically linked, stripped Linux binary (zero C dependencies)
 ARG TARGETOS=linux
@@ -49,7 +49,7 @@ WORKDIR /
 COPY --from=go-builder /out/portal /portal
 
 # Non-privileged port for Kubernetes Restricted Pod Security Standards
-EXPOSE 8080
+EXPOSE 9500
 
 # Runs as UID 65532 (nonroot) by default
 USER nonroot:nonroot

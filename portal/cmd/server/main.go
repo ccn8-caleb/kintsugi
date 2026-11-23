@@ -351,7 +351,7 @@ func main() {
 		path := r.URL.Path
 
 		// Allow static assets and login page without authentication
-		if strings.HasPrefix(path, "/_astro/") || path == "/favicon.ico" || path == "/favicon.svg" {
+		if strings.HasPrefix(path, "/_astro/") || path == "/favicon.ico" {
 			fileServer.ServeHTTP(w, r)
 			return
 		}
@@ -376,7 +376,7 @@ func main() {
 		fileServer.ServeHTTP(w, r)
 	})
 
-	port := envOrDefault("PORT", "8086")
+	port := envOrDefault("PORT", "9500")
 	logger.Info("kintsugi portal listening", "url", "http://localhost:"+port)
 	if err := http.ListenAndServe(":"+port, mux); err != nil {
 		logger.Error("server stopped", "error", err)
