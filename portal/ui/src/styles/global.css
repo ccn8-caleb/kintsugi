@@ -995,3 +995,71 @@ details > summary {
   cursor: not-allowed;
   filter: grayscale(0.4);
 }
+
+.fieldset {
+  border: 1px solid var(--rim-side);
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem 0.9rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.fieldset legend {
+  padding: 0 0.35rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.notice {
+  border-left: 3px solid var(--danger);
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0 0.75rem;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-radius: 4px;
+}
+
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+/* Grid columns must be allowed to shrink below their content's width,
+   otherwise wide content (tables, long code lines) overflows into the
+   neighbouring column. */
+.builder-split > * {
+  min-width: 0;
+}
+
+.builder-split > .stack-col {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.builder-split.even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 1100px) {
+  .builder-split.even {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A fieldset used only to disable a group of inputs at once. */
+.plain-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* Fieldsets default to min-width: min-content and grid tracks to their widest
+   child; both let a wide table push the form under the next column. */
+.fieldset,
+.plain-fieldset {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
