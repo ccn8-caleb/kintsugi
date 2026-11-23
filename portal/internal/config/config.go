@@ -1,0 +1,98 @@
+// Package config loads the portal server's configuration from the environment
+// exactly once at startup.
+package config
+
+import (
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Well-known local development defaults. They are only ever used when
+// KINTSUGI_DEV_MODE=true, and each use logs a warning.
+const (
+	devAdminPassword   = "kintsugi-dev"
+	devAdminTOTPSecret = "JBSWY3DPEHPK3PXP"
+	devCLIToken        = "kintsugi-local-cli-token"
+	devDatabaseURL     = "postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_portal?sslmode=disable"
+)
+
+type Config struct {
+	// DevMode allows the well-known local defaults above and the 2FA bypass.
+	DevMode bool
+	// Bypass2FA accepts "000000" as a TOTP code for every user. Requires DevMode.
+	Bypass2FA bool
+
+	Port        string
+	DatabaseURL string
+	GrafanaURL  string
+	RepoRoot    string
+
+	// Bootstrap admin, created on first start if the email does not exist yet.
+	AdminEmail      string
+	AdminPassword   string
+	AdminTOTPSecret string
+
+	// CLIToken authenticates kintsugi-audit report uploads.
+	CLIToken string
+}
+
+// Load reads the configuration. Outside dev mode, every missing secret is
+// collected and reported in a single error.
+func Load(logger *slog.Logger) (Config, error) {
+	cfg := Config{
+		DevMode:    os.Getenv("KINTSUGI_DEV_MODE") == "true",
+		Bypass2FA:  os.Getenv("DEV_BYPASS_2FA") == "true",
+		Port:       envOrDefault("PORT", "9500"),
+		GrafanaURL: envOrDefault("GRAFANA_URL", "http://localhost:3000"),
+		RepoRoot:   envOrDefault("KINTSUGI_REPO_ROOT", filepath.Clean("..")),
+		AdminEmail: envOrDefault("ADMIN_EMAIL", "admin@kintsugi.local"),
+	}
+	if cfg.Bypass2FA && !cfg.DevMode {
+		return Config{}, fmt.Errorf("DEV_BYPASS_2FA=true requires KINTSUGI_DEV_MODE=true")
+	}
+
+	s := secretLoader{logger: logger, devMode: cfg.DevMode}
+	cfg.AdminPassword = s.get("ADMIN_PASSWORD", devAdminPassword)
+	cfg.AdminTOTPSecret = s.get("ADMIN_TOTP_SECRET", devAdminTOTPSecret)
+	cfg.CLIToken = s.get("CLI_API_TOKEN", devCLIToken)
+	cfg.DatabaseURL = s.get("DATABASE_URL", devDatabaseURL)
+	if len(s.missing) > 0 {
+		return Config{}, fmt.Errorf("required settings are not set: %s (set them, or set KINTSUGI_DEV_MODE=true to use local dev defaults)",
+			strings.Join(s.missing, ", "))
+	}
+
+	if cfg.Bypass2FA {
+		logger.Warn("2FA bypass is enabled: the code 000000 is accepted for every user")
+	}
+	return cfg, nil
+}
+
+// secretLoader reads required secrets. In dev mode a missing value falls back
+// to a local default (with a warning); otherwise it is recorded in missing.
+type secretLoader struct {
+	logger  *slog.Logger
+	devMode bool
+	missing []string
+}
+
+func (l *secretLoader) get(key, devDefault string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	if !l.devMode {
+		l.missing = append(l.missing, key)
+		return ""
+	}
+	l.logger.Warn("using insecure local dev default", "var", key)
+	return devDefault
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

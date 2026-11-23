@@ -2,8 +2,6 @@ package db
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
@@ -179,7 +178,7 @@ func (s *Store) CreateSession(ctx context.Context, userID, rawToken string, ttl 
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO sessions (token_hash, user_id, two_fa_verified, expires_at)
 		VALUES ($1, $2, TRUE, $3)
-	`, hashToken(rawToken), userID, time.Now().Add(ttl))
+	`, auth.HashToken(rawToken), userID, time.Now().Add(ttl))
 	return err
 }
 
@@ -192,7 +191,7 @@ func (s *Store) GetSessionUser(ctx context.Context, rawToken string) (*User, err
 		WHERE s.token_hash = $1
 		  AND s.two_fa_verified = TRUE
 		  AND s.expires_at > NOW()
-	`, hashToken(rawToken)).Scan(&u.ID, &u.Email, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
+	`, auth.HashToken(rawToken)).Scan(&u.ID, &u.Email, &u.Role, &u.TOTPSecret, &u.TOTPEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -203,7 +202,7 @@ func (s *Store) GetSessionUser(ctx context.Context, rawToken string) (*User, err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, rawToken string) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, hashToken(rawToken))
+	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, auth.HashToken(rawToken))
 	return err
 }
 
@@ -245,9 +244,4 @@ func (s *Store) ListRecentAudits(ctx context.Context, limit int) ([]AuditEntry, 
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()
-}
-
-func hashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
 }
