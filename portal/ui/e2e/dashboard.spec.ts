@@ -15,14 +15,14 @@ test('summary cards show real metrics and can be customized', async ({ page }) =
 
   // Customize: add Users and Portal uptime, drop the cost card, move Users first.
   await page.click('#customize-summary-btn');
-  await expect(page.locator('#dash-count')).toHaveText('4 of 8 cards');
+  await expect(page.locator('#dash-count')).toHaveText('4 of 12 cards');
   await page.locator('[data-toggle-card="users"]').check();
   await page.locator('[data-toggle-card="uptime"]').check();
   await page.locator('[data-toggle-card="monthly_cost"]').uncheck();
   // Order is now containers, policy_violations, last_scan, users, uptime: three moves to the top.
   for (let i = 0; i < 3; i++) await page.locator('[data-move-card="users:-1"]').click();
   await expect(page.locator('[data-move-card="users:-1"]')).toBeDisabled();
-  await expect(page.locator('#dash-count')).toHaveText('5 of 8 cards');
+  await expect(page.locator('#dash-count')).toHaveText('5 of 12 cards');
   await page.click('#modal-submit-btn');
 
   await expect(cards).toHaveCount(5);
@@ -54,5 +54,31 @@ test('summary cards show real metrics and can be customized', async ({ page }) =
   await page.click('#modal-submit-btn');
   await expect(page.locator('#dash-problems')).toContainText('currency');
   await page.click('#modal-cancel-btn');
+  await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
+});
+
+test('host resource cards report real usage', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.request.put('/api/v1/me/dashboard', {
+    data: { cards: ['host_storage', 'host_memory', 'host_load', 'container_cpu'] },
+  });
+
+  await page.goto('/');
+  await expect(page.locator('#summary-cards .ceramic-stat')).toHaveCount(4);
+  // The test machine is Linux, so storage and memory come back as percentages.
+  await expect(page.locator('[data-card="host_storage"] .stat-value')).toHaveText(/^\d+%$/);
+  await expect(page.locator('[data-card="host_memory"] .stat-value')).toHaveText(/^\d+%$/);
+  await expect(page.locator('[data-card="host_load"] .stat-value')).toHaveText(/^\d+\.\d\d$/);
+  await expect(page.locator('[data-card="container_cpu"] .stat-label')).toHaveText('Container CPU');
+  await page.screenshot({ path: 'test-results/screens/dashboard-resources.png' });
+
+  // The containers table has a Resources column whether or not Docker is reachable.
+  await page.goto('/containers');
+  await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
+  await expect(page.locator('table th', { hasText: 'Resources' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/screens/containers-resources.png' });
+
+  noErrors();
   await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
 });

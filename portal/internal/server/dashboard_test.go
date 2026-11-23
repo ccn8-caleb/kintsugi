@@ -3,9 +3,13 @@ package server
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
 )
 
 func cardsByID(r response) map[string]map[string]any {
@@ -46,8 +50,11 @@ func TestDashboardDefaultsAndLayout(t *testing.T) {
 	}
 
 	expectStatus(t, "unknown card", c.do("PUT", "/api/v1/me/dashboard", map[string]any{"cards": []string{"nope"}}), http.StatusBadRequest)
-	nine := []string{"containers", "host_capacity", "docker_disk", "policy_violations", "compliance", "last_scan", "audit_events", "sign_ins", "users"}
-	expectStatus(t, "too many", c.do("PUT", "/api/v1/me/dashboard", map[string]any{"cards": nine}), http.StatusBadRequest)
+	tooMany := []string{}
+	for _, d := range cardCatalog[:maxCards+1] {
+		tooMany = append(tooMany, d.ID)
+	}
+	expectStatus(t, "too many", c.do("PUT", "/api/v1/me/dashboard", map[string]any{"cards": tooMany}), http.StatusBadRequest)
 
 	empty := c.do("PUT", "/api/v1/me/dashboard", map[string]any{"cards": []string{}})
 	if len(empty.Body["cards"].([]any)) != 0 || empty.Body["isDefault"] != false {
@@ -144,5 +151,50 @@ func TestFormatting(t *testing.T) {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+func TestHostResourceCards(t *testing.T) {
+	proc := t.TempDir()
+	os.WriteFile(filepath.Join(proc, "meminfo"), []byte("MemTotal: 1000000 kB\nMemAvailable: 40000 kB\n"), 0o644)
+	os.WriteFile(filepath.Join(proc, "loadavg"), []byte("0.10 0.20 0.30 1/100 1\n"), 0o644)
+	disk := t.TempDir()
+	env := newTestEnv(t, func(c *config.Config) {
+		c.HostProcPath = proc
+		c.MetricsDiskPaths = []string{disk, "/not/a/mount"}
+	})
+	c := env.adminClient()
+	r := c.do("PUT", "/api/v1/me/dashboard", map[string]any{"cards": []string{"host_memory", "host_load", "host_storage", "container_cpu"}})
+	expectStatus(t, "layout", r, http.StatusOK)
+	cards := cardsByID(r)
+
+	if m := cards["host_memory"]; m["value"] != "96%" || m["tone"] != "fail" {
+		t.Errorf("host memory card = %v (960 MB of 1 GB used)", m)
+	}
+	if l := cards["host_load"]; l["value"] != "0.20" || l["tone"] != "ok" {
+		t.Errorf("host load card = %v", l)
+	}
+	if d := cards["host_storage"]; !strings.Contains(d["detail"].(string), disk) || !strings.HasSuffix(d["value"].(string), "%") {
+		t.Errorf("host storage card = %v", d)
+	}
+	// The sampler only runs under ListenAndServe; before its first sample the card says so.
+	if cpu := cards["container_cpu"]; cpu["value"] != "Collecting…" {
+		t.Errorf("container cpu card = %v", cpu)
+	}
+
+	missing := newTestEnv(t, func(c *config.Config) { c.HostProcPath = t.TempDir(); c.MetricsDiskPaths = []string{"/not/a/mount"} })
+	r = missing.adminClient().do("GET", "/api/v1/dashboard", nil)
+	cards = cardsByID(r)
+	if cards["host_memory"]["value"] != "—" || cards["host_storage"]["tone"] != "warn" {
+		t.Errorf("unavailable host metrics should degrade: %v %v", cards["host_memory"], cards["host_storage"])
+	}
+}
+
+func TestPercentToneAndRates(t *testing.T) {
+	if percentTone(79, 80, 90) != "ok" || percentTone(80, 80, 90) != "warn" || percentTone(95, 80, 90) != "fail" {
+		t.Error("percentTone thresholds")
+	}
+	if humanRate(1536) != "1.5 KiB/s" {
+		t.Errorf("humanRate = %s", humanRate(1536))
 	}
 }

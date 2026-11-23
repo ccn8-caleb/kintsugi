@@ -27,6 +27,8 @@ type Server struct {
 	invites *failureLimiter
 	// docker reads local containers (cached briefly; see internal/docker).
 	docker *docker.Client
+	// sampler collects per-container resource stats in the background (started by ListenAndServe).
+	sampler *docker.Sampler
 	// started is when the server was created (for the uptime card).
 	started time.Time
 	// sso lists the configured OIDC providers in display order (empty = SSO off).
@@ -43,6 +45,7 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		docker:  docker.NewClientFromEnv(),
 		started: time.Now(),
 	}
+	s.sampler = s.docker.NewSampler(statsInterval)
 	for _, pc := range cfg.OIDCProviders {
 		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
 		if err != nil {
@@ -137,6 +140,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 
 	go s.runMaintenance(ctx)
+	go s.sampler.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

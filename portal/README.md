@@ -126,4 +126,20 @@ The CLI fetches the rules from the portal, so it needs the portal to be reachabl
 
 The portal reads containers from the Docker Engine API (`DOCKER_HOST`: a unix socket or plain `tcp://`; results are cached for 3 seconds). Containers labelled `kintsugi.watch=true` appear on **Platform Containers** with their health check result and exit code; the page explains when Docker can't be reached.
 
-Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy (allowing only `GET /containers/json`) in front and point `DOCKER_HOST` at it.
+Every 15 seconds the portal samples CPU, memory (without page cache, like `docker stats`), network and block I/O of each running watched container (at most 4 requests at once). The **Resources** column shows the latest sample; CPU and rates appear from the second sample on (100% CPU = one core).
+
+Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy in front and point `DOCKER_HOST` at it. The proxy must allow `GET` on `/containers/json`, `/containers/{id}/stats`, `/info` and `/system/df` (for example, Tecnativa's docker-socket-proxy with `CONTAINERS=1 INFO=1 SYSTEM=1`).
+
+## Dashboard cards
+
+Each user picks up to 12 summary cards on the Overview (**Customize**). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
+
+| Card | Source |
+| --- | --- |
+| Container CPU / memory / network / disk I/O | the 15-second container samples above; totals across watched containers plus the busiest one |
+| Host capacity, Docker disk usage | Docker `/info` (cached 30 s) and `/system/df` (cached 2 min) |
+| Host storage | `statfs` on each path in `METRICS_DISK_PATHS` (default `/`); warn at 80%, fail at 90% |
+| Host memory | `MemAvailable` from `$HOST_PROC_PATH/meminfo`; warn at 85%, fail at 95% |
+| Host load | 5-minute load average from `$HOST_PROC_PATH/loadavg`; warn above 1 per CPU, fail above 2 |
+
+Inside a container, `/` is the disk holding Docker's data and `/proc` already shows host-wide memory and load. To watch other host disks, mount them read-only and list them (see `.env.example`); avoid mounting the host's whole root filesystem.

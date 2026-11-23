@@ -7,12 +7,13 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 - [ ] **Push `development` and watch the first CI run** (`.github/workflows/ci.yml`). Every job passed when replayed locally, but it has never run on GitHub, and `actionlint` was not run. Fix anything GitHub reports.
 - [ ] **Restart the dev server** (`portal/startup.sh`). This applies migrations `007`–`009` to your dev database: old findings and fake cluster snapshots are removed, `template_snippets` becomes `template_blocks`, the 15 starter blocks are loaded (tested on a copy of your database), and tables for dashboard preferences and settings are added. Then click **Run Audit Scan** on *Audits & Policy*.
 - [ ] **Set up the summary cards:** on the Overview, **⚙ Customize** → pick cards, and (as admin) enter the hosting cost: average power draw of all your hosts in watts (a smart plug or UPS readout is easiest), electricity price per kWh, currency, and fixed monthly costs (internet, hardware financing, colo).
+- [ ] **Try the resource cards:** add *Container CPU/memory/network/disk I/O*, *Host storage/memory/load*. Container cards say "Collecting…" for ~15 s after a restart. If your hosts have more than one disk worth watching, set `METRICS_DISK_PATHS` (see `portal/.env.example`). Check the thresholds suit you (storage 80/90%, memory 85/95%, load 1/2 per CPU; constants in `portal/internal/server/dashboard_resources.go`).
 - [ ] **Click through the UI in a browser.** Playwright now opens every page (`npm --prefix portal/ui run test:e2e`, needs the `kintsugi_e2e` database) and the main flows are browser-tested, but a human look is still worth it. Look at:
   - Login: password + code, wrong code, the SSO error message (open `/login?sso_error=not_linked`)
   - *Users & Access*: invite (link modal + copy), change role, disable/enable, reset sign-in, delete, revoke; the confirmation code prompt
   - Invite page: QR code, manual key, finishing setup signs you in
   - *Audits & Policy*: latest scans table with warnings (expand), findings filter (Issues/All/Passing), "Load older entries"
-  - *Platform Containers*: health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
+  - *Platform Containers*: the Resources column (values after ~15 s), "+N more" labels toggle, health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
   - *Sample data* badges on Overview, Clusters, Configs & Secrets, Template Catalog
   - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
   - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
@@ -33,6 +34,7 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 - The parameter table in the block editor is still tight at half width (it scrolls sideways).
 - Overview: container tiles are cramped (long names wrap mid-word).
 - Composer: blocks can only be reordered with ↑/↓ (no drag-to-reorder within a file yet); no undo.
+- Resource metrics are point-in-time only: no history or sparklines yet (would need a small samples table with retention).
 - Template builder pages load ~4 MB of editor JavaScript (≈1 MB gzipped, cached for a year after the first visit).
 
 ## Backlog (not started)

@@ -738,6 +738,21 @@ pre {
   font-size: 0.72rem;
 }
 
+.labels-cell code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.labels-cell {
+  min-width: 11rem;
+  max-width: 22rem;
+}
+
+.resources-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Label + control stacked vertically. */
 .field {
   display: grid;
