@@ -1,0 +1,81 @@
+---
+import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Template Composer" activePage="templates">
+  <section class="card">
+    <div class="section-heading">
+      <span><span id="tpl-title">New template</span> <span id="tpl-status"></span></span>
+      <div class="btn-row">
+        <a href="/templates" class="btn-ceramic btn-subtle">← Library</a>
+        <a id="use-link" class="btn-ceramic btn-subtle" hidden>Use ↗</a>
+        <button type="button" class="btn-ceramic" id="save-btn">Save draft</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="submit-btn" hidden>Submit for review</button>
+        <button type="button" class="btn-ceramic" id="publish-btn" hidden>Publish</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="request-changes-btn" hidden>Request changes</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="new-version-btn" hidden>New version</button>
+      </div>
+    </div>
+    <p id="review-note" class="notice" hidden></p>
+    <p id="readonly-note" class="muted intro" hidden></p>
+    <div id="editor-errors" class="form-error" role="status" hidden></div>
+    <p id="save-status" class="muted meta" role="status"></p>
+
+    <fieldset class="plain-fieldset" id="tpl-fields" disabled>
+      <div class="details-row">
+        <label class="field"><span class="muted">Name *</span><input id="f-name" maxlength="120" /></label>
+        <label class="field"><span class="muted">Slug *</span><input id="f-slug" class="mono" spellcheck="false" /></label>
+        <label class="field details-wide"><span class="muted">Description</span><input id="f-description" /></label>
+      </div>
+
+      <div class="composer">
+        <aside class="composer-palette" aria-label="Blocks">
+          <h4 class="pane-title">Blocks</h4>
+          <input type="search" id="palette-search" placeholder="Search blocks…" aria-label="Search blocks" />
+          <div id="palette" class="palette-list"></div>
+        </aside>
+
+        <div class="composer-files">
+          <div class="section-heading">
+            <h4 class="pane-title">Files</h4>
+            <button type="button" class="btn-ceramic btn-subtle" id="add-file-btn">+ Add file</button>
+          </div>
+          <div id="files"></div>
+          <div class="drop-zone" id="new-file-drop" data-drop="new">Drop a block here to start a new file</div>
+        </div>
+
+        <aside class="composer-inspector" aria-label="Selected block">
+          <h4 class="pane-title">Inspector</h4>
+          <div id="inspector"><p class="muted">Select a block in a file to set its parameters.</p></div>
+          <div id="override-pane" hidden>
+            <div id="override-editor" class="code-pane short" aria-label="Override text"></div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="stack-col">
+        <fieldset class="fieldset">
+          <legend>Template parameters</legend>
+          <p class="muted meta intro">What users fill in. Reference them in paths and bindings as <code>{'{{% .name %}}'}</code>.</p>
+          <div id="schema-editor"></div>
+        </fieldset>
+        <fieldset class="fieldset">
+          <legend>Example values</legend>
+          <p class="muted meta intro">Used for this preview, and checked when the template is published.</p>
+          <form id="examples-form" class="sample-grid" onsubmit="return false"></form>
+        </fieldset>
+      </div>
+    </fieldset>
+
+    <h4 class="pane-title preview-title">Preview</h4>
+    <ul id="problems" class="problem-list" hidden></ul>
+    <div id="file-tabs" class="btn-row file-tabs" role="tablist"></div>
+    <div class="file-actions btn-row">
+      <code id="file-path" class="grow break-all"></code>
+      <button type="button" class="btn-ceramic btn-subtle" id="copy-file-btn">Copy</button>
+    </div>
+    <div id="preview-editor" class="code-pane" aria-label="Generated file"></div>
+    <div id="policy-panel" class="policy-panel"></div>
+  </section>
+
+  <script src="../../scripts/composer.ts"></script>
+</ControlTowerLayout>

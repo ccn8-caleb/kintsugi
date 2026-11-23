@@ -1,6 +1,6 @@
 # Design: Template Builder
 
-**Status:** phase 1 implemented; phase 2 next · **Owner:** portal · **Last updated:** 2026-11-23
+**Status:** phases 1–2 implemented; phase 3 (repo write via the VSCode extension) next · **Owner:** portal · **Last updated:** 2026-11-23
 
 An in-portal builder for infrastructure templates. Authors assemble reusable **blocks** (fragments of Terraform, Kubernetes, CI/CD and configuration files) in a VSCode-like editor by drag and drop. Users fill in a form, preview the result, and have the files **written into their local repository** through the Kintsugi VSCode extension.
 

@@ -65,6 +65,10 @@ type Options struct {
 	// even if they carry no kintsugi.* labels yet.
 	ComposeProjects []string
 	Source          string
+	// K8sRoot and TerraformRoots are where manifests and .tf files are looked
+	// for (defaults: "gitops"; "infra" and "terraform"). "." scans everything.
+	K8sRoot        string
+	TerraformRoots []string
 }
 
 // scanner accumulates findings and warnings for one scan.
@@ -81,7 +85,15 @@ type scanner struct {
 // RunScan checks the repository and containers against the rules.
 func RunScan(ctx context.Context, opts Options) ReportPayload {
 	start := time.Now()
-	s := &scanner{fsys: opts.FS, env: opts.Environment, hcl: hclparse.NewParser()}
+	s := &scanner{fsys: opts.FS, env: opts.Environment, hcl: hclparse.NewParser(),
+		findings: []db.PolicyFindingInput{}, warnings: []string{}} // [] rather than null in JSON
+	k8sRoot, tfRoots := opts.K8sRoot, opts.TerraformRoots
+	if k8sRoot == "" {
+		k8sRoot = "gitops"
+	}
+	if tfRoots == nil {
+		tfRoots = []string{"infra", "terraform"}
+	}
 	var repo *RepoInfo
 
 	if s.fsys == nil {
@@ -94,13 +106,13 @@ func RunScan(ctx context.Context, opts Options) ReportPayload {
 		s.warnf("repository root %q is not a readable directory; file checks skipped", opts.RepoRoot)
 	} else {
 		if rules := rulesFor(opts.Rules, ScopeK8sLabel, opts.Environment); len(rules) > 0 {
-			if dir := "gitops"; s.isDir(dir) {
+			if dir := k8sRoot; s.isDir(dir) {
 				s.checkKubernetes(dir, rules)
 			}
 		}
 		if rules := rulesFor(opts.Rules, ScopeTerraformTag, opts.Environment); len(rules) > 0 {
 			var dirs []string
-			for _, name := range []string{"infra", "terraform"} {
+			for _, name := range tfRoots {
 				if dir := name; s.isDir(dir) {
 					dirs = append(dirs, dir)
 				}
@@ -267,10 +279,18 @@ func repoInfo(ctx context.Context, root string) *RepoInfo {
 	return &RepoInfo{Revision: rev, Branch: branch, Dirty: status != ""}
 }
 
-// ScanFiles runs the file checks (Kubernetes labels, Terraform tags) on files
-// held in memory, keyed by repository-relative path. Used to check what a
-// template would generate before it is written anywhere.
-func ScanFiles(ctx context.Context, files map[string]string, env string, rules []Rule) ReportPayload {
+// ScanFiles runs the file checks on files held in memory, keyed by
+// repository-relative path, wherever they are: Kubernetes labels on k8sFiles
+// and Terraform tags on terraformFiles. Used to check what a template would
+// generate before it is written anywhere.
+func ScanFiles(ctx context.Context, k8sFiles, terraformFiles map[string]string, env string, rules []Rule) ReportPayload {
+	files := map[string]string{}
+	for p, c := range k8sFiles {
+		files[p] = c
+	}
+	for p, c := range terraformFiles {
+		files[p] = c
+	}
 	fsys := fstest.MapFS{}
 	for p, content := range files {
 		fsys[p] = &fstest.MapFile{Data: []byte(content), Mode: 0o644}
@@ -282,5 +302,22 @@ func ScanFiles(ctx context.Context, files map[string]string, env string, rules [
 			fileRules = append(fileRules, r)
 		}
 	}
-	return RunScan(ctx, Options{FS: fsys, Environment: env, Rules: fileRules, Source: "template-preview"})
+	opts := Options{FS: fsys, Environment: env, Rules: fileRules, Source: "template-preview", K8sRoot: ".", TerraformRoots: []string{"."}}
+	if len(k8sFiles) == 0 {
+		opts.Rules = rulesWithout(opts.Rules, ScopeK8sLabel)
+	}
+	if len(terraformFiles) == 0 {
+		opts.Rules = rulesWithout(opts.Rules, ScopeTerraformTag)
+	}
+	return RunScan(ctx, opts)
+}
+
+func rulesWithout(rules []Rule, scope string) []Rule {
+	var out []Rule
+	for _, r := range rules {
+		if r.Scope != scope {
+			out = append(out, r)
+		}
+	}
+	return out
 }

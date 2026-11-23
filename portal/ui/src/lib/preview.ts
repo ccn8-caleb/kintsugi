@@ -41,8 +41,9 @@ export function createPreviewPane(ids: { tabs: string; editor: string; path: str
       setHtml(byId(ids.policy), '');
       return;
     }
-    const issues = policy.findings.filter((f) => f.status !== 'pass');
-    const passing = policy.findings.length - issues.length;
+    const findings = policy.findings ?? [];
+    const issues = findings.filter((f) => f.status !== 'pass');
+    const passing = findings.length - issues.length;
     setHtml(
       byId(ids.policy),
       html`

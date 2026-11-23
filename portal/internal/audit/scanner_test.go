@@ -217,14 +217,19 @@ func TestReportSummary(t *testing.T) {
 }
 
 func TestScanFilesInMemory(t *testing.T) {
-	r := ScanFiles(context.Background(), map[string]string{
-		"gitops/apps/web/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  labels:\n    app.kubernetes.io/part-of: kintsugi\n",
-		"infra/main.tf":                   "resource \"aws_s3_bucket\" \"b\" {\n  tags = { env = \"dev\", owner = \"x\", \"managed-by\" = \"tf\" }\n}\n",
-		"README.md":                       "ignored",
-	}, "development", seededRules)
+	// Generated files are checked wherever their path is (not only under gitops/ or infra/).
+	r := ScanFiles(context.Background(),
+		map[string]string{"apps/web/deployment.yaml": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n  labels:\n    app.kubernetes.io/part-of: kintsugi\n"},
+		map[string]string{"storage/main.tf": "resource \"aws_s3_bucket\" \"b\" {\n  tags = { env = \"dev\", owner = \"x\", \"managed-by\" = \"tf\" }\n}\n"},
+		"development", seededRules)
 	found := findingsByName(r)
-	expectFinding(t, found, "gitops/apps/web/deployment.yaml#Deployment/web", StatusDrift, "kintsugi.tier")
-	expectFinding(t, found, "infra/main.tf#aws_s3_bucket.b", StatusPass)
+	expectFinding(t, found, "apps/web/deployment.yaml#Deployment/web", StatusDrift, "kintsugi.tier")
+	expectFinding(t, found, "storage/main.tf#aws_s3_bucket.b", StatusPass)
+
+	empty := ScanFiles(context.Background(), nil, nil, "development", seededRules)
+	if empty.Findings == nil || empty.Warnings == nil {
+		t.Error("findings and warnings must be empty lists, not nil (they are sent as JSON)")
+	}
 	if r.Repo != nil || len(r.Warnings) != 0 {
 		t.Errorf("in-memory scan: repo %+v, warnings %q", r.Repo, r.Warnings)
 	}

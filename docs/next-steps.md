@@ -24,7 +24,15 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 - [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security).
 - [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
 
-- [ ] **Try the template API** while the UI doesn't exist yet: `GET /api/v1/template-blocks` lists the starter blocks; `POST /api/v1/templates/preview` with a `composition` renders files and runs the policy rules. Request shapes are in `portal/internal/server/templates_test.go`.
+- [ ] **Try the template builder:** *Templates* → **+ New template**, drag blocks from the palette onto *Drop a block here*, bind parameters in the inspector, save, submit, publish (as admin), then **Use**. Also try **+ New block**. Screenshots from the browser tests are in `portal/ui/test-results/screens/` after `npm --prefix portal/ui run test:e2e`.
+- [ ] **One-time setup for browser tests locally:** `docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e` (already done on this machine) and `npx --prefix portal/ui playwright install chromium`.
+
+## Builder polish (noticed in screenshots, not done)
+
+- The parameter table in the block editor is still tight at half width (it scrolls sideways).
+- Overview: container tiles are cramped (long names wrap mid-word).
+- Composer: blocks can only be reordered with ↑/↓ (no drag-to-reorder within a file yet); no undo.
+- Template builder pages load ~4 MB of editor JavaScript (≈1 MB gzipped, cached for a year after the first visit).
 
 ## Backlog (not started)
 
@@ -42,6 +50,6 @@ See `docs/design/template-builder.md` §10 for the phases.
 | Phase | Status |
 |---|---|
 | 1. Engine (render + merge, CRUD, review workflow, preview API) | **done**: `portal/internal/templates` (engine + 15 starter blocks), migration `008`, `/api/v1/template-blocks`, `/api/v1/templates`, `/api/v1/templates/preview` |
-| 2. Builder UI | in progress: library + review queue, "use template" page and block editor done (browser-tested); next: composer (drag and drop) |
-| 3. Repo write via VSCode extension | not started |
+| 2. Builder UI | **done**: library + review queue, use page, block editor, composer (drag and drop); 17 Playwright browser tests, also run in CI |
+| 3. Repo write via VSCode extension | next: generation records, extension `apply` with review/diff/undo, `.zip` fallback |
 | 4. Extensions (Dockerfile, existing files, schema validation) | not started |

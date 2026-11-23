@@ -3,6 +3,7 @@
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
 #   docker        – the production image builds (not pushed)
 #   vscode-bridge – the VSCode extension compiles
+#   e2e           – Playwright browser tests against the real portal
 name: CI
 
 on:
@@ -110,3 +111,45 @@ jobs:
           cache-dependency-path: tools/vscode-bridge/package-lock.json
       - run: npm ci
       - run: npm run compile
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kintsugi
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: kintsugi_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kintsugi -d kintsugi_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: portal/ui
+    env:
+      E2E_DATABASE_URL: postgres://kintsugi:ci-only-password@localhost:5432/kintsugi_e2e?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: portal/go.mod
+          cache-dependency-path: portal/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/ui/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e # builds the UI, starts the portal, runs the tests
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-results
+          path: portal/ui/test-results
+          retention-days: 7
