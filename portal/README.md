@@ -103,7 +103,7 @@ The image is a distroless, non-root static binary listening on port 9500.
 `docker compose --profile container up -d --build` runs it against the local Postgres, **not** in dev mode (no well-known credentials, no 2FA bypass, HTTPS-only cookies):
 
 1. `cp .env.container.example .env.container` and fill it in (`.env.container` is gitignored; only the container reads it, not `npm run dev`). If `ADMIN_EMAIL` is an existing admin, no account is created.
-2. Give it the Docker socket's group: `DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)`.
+2. Give it the Docker socket's group, or it can't read containers ("permission denied on the Docker socket"): `echo "DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)" >> .env`. Compose reads `portal/.env` (gitignored) for this; the server doesn't.
 3. It joins the external `proxy` network and carries Traefik labels for `https://kintsugi.concatn8.net`; port 9500 is published on 127.0.0.1 only.
 
 It shares the `kintsugi_portal` database with `npm run dev`, which uses the same port, so run one or the other. `npm run dev` stays in dev mode, but only on localhost (see *Run it locally*).

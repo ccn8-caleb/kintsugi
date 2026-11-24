@@ -24,3 +24,6 @@ tools/vscode-bridge/out/
 # Playwright output
 portal/ui/test-results/
 portal/ui/playwright-report/
+
+# Claude Code personal settings
+.claude/settings.local.json

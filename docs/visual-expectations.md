@@ -1,0 +1,473 @@
+# Visual Expectations: the *Ruri-gawara* Ceramic UI Contract
+
+> **Status:** Canonical. Every new portal view and every polish pass follows this file. · **Written:** 2026-11-24 against `development` @ `a8bb0f7` · **Updated:** 2026-11-24 after the Item 11 polish pass (§6)
+> **Sources of truth:** `portal/ui/src/styles/global.css` (tokens and components), `components/BaseHead.astro` (fonts and theme boot), `components/KintsugiLogo.astro` (brandmark), `layouts/ControlTowerLayout.astro` (shell), `lib/modal.ts` (dialogs), `lib/status.ts` and `lib/dashboard.ts` (status tones).
+> **Roadmap:** Item 11 in [`design/portal-roadmap.md`](./design/portal-roadmap.md). §6 below is the acceptance list for the Item 11 polish pass.
+
+How to read this file:
+
+- **MUST / MUST NOT** are rules. A pull request that breaks one needs a reason in its description.
+- **Current** describes what the code does today. Where it differs from the rule, the gap is listed in §6.
+- Hex values here are copied from `global.css`. If they ever disagree, the CSS wins and this file gets updated in the same pull request.
+
+---
+
+## 1. Aesthetic and theme system
+
+### 1.1 Design language
+
+*Ruri-gawara* (瑠璃瓦, lapis-glazed roof tile) is a **glazed ceramic** look: cobalt glaze on raised surfaces, a pale top rim where light catches the edge, a dark lower rim where the surface meets the kiln floor, and recessed **wells** for anything you type into or read data from. Gold appears only where the Kintsugi idea (a repaired break) is the point: the emblem seam and the 2FA dot.
+
+There are two themes:
+
+| Theme | `data-theme` | Character |
+|---|---|---|
+| ***Night Kiln*** (dark, default) | `dark`, or no attribute | Near-black blue canvas, cobalt glaze, cool pale-blue rims. |
+| ***Daylight Washi*** (light) | `light` | Paper-white surfaces on a pale blue-grey canvas, the same cobalt glaze (a little brighter), white top rims, navy shadows. |
+
+The **topbar, `.ceramic-stat` tiles, `.btn-ceramic` and `.nav-item.active` stay cobalt in both themes.** Only canvas, panels, cards, wells and text flip. This is deliberate: the glaze is the brand, and it MUST NOT be replaced by a white or grey button style in light mode.
+
+### 1.2 Tokens
+
+All tokens are declared on `:root, :root[data-theme="dark"]` (*Night Kiln*; also the fallback when no theme is set) and overridden on `:root[data-theme="light"]` (*Daylight Washi*). New CSS MUST use these variables. It MUST NOT hard-code a colour that a token already covers, and a new colour that has to differ between themes MUST become a new token declared in **both** blocks.
+
+Tokens that are the same in both themes (`--gold-lacquer`, `--gold-lacquer-hi`, `--topbar-h`) live in a separate plain `:root { … }` block. Keep them out of the theme blocks: `:root[data-theme="dark"]` is more specific than `:root`, so a media query could not override them there.
+
+#### Surfaces (canvas → panel → surface; wells sink below)
+
+| Token | Night Kiln | Daylight Washi | Used by |
+|---|---|---|---|
+| `--bg-canvas` | `#090e17` | `#eef3f9` | `html`, `body` |
+| `--bg-panel` | `#0e1624` | `#f7faff` | `.sidebar` |
+| `--bg-surface` | `#131f33` | `#ffffff` | `.card` (and therefore `.modal-card`) |
+| `--bg-well` | `#0b121e` | `#e4ecf5` | `input`, `select`, `.btn-subtle`, `.sidebar-footer`, `.container-tile`, `.stat-item`, `.uri-preview-box` |
+
+A **well** is a recessed surface: things you type into, values you read, and secondary buttons. Raised content sits on `--bg-surface`. Do not put a well inside a well.
+
+#### Glaze (raised cobalt)
+
+| Token | Night Kiln | Daylight Washi | Role |
+|---|---|---|---|
+| `--glaze-top` | `#1e4b8f` | `#2659a3` | Top stop of every glaze gradient |
+| `--glaze-mid` | `#15376b` | `#1b4482` | Topbar top stop; hover bottom stop |
+| `--glaze-bot` | `#0d2246` | `#123161` | Bottom stop |
+| `--glaze-hover` | `#2558a6` | `#2d66b8` | Hover top stop on `.btn-ceramic` |
+| `--celadon-top` / `--celadon-bot` | `#1c5c4a` / `#11382d` | `#1d6b54` / `#144d3c` | `.ceramic-stat.tone-celadon` |
+| `--celadon-text` | `#6ee7b7` | `#d1fae5` | Value text on celadon |
+| `--vermilion-top` / `--vermilion-bot` | `#6b2329` / `#401317` | `#8f2d35` / `#631c22` | `.ceramic-stat.tone-vermilion` |
+| `--vermilion-text` | `#fca5a5` | `#fee2e2` | Value text on vermilion |
+| `--amber-top` / `--amber-bot` | `#7a5410` / `#4d3407` | `#8a6014` / `#5e420a` | `.ceramic-stat.tone-amber` |
+| `--amber-text` | `#fcd34d` | `#fef3c7` | Value text on amber |
+
+Glaze is always a vertical `linear-gradient(180deg, top 0%, bot 100%)`. Raised glaze (stat tiles, primary buttons) also gets a **specular glint**: a `radial-gradient` at `15–20% 0%` of pale blue (`rgba(150–190, 198–224, 255, 0.2–0.3)`) fading to transparent at 55%, layered over the linear gradient.
+
+#### Rims (edges and bevels)
+
+| Token | Night Kiln | Daylight Washi | Role |
+|---|---|---|---|
+| `--rim-top` | `rgba(168, 206, 255, 0.34)` | `rgba(255, 255, 255, 0.75)` | Top specular bevel (`inset 0 1px 0`) |
+| `--rim-side` | `rgba(92, 146, 224, 0.24)` | `rgba(27, 68, 130, 0.22)` | Default 1px border on every surface, table row rule, dividers |
+| `--rim-bot` | `rgba(3, 8, 18, 0.85)` | `rgba(15, 34, 66, 0.28)` | Declared for lower-edge shading; **not used by any rule yet** |
+| `--rim-hover` | `#5b9cf0` (azure) | `#2563eb` | Hover and selected border, active nav, `.command-drawer`, drop targets |
+
+#### Shadows
+
+| Token | Role |
+|---|---|
+| `--shadow-tile` | Cards and stat tiles: two navy drop shadows plus the `--rim-top` inset bevel (dark adds a faint left inset `rgba(168,206,255,0.12)`; light uses a fixed `rgba(255,255,255,0.9)` top inset). |
+| `--shadow-btn` | Resting button: soft drop shadow plus a 1px top inset highlight. |
+| `--shadow-btn-pressed` | `:active` button: inset 2px shadow (pressed into the kiln floor) plus a 1px lower highlight. |
+
+#### Text and signal colours
+
+| Token | Night Kiln | Daylight Washi | Use |
+|---|---|---|---|
+| `--text-primary` | `#edf3fc` | `#0f1d33` | Body, headings, table cells |
+| `--text-secondary` | `#9bb0cc` | `#435775` | `.muted`, field labels, nav items, sidebar footer |
+| `--text-muted` | `#6f85a3` | `#56698a` | `th`, `.pane-title`, `.palette-heading`, `dt`, meta lines, `::placeholder` |
+| `--accent` | `#68a8f8` | `#1b4c96` | Links, `.uri-preview-box`, `.link-button:hover` |
+| `--gold` | `#e4ba6a` | `#a6741e` | 2FA badge dot on light surfaces (see §2.4) |
+| `--ok` | `#34d399` | `#0f7651` | `.pill-ok` |
+| `--warn` | `#fbbf24` | `#b45309` | `.pill-sleep` |
+| `--danger` | `#f87171` | `#b91c1c` | `.pill-fail`, `.btn-danger`, `.form-error`, `.notice`, `.problem-list` |
+
+Text hierarchy: **primary** for content, **secondary** for supporting copy and labels, **muted** for column headers and metadata only. Every text token MUST reach 4.5:1 on both `--bg-surface` and `--bg-well` in both themes. Light `--text-muted` was darkened from `#647996` to `#56698a` for this (4.66:1 on the well). Check a new text token against both surfaces before adding it.
+
+Text on glaze is a fixed near-white (`#f0f6ff` on buttons and stat tiles, `#edf3fc` on the topbar, `#f4f8ff` on the wordmark and active nav) in **both** themes, because glaze stays dark. Never put theme text tokens on glaze.
+
+#### Fonts
+
+| Token | Stack |
+|---|---|
+| `--font-sans` | `"Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif` |
+| `--font-mono` | `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace` |
+
+### 1.3 Zero-flash theme boot (`kintsugi_theme`)
+
+`BaseHead.astro` is in the `<head>` of every page, and it runs this **before first paint**:
+
+```html
+<script is:inline>
+  (() => {
+    let saved = null;
+    try { saved = localStorage.getItem('kintsugi_theme'); } catch {}
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+  })();
+</script>
+```
+
+Contract:
+
+1. **Every page MUST render `<BaseHead>` inside `<head>`**, including standalone pages (`login.astro`, `invite.astro`). Do not import `global.css` or set `data-theme` any other way.
+2. The script MUST stay `is:inline` (not bundled, not deferred) and synchronous. A bundled module runs after paint and flashes the wrong theme.
+3. Storage key: **`kintsugi_theme`**, values **`"dark"` | `"light"`**. `lib/theme.ts` (`STORAGE_KEY`) MUST use the same key.
+4. Precedence: saved choice → OS `prefers-color-scheme` → dark (the `:root` block). Every `localStorage` access is wrapped in `try`, so private mode falls back to the OS setting and never throws.
+5. The toggle is a `<button id="theme-toggle" class="btn-ceramic">`, wired with `bindThemeToggle()` (by `initShell()` on shell pages, by the page script on auth pages). Its label names the theme you would switch **to**: `☀ Light` while dark, `☾ Dark` while light. The static markup says `☀ Light`, and `syncLabel()` corrects it on load.
+6. Theme-dependent styling MUST come from tokens or `:root[data-theme="light"] …` selectors. Never use `@media (prefers-color-scheme)` in component CSS, because it ignores the user's saved choice.
+
+---
+
+## 2. Tactile surface physics
+
+### 2.1 Radius scale
+
+| Radius | Elements |
+|---|---|
+| `8px` | **Controls and small wells:** `.btn-ceramic`, `input`, `select`, `.nav-item`, `pre`, `.uri-preview-box`, `.stat-item`, `.fieldset`, `.code-pane`, `.label-table`, `.totp-qr` |
+| `10px` | **Nested panels:** `.container-tile`, `.sidebar-footer`, `.composer-palette`, `.composer-inspector`, `.file-card`, `#new-file-drop` |
+| `12px` | **Top-level surfaces:** `.card`, `.ceramic-stat`, `.ceramic-dialog` |
+| `6px` | List rows inside a panel: `.palette-item`, `.instance`, `.card-picker li` |
+| `4px` | `.notice` (left-rule callout) |
+| `999px` | Pills and chips only: `.badge`, `.pill`, `.chip` |
+
+Rule: **controls are 8px, the surfaces that hold them are 12px**, and anything nested between the two is 10px. A new component MUST pick from this scale. Do not add 14px, 16px or other radii.
+
+### 2.2 Surface recipes
+
+**`.card`: raised, static surface**
+
+```css
+background: var(--bg-surface);
+border: 1px solid var(--rim-side);
+border-radius: 12px;
+padding: 1.1rem 1.2rem;
+box-shadow: var(--shadow-tile);   /* includes the inset 0 1px 0 var(--rim-top) bevel */
+```
+
+- Cards do **not** react to hover. A whole-card hover lift implies the card is clickable. If it is, make it a `<a>` or `<button>` and give it the `.ceramic-stat` hover treatment.
+- A card that needs emphasis switches its border to `var(--rim-hover)` (as `.command-drawer` does). Do not use colour fills or glows.
+- Sibling cards MUST sit in a gap container (`.stack-col`, `.content-split`, `.sub-split`, `.builder-split`). They must never be bare siblings in `<main>`. `.stack-col` is a `minmax(0, 1fr)` grid, so a wide table scrolls inside its `.table-wrap` instead of widening the column.
+
+**`.ceramic-stat`: raised glaze tile (Overview summary)**
+
+- `border-radius: 12px`, `border: 1px solid var(--rim-side)`, `box-shadow: var(--shadow-tile)`, glaze gradient plus a radial glint at `15% 0%`.
+- Hover: **lifts** `transform: translateY(-1.5px)` and the border becomes `var(--rim-hover)` (transition `0.15s ease`).
+- Tones come from `lib/dashboard.ts` `TONE_CLASS`: `ok → tone-celadon`, `fail → tone-vermilion`, `warn → tone-amber`, `neutral → ''` (plain cobalt). Tones replace the background gradient and the `.stat-value` colour only.
+- Inner text: `.stat-label` (0.78rem/600, `rgba(232,242,255,0.85)`), `.stat-value` (1.75rem/800, `tabular-nums`, letter-spacing −0.02em; 1.4rem at ≤640px), and an optional `.stat-detail` (0.74rem).
+
+**`.btn-ceramic`: raised glaze control (primary action)**
+
+| State | Treatment |
+|---|---|
+| Rest | `border-radius: 8px`; `padding: 0.42rem 0.78rem`; font 0.81rem/600; text `#f0f6ff`; `border: 1px solid rgba(140,188,250,0.36)`; glint `radial-gradient(120% 85% at 20% 0%, rgba(168,210,255,0.24) …)` over the glaze gradient; `box-shadow: var(--shadow-btn)` (contains the **top specular bevel** `inset 0 1px 0`). |
+| `:hover` | Border becomes **`var(--rim-hover)`** (`#5b9cf0` azure in *Night Kiln*, `#2563eb` in *Daylight Washi*), the gradient brightens to `--glaze-hover → --glaze-mid`, and the glint rises to 0.3 alpha. No lift. |
+| `:active` | **Press detent:** `transform: translateY(1.5px)` and `box-shadow: var(--shadow-btn-pressed)`. Transition `transform 0.1s ease`. |
+| `:disabled` | `opacity: 0.5; cursor: not-allowed; filter: grayscale(0.4)`. |
+
+Physics in one line: **tiles lift on hover (−1.5px), buttons press on click (+1.5px).** Never swap the two directions, and never animate other properties (scale, glow, colour pulses).
+
+**`.btn-ceramic.btn-subtle`: secondary action (sunk into a well)**
+
+- `background: var(--bg-well)`, `color: var(--text-primary)`, `border-color: var(--rim-side)`. It keeps the 8px radius, the `--shadow-btn` bevel and the `:active` press detent.
+- Hover: border becomes `var(--rim-hover)`. The background does **not** change (current CSS), so the rim is the only hover signal.
+- Use it for Cancel, Close, ✕, filters that are not selected, back links (`← Library`), Copy, and every second-tier action. Each `.btn-row` gets **at most one** plain `.btn-ceramic` primary. The composer and block editor headers currently show two (`Save draft` and `Publish`); when both are visible, `Publish` takes the primary and `Save draft` becomes subtle.
+
+**Destructive actions (`.btn-danger`)**
+
+- Write destructive buttons as **`btn-ceramic btn-subtle btn-danger`**. `.btn-ceramic.btn-danger` puts red text on a well, with a 45% `--danger` border. On hover the border becomes full `--danger` and the well takes a 10% red tint, never the azure rim:
+  - *Night Kiln*: `#f87171` on `#0b121e` = **6.78:1** ✓
+  - *Daylight Washi*: `#b91c1c` on `#e4ecf5` = **5.43:1** ✓
+- Red text on cobalt glaze fails in both themes (light: **1.07–1.98:1**, dark: 3.09:1). It is forbidden. `.btn-ceramic.btn-danger` sets its own well background, so the rule holds even if `btn-subtle` is forgotten.
+- Destructive actions are never the primary button of a row. Before anything irreversible, confirm through the shared `<dialog>` (§5.2) with `openConfirmModal({ …, danger: true })`. This styles the dialog's submit button as destructive, and `cleanup()` removes that styling again. Users & Access Delete does this, together with the authenticator re-prompt.
+- Do not create a filled red ("vermilion glaze") button. Vermilion glaze is reserved for `.ceramic-stat.tone-vermilion` status tiles.
+
+**Inputs (`input`, `select`, `textarea`)**: well background, `--rim-side` border, 8px radius, `padding: 0.42rem 0.68rem`, 0.81rem (16px on phones, which stops iOS zooming in). `textarea` adds `line-height: 1.45; resize: vertical`. `input.mono` / `textarea.mono` switch to JetBrains Mono. `select` has `max-width: 100%`, and `.field` is a `minmax(0, 1fr)` grid, so long option text cannot widen the page. Placeholders use `--text-muted`. `select:hover` inside `.repo-control-group` takes the `--rim-hover` border.
+
+**Focus**: every `a`, `button`, `input`, `select`, `textarea`, `summary` and `[tabindex]` shows `outline: 2px solid var(--rim-hover); outline-offset: 2px` on `:focus-visible`. Inside `.topbar` the ring is `#a9cdfc`, because the topbar is glaze in both themes. Do not remove outlines or replace them with glows.
+
+**Tables**: `th` is 0.74rem/700 uppercase with 0.04em tracking in `--text-muted`. Every row has a `1px solid var(--rim-side)` rule except the last. Numeric columns use `th.num` / `td.num` (right-aligned, `tabular-nums`, `nowrap`). Long identifiers use `.wrap-cell`. Every `<table>` MUST be wrapped in `.table-wrap`.
+
+### 2.3 Anti-patterns (MUST NOT)
+
+1. **No corner cracks or fracture decorations on cards, tiles, buttons, pills or inputs.** That covers pseudo-elements (`::before` / `::after`), SVG overlays, background images and border-image tricks that draw cracks, chips, seams or gold corners. *Current:* the only pseudo-elements in `global.css` are the status dots on `.badge-2fa::before` and `.badge-2fa-off::before`, and that is the full allowance.
+2. **No gold on general UI.** Gold lacquer belongs to the Kintsugi emblem's seam, the 2FA dot, and a deliberate **structural divider** (one hairline at most, between major regions, e.g. a future Settings section break). No gold borders, gold text, gold hover rims or gold buttons. Hover and selection always use `--rim-hover` (azure).
+3. **No `window.prompt()`, `window.alert()` or `window.confirm()`.** Use the shared `#kintsugi-modal` (§5.2). A codebase search today finds none. Keep it that way.
+4. **No hard-coded theme colours** in component CSS when a token exists. The exceptions are deliberate: fixed light-on-glaze colours inside `.topbar`, `.ceramic-stat` and `.btn-ceramic`, which are glaze in both themes, and `pre`, which stays dark in both themes so it reads as a terminal.
+5. **No new shadow recipes.** Use `--shadow-tile`, `--shadow-btn` or `--shadow-btn-pressed`. The dialog's `0 24px 48px -12px` is the single exception for floating layers.
+6. **No glassmorphism on content.** `backdrop-filter: blur()` is limited to overlays: `.drawer-backdrop` (3px), `.ceramic-dialog::backdrop` (4px) and `.mobile-dock` (10px).
+7. **No undefined tokens.** Every `var(--x)` must name a token declared for both themes.
+8. **No inline `style=""`** for layout. Add a named helper next to the others in the "Layout helpers" section of `global.css`.
+
+### 2.4 Gold lacquer palette
+
+| Where | Value | Status |
+|---|---|---|
+| `--gold-lacquer` / `--gold-lacquer-hi` | `#d8a85a` / `#e8c57e` | Theme-independent tokens. The 2FA dot on the topbar (`-hi` fill, base-colour glow), and any structural divider. The vector emblem draws its seam with the same two stops. |
+| `--gold` (*Night Kiln*) | `#e4ba6a` | Themed token. 2FA dot on non-topbar surfaces. |
+| `--gold` (*Daylight Washi*) | `#a6741e` | Same, darkened for contrast on light surfaces. |
+| `favicon.ico` seam (sampled) | ≈ `#CE9D51`–`#D2A95C` | The older raster mark, still the browser-tab icon (§3.1). |
+
+---
+
+## 3. Brandmark, wordmark and header chrome
+
+### 3.1 `KintsugiLogo.astro`
+
+Props: `size = 32`, `showWordmark = true`, `badgeText?`, `href?`. It renders:
+
+```html
+<div class="brand">                                  <!-- inline-flex, centred, gap 0.9rem (0.5rem ≤640px) -->
+  <a href="/" class="brand-lockup">                  <!-- <span> when no href; inline-flex, gap 0.6rem -->
+    <svg class="brand-emblem" viewBox="0 0 32 32" aria-hidden="true">…</svg>
+    <span class="brand-wordmark">KINTSUGI</span>     <!-- 800, 1.05rem, +0.08em, --text-primary (#f4f8ff on .topbar) -->
+  </a>
+  <span id="twofa-status-badge" class="badge badge-2fa">2FA Enforced</span>   <!-- only if badgeText; outside the link -->
+</div>
+```
+
+The app header passes `href="/"`, so only the lockup links home. Do not wrap `<KintsugiLogo>` in another `<a>`.
+
+**Emblem geometry** (inline SVG, 32×32 viewBox): a ceramic tile, rounded rect `x=1 y=1 w=30 h=30 rx=6`, used as a clip path.
+
+- **Upper-left shard:** frosted slate, `#c3d0e8 → #8ea2c9 → #5d76a8`, with a white radial glare at the top-left.
+- **Lower-right shard:** deep cobalt-navy, `#2a4f9c → #0d2370 → #05072e`.
+- **Fault line:** a diagonal gold seam (`M23 1 L18.5 9.5 L13.5 14.5 L10 21.5 L4.5 31`, stroke 1.7) joins the two shards and runs from edge to edge.
+- **Branch:** one thinner seam (`M13.5 14.5 L21.5 20 L31 23`, stroke 1.1) runs into the navy shard.
+- **Seam colour:** both seams are stroked with a `#e8c57e → #d8a85a` gradient (the lacquer tokens).
+- **Rim:** an inner rim stroke of white at 18% opacity gives the top bevel.
+
+Gradient ids carry a per-instance suffix, so two emblems on one page don't collide. Rules:
+
+- The emblem is decorative (`aria-hidden`). The wordmark text is the accessible name. With `showWordmark={false}` the lockup gets `aria-label="Kintsugi"`.
+- `flex-shrink: 0`. It never squashes in a tight header. It keeps `.brand-emblem`'s `drop-shadow(0 2px 5px rgba(0,0,0,0.45))`.
+- It is sharp at any size. 32px is the standard in the header and auth cards, and it still reads at 16px.
+- Do not recolour, rotate or crop the emblem, and do not put it on gold or vermilion. It sits on cobalt glaze (topbar) or on `--bg-surface` (auth cards).
+- `public/favicon.ico` (the browser-tab icon) is still the older raster mark: a glossy cobalt tile with a branching seam. Regenerating it from the SVG is a separate brand decision.
+
+### 3.2 Wordmark
+
+- Text `KINTSUGI` in capitals, `--font-sans` 800, 1.05rem, `letter-spacing: 0.08em`.
+- Colour MUST contrast with whatever is behind it. The default is `var(--text-primary)` (on a light auth card, `#0f1d33` on white = 16.9:1). `.topbar .brand-wordmark` is `#f4f8ff`, because the topbar is glaze in both themes.
+
+### 3.3 Spacing and alignment: emblem → wordmark → status pill
+
+| Gap | Rule |
+|---|---|
+| Emblem ↔ wordmark | `0.6rem` (≈10px), the `.brand-lockup` gap. Treat the two as one lockup. |
+| Wordmark ↔ status pill | **`0.9rem`** (≈14px), the `.brand` gap. It is clearly wider than the lockup gap, so the pill reads as a separate status indicator and not as part of the name. |
+| Vertical | Emblem (32px), wordmark (25px line box) and pill (26px) are centred on one axis by `align-items: center`. Pill text stays on **one line** (`.badge` has `white-space: nowrap`). |
+| Link scope | `a.brand-lockup` wraps only the emblem and wordmark. The status pill is not navigation and sits outside the link. |
+| Narrow screens | ≤640px: the topbar 2FA pill shrinks to its status dot (`font-size: 0`; the text stays for screen readers), and the `.brand` gap drops to `0.5rem`. The pill never wraps, and the topbar stays at `--topbar-h`. |
+
+### 3.4 Status pills in the header
+
+`.badge` base: pill radius, 0.73rem/600, `padding: 0.2rem 0.6rem`, gap 0.35rem, `nowrap`. Badges are token-based everywhere except on the topbar:
+
+| Class | Meaning | On cards and auth pages (token-based) | On `.topbar` (fixed, both themes) | Set by |
+|---|---|---|---|---|
+| `.badge.badge-2fa` | **2FA Enforced** | `--bg-well` fill, `--text-secondary` text, `--rim-side` border, 6px `--gold` dot | `rgba(15,32,62,0.75)` fill, `#a9cdfc` text (9.9:1), `rgba(132,180,245,0.32)` border, `--gold-lacquer-hi` dot | Default markup |
+| `.badge-2fa-off` | **2FA Off (Dev Bypass)** | 12% `--danger` fill, `--danger` text, 45% `--danger` border and dot | `rgba(127,29,29,0.78)` fill, `#fecaca` text, `#f87171` dot | `lib/shell.ts` `renderIdentity()` (from `/me`); `scripts/login.ts` (from auth config) |
+| `.badge.badge-sample` | *Sample data* | Base badge with a dashed border, 0.68rem | n/a | `SampleBadge.astro` |
+
+### 3.5 `/login` and `/invite` header
+
+```html
+<main class="auth-page">              <!-- max-width 460px, margin 8vh auto, 0 1rem gutter -->
+  <div class="card">
+    <div class="auth-page-head">      <!-- flex, space-between, align center, margin-bottom 0.85rem -->
+      <KintsugiLogo size={32} showWordmark badgeText="2FA Enforced" />   <!-- /invite: no badge -->
+      <button id="theme-toggle" class="btn-ceramic">☀ Light</button>
+    </div>
+```
+
+The lockup sits left and the theme toggle right, both vertically centred. In both themes the wordmark and pill MUST pass §3.2 and §3.3. The login submit is `.btn-ceramic.btn-block` (full width, `padding: 0.6rem`). Dev-only hints go in `.auth-footnote`, under a `--rim-side` top border.
+
+---
+
+## 4. Typography and semantic status tokens
+
+### 4.1 Font pairing
+
+- Loaded once in `BaseHead.astro` from Google Fonts: **Plus Jakarta Sans** 500/600/700/800 and **JetBrains Mono** 500/700, `display=swap`, with `preconnect`. Do not add weights or families without updating that URL.
+- **Plus Jakarta Sans (`--font-sans`)** covers all UI: body (`line-height: 1.5`, antialiased), headings, labels, buttons and nav.
+- **JetBrains Mono (`--font-mono`) with `font-variant-numeric: tabular-nums`** covers metrics, filesystem and vault paths, Git revisions and SHAs, image refs, slugs, TOTP fields, timestamps in tables, URIs and CLI snippets. Apply it with `<code>`, `<pre>` or `.mono` (all three get both properties). Examples in use: `#operator-badge.mono`, `#totp.mono`, `#f-slug.mono`, `.container-tile-name`, `#connect-snippet` (a `pre`).
+- Numbers outside mono (stat values, `td.num`, `.stat-item dd`) MUST still set `font-variant-numeric: tabular-nums`, so the digits line up when they refresh.
+
+### 4.2 Type scale (in use; new UI picks from it)
+
+| Role | Size / weight | Class or element |
+|---|---|---|
+| Stat value | 1.75rem / 800 (1.4rem ≤640px) | `.stat-value` |
+| Auth title | 1.1rem | `.auth-title` |
+| Wordmark | 1.05rem / 800, +0.08em | `.brand-wordmark` |
+| Drawer heading | 0.96rem | `.command-drawer-head h3` |
+| Section heading | 0.92rem / 700, +0.02em | `.section-heading` (flex row: title left, actions right) |
+| Nav, table body | 0.86rem / 600 · 0.86rem | `.nav-item` · `table` |
+| Pane title | 0.85rem uppercase, +0.04em, muted | `.pane-title` |
+| Muted copy | 0.83rem, secondary | `.muted` |
+| Button, input | 0.81rem / 600 | `.btn-ceramic`, `input`, `select` |
+| Table header, pill | 0.74rem / 700 | `th`, `.pill` |
+| Meta, detail heading | 0.72rem | `.meta`, `.detail-section h4`, `.palette-heading`, `dt` |
+
+Headings use `.section-heading` and do not rely on browser defaults. `h2` / `h3` / `h4` take whatever size that class gives them.
+
+### 4.3 Status tones
+
+There are two parallel vocabularies, and both map from the same `Tone` (`'ok' | 'warn' | 'fail' | 'neutral'`):
+
+| Tone | Pill (`lib/status.ts` `pill()`) | Stat tile (`lib/dashboard.ts`) | Meaning |
+|---|---|---|---|
+| `ok` | `.pill.pill-ok`: 14% `#34d399` fill, `--ok` text, 30% border | `.ceramic-stat.tone-celadon` | Healthy, passing, aligned, active |
+| `warn` | `.pill.pill-sleep`: 14% `#fbbf24` fill, `--warn` text | `.ceramic-stat.tone-amber` | Drift, starting, sleeping, restarting |
+| `fail` | `.pill.pill-fail`: 14% `#f87171` fill, `--danger` text | `.ceramic-stat.tone-vermilion` | Violation, unhealthy, non-zero exit, disabled |
+| `neutral` | `.pill` (`--rim-side` border only) | plain `.ceramic-stat` | Informational, clean stop |
+
+Rules:
+
+- **Never pick a pill class by hand for a domain state.** Add or reuse a `*Tone()` mapper in `lib/status.ts` (`containerTone`, `findingTone`, `alignmentTone`, `auditActionTone`, …), so the same state always looks the same on every page.
+- Pills carry a word, never colour alone (`Active`, `3 Drift`, `exited (137)`).
+- Pills do not wrap (`white-space: nowrap`). Use them for status and not for actions. Filter toggles are buttons (`data-policy-filter`): the selected one is plain `.btn-ceramic`, the others `.btn-subtle`.
+- *Daylight Washi* text on a white card: `--ok` 5.63:1, `--warn` 5.02:1, `--danger` 6.47:1 (all pass AA).
+- Pill fills and borders are derived from the tone token: `color-mix(in srgb, var(--ok) 14%, transparent)` for the fill and 30% for the border. They follow the theme automatically. Do not hard-code rgba fills.
+
+---
+
+## 5. Shell, modals and responsive rules
+
+### 5.1 `ControlTowerLayout.astro` shell
+
+Every signed-in page renders `<ControlTowerLayout title activePage>` and puts its content in the slot. `initShell()` (`lib/shell.ts`) is the only script that wires the shell. Page scripts render only their own content.
+
+```text
+header.topbar                 sticky top:0, z 40, height var(--topbar-h), glaze gradient (--glaze-mid → --glaze-bot), --rim-top bevel
+  .topbar-left                #mobile-menu-btn.mobile-only (☰) · KintsugiLogo href="/" (§3.1)
+  .topbar-right               #env-filter (moves to #sidebar-controls ≤640px) · .repo-control-group.hide-mobile
+                              (#vscode-root-btn + #host-os-select) · #theme-toggle · #logout-btn (↪)
+#drawer-backdrop.drawer-backdrop   fixed, z 45, rgba(3,7,16,0.68) + blur(3px); .open shows it
+.app-shell                    grid 230px | minmax(0,1fr) (minmax(0,1fr) ≤920px); min-height calc(100vh − var(--topbar-h))
+  aside#app-sidebar.sidebar   --bg-panel
+    .sidebar-top              #sidebar-controls (empty and hidden except on phones) · nav.nav-list > a.nav-item(.active)
+                              · #nav-admin [hidden unless admin]
+    .sidebar-footer           Active Session, #operator-badge.mono
+  main.workspace              max-width 1440px, padding 1.35rem 1.5rem 3rem
+    section#connect-panel.card.command-drawer [hidden]   CLI snippet drawer (lib/drawer.ts)
+    <slot />
+.mobile-dock                  phone-only quick actions (Connect CLI · Logs CLI · VSCode ↗)
+dialog#kintsugi-modal.ceramic-dialog   shared modal (§5.2)
+```
+
+Shell contracts:
+
+- **Topbar** height is fixed by `--topbar-h`: 57px, or 61px at ≤640px so 44px touch targets fit. `.app-shell` `min-height` and the drawer's `top` read the same token, so they can't drift apart. Never let topbar content set its height: add controls only if they fit, otherwise move them to the drawer. Controls inside the topbar use the dark-glaze `select` override (`.topbar select`).
+- **Header controls on phones**: at ≤640px, `lib/shell.ts` moves `#env-filter` into `#sidebar-controls` and puts it back when the screen widens. It is the same element, so its value and listeners stay. A new header control that doesn't fit at 360px follows the same pattern.
+- **Sidebar nav**: each item is a `<a class="nav-item">` with a single-glyph prefix (`⌂ ☸ ▤ ◈ ⚷ ❐ ⚙`). Active = glaze gradient, `--rim-hover` border, `--shadow-btn`. Hover = 16% cobalt tint and `--rim-side` border. A new page adds an `ActivePage` member and a `navItems` entry. Role-gated items start `hidden` and are revealed by `renderIdentity()`. The server enforces access regardless.
+- **`[hidden]` always wins** (`display: none !important`). Toggle visibility with the `hidden` attribute and never with inline `display`.
+- **Drawer (≤920px)**: the sidebar becomes `position: fixed`, 250px wide, `translateX(-105%)`. `#mobile-menu-btn` toggles `.open` on both `#app-sidebar` and `#drawer-backdrop`, and a click on the backdrop closes both. A future close-on-navigate or Escape handler must clear both classes together.
+- **Mobile dock (≤640px)**: fixed bottom bar with `z-index: 38` (under the drawer), `padding-bottom: calc(0.6rem + env(safe-area-inset-bottom))`. `.workspace` reserves `6.75rem` of bottom padding so the dock never covers content. Under Roadmap Item 2, `Logs CLI` goes away, so the dock MUST keep working with a single row.
+
+### 5.2 Native `<dialog class="ceramic-dialog">` conventions
+
+The single shared modal is in the layout:
+
+```html
+<dialog id="kintsugi-modal" class="ceramic-dialog" aria-labelledby="modal-title">
+  <form method="dialog" id="modal-form" class="card modal-card">          <!-- 460px; add .wide for 760px -->
+    <div class="section-heading"><span id="modal-title"></span>
+      <button type="button" id="modal-cancel-x" class="btn-ceramic btn-subtle" aria-label="Close">✕</button></div>
+    <p id="modal-desc" class="muted intro"></p>
+    <div id="modal-fields" class="modal-fields"></div>
+    <div class="btn-row modal-actions">                                    <!-- right-aligned -->
+      <button type="button" id="modal-cancel-btn" class="btn-ceramic btn-subtle">Cancel</button>
+      <button type="submit" id="modal-submit-btn" class="btn-ceramic">Confirm</button></div>
+  </form>
+</dialog>
+```
+
+Rules (as `lib/modal.ts` and `lib/dashboard.ts` implement them):
+
+1. **Every prompt, confirm, notice and form-in-a-popup goes through this dialog**, opened with `dialog.showModal()` (focus trap, top layer, `::backdrop`). `window.prompt/alert/confirm` are banned (§2.3). Do not add more `<dialog>` elements to pages. Reuse `#kintsugi-modal` through a `lib/modal.ts` helper that returns a `Promise`.
+2. Get the elements from `getModalElements()`. Set the title, description, submit label and `fieldsEl` content. Then, in **`cleanup()`**: clear `fieldsEl`, remove any `.wide`, null out `form.onsubmit`, `cancelBtn.onclick`, `closeXBtn.onclick` and `dialog.oncancel`, call `dialog.close()`, and resolve.
+3. **Escape** goes through `dialog.oncancel` with `e.preventDefault()` and then `cleanup(cancelled)`. ✕, Cancel and Escape behave identically.
+4. Focus the first field after `showModal()` (`pathInput.focus(); pathInput.select()`).
+5. Fields use the `.field` pattern (`<label class="field"><span class="muted">Label</span><input …></label>`). Show errors inside the dialog (`.form-error` / `.problem-list`). Never close the dialog to report an error.
+6. Secret input (e.g. `openSecretRotateModal`) is **write-only**: wipe the value from the DOM in `cleanup()`.
+7. Sizes: `.modal-card` is `min(460px, 92vw)`. `.modal-card.wide` is `min(760px, 94vw)` with `max-height: 90vh; overflow-y: auto`. The surface is a `.card` (12px radius, `--shadow-tile`). The dialog adds `0 24px 48px -12px` lift and a `rgba(4,9,18,0.72)` + `blur(4px)` backdrop.
+8. Action order: Cancel (subtle) **left of** the primary submit. A destructive dialog labels its submit with the verb (`Delete user`) and does not use a generic `Confirm`.
+
+### 5.3 Breakpoints
+
+| Width | What changes (current CSS) |
+|---|---|
+| ≤1120px | `.content-split` → 1 column |
+| ≤1100px | `.builder-split.even`, `.composer`, `.details-row` → 1 column |
+| ≤920px | `.app-shell` → 1 column; sidebar becomes the slide-over drawer; `.mobile-only` shows (`inline-flex`); `.hide-mobile` hides; `.sub-split` → 1 column |
+| ≤900px | `.builder-split` → 1 column |
+| **≤640px** (phone) | `--topbar-h` 61px; 2FA pill shrinks to its dot; `#env-filter` moves to the drawer; controls ≥ 44px; inputs 16px; dialog becomes a full-screen sheet; `.workspace` padding `1rem 0.9rem 6.75rem`; `.summary-grid` and `.container-tiles` → 2 columns; `.stat-value` 1.4rem; `.mobile-dock` shown |
+
+New layouts MUST reuse these widths. Do not add new breakpoints.
+
+### 5.4 Phone rules (≤640px): required for new UI (Roadmap Item 9)
+
+1. **No horizontal page scroll** at 360–430px. Grid tracks that can hold a table, code or a long select MUST be `minmax(0, 1fr)`, never `1fr` or `auto`. Today this covers `.app-shell`, `.stack-col` and `.field`.
+2. **Tables collapse into stacked cards.** Each row becomes a `.card`-like block of `th` label / `td` value pairs, with the actions row at the bottom. `.table-wrap` horizontal scroll is the fallback for existing tables only, and is not allowed for new ones (Roadmap Item 9).
+3. **Modals become full-screen sheets** (implemented): `.ceramic-dialog` fills `100% × 100dvh` with no radius. `.modal-card` becomes a full-height flex column, and `.modal-actions` is pinned to the bottom above `env(safe-area-inset-bottom)`.
+4. **Touch targets are at least 44px high** for `.btn-ceramic`, `select`, text inputs and `.nav-item`, and at least 44px wide for icon buttons (☰, ✕, ↪ and every topbar button) (implemented). Chips and pill-as-buttons added later must meet the same rule.
+5. Toolbar controls that do not fit (`#env-filter`, Local Path) fold into the drawer. The topbar holds only ☰, the lockup, the theme toggle and logout.
+6. The template composer and block editor are view-only on phones. **Use template**, container triage, audit inspection, template review and user administration MUST stay fully usable.
+
+---
+
+## 6. Known visual rough edges: acceptance criteria for the Item 11 polish pass
+
+Found by reading the code and by rendering `/login` and `/admin` with Playwright in both themes, at 1280px and at 390px. Contrast ratios are WCAG 2.x. Each item is done when its **Accept** line holds in **both** themes.
+
+**Polish pass status (2026-11-24):**
+
+| Status | Items |
+|---|---|
+| ✅ Fixed | R-01 through R-13 |
+| ❎ Not a bug | R-14: `Save draft` shows only for drafts and `Publish` only for items in review, so the two are never visible together |
+| Open follow-ups | Regenerate `favicon.ico` from the SVG emblem (R-06, a brand decision). Stacked-card tables on phones (§5.4 rule 2, Roadmap Item 9). |
+
+**How it was verified:**
+
+- A Playwright sweep of `/login`, `/`, `/admin`, `/containers`, `/audits`, `/templates` and `/templates/blocks/edit`, in both themes, at 1280, 390 and 360px.
+- It checked for no sideways page scroll, a topbar of exactly `--topbar-h`, every control at least 44px on phones, and no pill wrapping.
+- It also checked the full-screen dialog sheet and the environment filter appearing in the drawer.
+
+The table below keeps the original findings for reference.
+
+| ID | Area | Finding (current) | Accept when |
+|---|---|---|---|
+| **R-01** | Login and invite wordmark, *Daylight Washi* | `.brand-wordmark` is fixed `#f4f8ff`. On the white auth card that is **1.07:1**, and `KINTSUGI` is invisible. | Outside the topbar, the wordmark uses `var(--text-primary)` (16.9:1), e.g. `.auth-page .brand-wordmark { color: var(--text-primary) }`. The topbar keeps `#f4f8ff`. ≥ 4.5:1 in both themes. |
+| **R-02** | Brandmark ↔ 2FA pill spacing (topbar and login) | Emblem→wordmark and wordmark→pill share the same `0.6rem` gap (measured ≈9–10px), so the pill reads as part of the name. In the topbar the pill also sits inside `a.home-link`, which makes it a link to `/`. | Wordmark→pill gap ≥ `0.9rem` and visibly wider than emblem→wordmark. The pill sits outside the home link. All three items stay centred on one axis. |
+| **R-03** | Users & Access **Delete**, *Daylight Washi* (and *Night Kiln*) | `scripts/admin.ts:142` renders `btn-ceramic btn-danger`: red text on cobalt glaze. Light `#b91c1c` on `#2659a3`–`#123161` = **1.07–1.98:1**. Dark `#f87171` on `#1e4b8f` = **3.09:1**. | Destructive buttons render as `btn-ceramic btn-subtle btn-danger` (5.43:1 light, 6.78:1 dark). Hover keeps a red-tinted border rather than the azure rim. A lint or grep check finds no `btn-danger` without `btn-subtle`. |
+| **R-04** | Phone shell overflow (390px) | `.app-shell` at ≤920px is `grid-template-columns: 1fr` (= `minmax(auto, 1fr)`), so wide tables stretch the column and **the whole page scrolls sideways**. The topbar overflows too: `#env-filter`, the theme toggle and logout fall off-screen, and the `2FA Enforced` pill wraps to two lines (43px), which makes the topbar 71px against the drawer's hard-coded `top: 56px`. | At 360/390/430px: `document.documentElement.scrollWidth === innerWidth` on every page. Topbar stays one line and ≤57px high. The pill does not wrap (dot only or hidden). `.app-shell` uses `minmax(0, 1fr)`. The drawer offset matches the real topbar height. |
+| **R-05** | Badges on light surfaces | `.badge` / `.badge-2fa-off` colours are fixed for dark glaze, so they show as dark capsules on the white *Daylight Washi* login card. | Light-theme badge variants (token-based fill, text and border) are used outside the topbar, text ≥ 4.5:1, and the gold or danger dot is kept. |
+| **R-06** | Emblem fidelity | The emblem is `favicon.ico` in an `<img>`, at most 48px, so it is soft on 2× displays. Gold seam values exist only inside the raster. | Vector `KintsugiLogo` (inline SVG): slate upper-left shard, cobalt-navy lower-right shard, diagonal gold fault line using `--gold-lacquer` (`#D8A85A`) / `--gold-lacquer-hi` (`#E8C57E`). Sharp at 32px @2× and readable at 16px. `favicon.ico` regenerated from it. |
+| **R-07** | Card stacking on `/admin` | The three `.card` sections are bare siblings in `<main>` with no gap; their borders touch. | `admin.astro` wraps its sections in `.stack-col` (1.25rem gap), like `audits.astro` and `templates.astro`. No page has bare adjacent cards. |
+| **R-08** | Unstyled `textarea` | Block editor (`#f-description`, `#f-select`), composer (`data-inst-select`) and the modal (`#modal-text`) textareas get browser defaults: white fill in *Night Kiln*, system font, square corners. | `textarea` shares the `input` rule (well, rim, 8px, `--font-sans`; `.mono` respected) and looks the same as inputs in both themes. |
+| **R-09** | Undefined token | `.palette-item { background: var(--surface, transparent) }`: `--surface` does not exist. | Uses `var(--bg-surface)` or `var(--bg-well)` on purpose. No `var(--x)` references a token that is not declared in both theme blocks. |
+| **R-10** | Hard-coded theme colours | `.ceramic-stat.tone-amber` (`#7a5410`, `#4d3407`, `#fcd34d`), `.mobile-dock` (`rgba(9,14,23,0.94)`, a near-black dock in light mode), `pre` (`#060b14` / `#bae6fd` in both themes), `.pill-*` fills (dark-theme rgba). | `--amber-top`, `--amber-bot` and `--amber-text` tokens. The dock uses a canvas-based token (`color-mix` on `--bg-canvas`). `pre` is either deliberately always dark (written down here) or tokenised. Pill fills derive from `color-mix(in srgb, var(--ok) 14%, transparent)`, etc. |
+| **R-11** | Touch targets | `.btn-ceramic`, `input`, `select` and `.nav-item` measure 31–38px high, with no ≤640px override. | At ≤640px every interactive control is ≥ 44px high (and ≥ 44px wide for icon buttons ☰, ✕, ↪). |
+| **R-12** | Keyboard focus | There is no `:focus-visible` style apart from `.link-button`. Focus relies on browser outlines, which are faint on glaze. | One shared `:focus-visible` ring (2px `var(--rim-hover)` with a 2px offset) on buttons, links, inputs, selects, textareas and `.nav-item`. Visible on canvas, cards, wells and glaze in both themes. |
+| **R-13** | Muted text on wells, *Daylight Washi* | `--text-muted` on `--bg-well` = **3.73:1** (e.g. `.stat-item dt`, `th` inside `.label-table`). | Muted text on wells ≥ 4.5:1: use `--text-secondary`, or darken light `--text-muted` to about `#56698a` (4.66:1 on the well). |
+| **R-14** | Duplicate primary buttons | Composer and block-editor headers can show `Save draft` and `Publish` both as plain `.btn-ceramic`. | At most one primary per `.btn-row`. When `Publish` is visible, `Save draft` is subtle. |
+
+### Verification recipe (for the polish pass pull request)
+
+1. `cd portal/ui && npm run dev`, then sign in with the dev TOTP.
+2. Use Playwright (pre-installed Chromium) to screenshot `/login`, `/`, `/containers`, `/audits`, `/secrets`, `/templates`, `/templates/edit`, `/admin` with `localStorage.kintsugi_theme` set to each of `dark` and `light`, at 1280×800 and 390×844.
+3. In the same run, assert R-04 (`scrollWidth`), R-11 (`getBoundingClientRect().height ≥ 44` at 390px) and the contrast pairs in R-01, R-03 and R-13.
+4. Attach the before and after images to the pull request and tick the R-IDs that are fixed.

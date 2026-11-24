@@ -31,9 +31,7 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
     <header class="topbar">
       <div class="topbar-left">
         <button id="mobile-menu-btn" type="button" class="btn-ceramic mobile-only" aria-label="Open navigation menu">☰</button>
-        <a href="/" class="home-link">
-          <KintsugiLogo size={32} showWordmark={true} badgeText="2FA Enforced" />
-        </a>
+        <KintsugiLogo size={32} showWordmark={true} href="/" badgeText="2FA Enforced" />
       </div>
 
       <div class="topbar-right">
@@ -61,13 +59,17 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
 
     <div class="app-shell">
       <aside id="app-sidebar" class="sidebar" aria-label="Primary Navigation">
-        <nav class="nav-list">
-          {navItems.map((item) => (
-            <a href={item.href} class:list={['nav-item', { active: activePage === item.page }]}>{item.label}</a>
-          ))}
-          <!-- Shown to admins by lib/shell.ts; the server enforces access regardless -->
-          <a href="/admin" id="nav-admin" hidden class:list={['nav-item', { active: activePage === 'admin' }]}>⚙ Users &amp; Access</a>
-        </nav>
+        <div class="sidebar-top">
+          <!-- On phones, lib/shell.ts moves header controls (environment filter) in here -->
+          <div id="sidebar-controls" class="sidebar-controls"></div>
+          <nav class="nav-list">
+            {navItems.map((item) => (
+              <a href={item.href} class:list={['nav-item', { active: activePage === item.page }]}>{item.label}</a>
+            ))}
+            <!-- Shown to admins by lib/shell.ts; the server enforces access regardless -->
+            <a href="/admin" id="nav-admin" hidden class:list={['nav-item', { active: activePage === 'admin' }]}>⚙ Users &amp; Access</a>
+          </nav>
+        </div>
 
         <div class="sidebar-footer">
           <div class="session-label">Active Session</div>

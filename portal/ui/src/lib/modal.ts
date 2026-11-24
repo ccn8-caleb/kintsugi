@@ -202,12 +202,16 @@ export function openConfirmModal(opts: {
   description: string;
   confirmLabel: string;
   requireCode: boolean;
+  /** Irreversible action: the submit button is styled as destructive. */
+  danger?: boolean;
 }): Promise<string | null> {
   const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
 
   titleEl.textContent = opts.title;
   descEl.textContent = opts.description;
   submitBtn.textContent = opts.confirmLabel;
+  submitBtn.classList.toggle('btn-subtle', Boolean(opts.danger));
+  submitBtn.classList.toggle('btn-danger', Boolean(opts.danger));
   fieldsEl.innerHTML = opts.requireCode
     ? `
       <label class="field">
@@ -222,6 +226,7 @@ export function openConfirmModal(opts: {
   return new Promise((resolve) => {
     const cleanup = (value: string | null) => {
       fieldsEl.innerHTML = '';
+      submitBtn.classList.remove('btn-subtle', 'btn-danger');
       form.onsubmit = null;
       cancelBtn.onclick = null;
       closeXBtn.onclick = null;

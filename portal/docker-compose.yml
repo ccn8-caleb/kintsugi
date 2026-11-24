@@ -24,6 +24,7 @@ services:
     build:
       context: ..
       dockerfile: portal/Dockerfile
+    image: kintsugi-portal:latest
     container_name: kintsugi-portal
     labels:
       kintsugi.watch: "true"
