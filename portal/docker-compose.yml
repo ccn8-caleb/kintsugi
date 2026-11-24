@@ -7,7 +7,9 @@ services:
       kintsugi.tier: "data"
     environment:
       POSTGRES_USER: kintsugi
-      POSTGRES_PASSWORD: localdevpassword
+      # From portal/.env (gitignored); see .env.example. Use URL-safe characters:
+      # it is also part of the portal's DATABASE_URL below.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in portal/.env}
       POSTGRES_DB: kintsugi_portal
     # Loopback only: `npm run dev` and the tests connect via localhost, the portal
     # container via the Compose network. Never publish the dev password to the LAN.
@@ -51,7 +53,7 @@ services:
         required: false
     environment:
       PORT: "9500"
-      DATABASE_URL: "postgres://kintsugi:localdevpassword@postgres:5432/kintsugi_portal?sslmode=disable"
+      DATABASE_URL: "postgres://kintsugi:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in portal/.env}@postgres:5432/kintsugi_portal?sslmode=disable"
       KINTSUGI_DEV_MODE: "false"
       # The repository checkout, read-only: audit scans read manifests, Terraform
       # and the policy rules (.kintsugi/policies) from it.

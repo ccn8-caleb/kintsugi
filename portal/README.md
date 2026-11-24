@@ -7,8 +7,11 @@ The operator portal: a Go server that serves a JSON API and the Astro UI (embedd
 Requirements: Docker (with Compose), Go 1.26+, Node 22+.
 
 ```sh
+cp .env.example .env    # once: set POSTGRES_PASSWORD (see below)
 npm run dev
 ```
+
+Compose takes the local database's password from `portal/.env` (gitignored), never from `docker-compose.yml`. Dev mode's default `DATABASE_URL` expects `localdevpassword`; with any other password, also set `DATABASE_URL` to match. The password is fixed when the database volume is first created (see the note in `.env.example` to change it later).
 
 This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`. The steps are also separate scripts in [`package.json`](./package.json) (no dependencies to install):
 
@@ -103,7 +106,7 @@ The image is a distroless, non-root static binary listening on port 9500.
 `docker compose --profile container up -d --build` runs it against the local Postgres, **not** in dev mode (no well-known credentials, no 2FA bypass, HTTPS-only cookies):
 
 1. `cp .env.container.example .env.container` and fill it in (`.env.container` is gitignored; only the container reads it, not `npm run dev`). If `ADMIN_EMAIL` is an existing admin, no account is created.
-2. Give it the Docker socket's group, or it can't read containers ("permission denied on the Docker socket"): `echo "DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)" >> .env`. Compose reads `portal/.env` (gitignored) for this; the server doesn't.
+2. Give it the Docker socket's group, or it can't read containers ("permission denied on the Docker socket"): `echo "DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)" >> .env`. Compose reads `portal/.env` (gitignored) for this and for `POSTGRES_PASSWORD`, which also goes into the container's `DATABASE_URL`; the server doesn't read that file.
 3. It joins the external `proxy` network and carries Traefik labels for `https://kintsugi.concatn8.net`; port 9500 is published on 127.0.0.1 only.
 
 It shares the `kintsugi_portal` database with `npm run dev`, which uses the same port, so run one or the other. `npm run dev` stays in dev mode, but only on localhost (see *Run it locally*).
