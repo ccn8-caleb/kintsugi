@@ -76,7 +76,7 @@ sops:
 func TestScanRepository(t *testing.T) {
 	fsys := fstest.MapFS{
 		"apps/shop/compose.yaml":       {Data: []byte(compose)},
-		"apps/shop/.env.example":       {Data: []byte("# comment with = sign in it\nAPI_TOKEN=\nGRAFANA_URL=http://grafana:3000\n# OPTIONAL_KEY=abc\n")},
+		"apps/shop/.env.example":       {Data: []byte("# comment with = sign in it\nAPI_TOKEN=\nGRAFANA_ROOT_URL=http://grafana:3000\n# OPTIONAL_KEY=abc\n")},
 		"gitops/apps/shop.yaml":        {Data: []byte(manifests)},
 		"gitops/apps/secret.sops.yaml": {Data: []byte(sopsFile)},
 		"gitops/helm/values.yaml":      {Data: []byte("x: {{ .Values.y }}\n")},
@@ -118,7 +118,7 @@ func TestScanRepository(t *testing.T) {
 	if s := has("OPTIONAL_KEY", "env-example"); s.Detail == "" || s.Value != "" {
 		t.Errorf("commented-out key = %+v (secret-looking name: value dropped)", s)
 	}
-	if s := has("GRAFANA_URL", "env-example"); s.Value != "http://grafana:3000" {
+	if s := has("GRAFANA_ROOT_URL", "env-example"); s.Value != "http://grafana:3000" {
 		t.Errorf("config value = %+v", s)
 	}
 	has("QUEUE_URL", "compose-environment")

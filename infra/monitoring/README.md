@@ -27,7 +27,7 @@ Sign in at `http://localhost:3300` as `admin`. The dashboards are in the **Kints
 
 Thresholds match Kintsugi's summary cards: storage 80/90%, memory 85/95%, load 1/2 per CPU.
 
-Then point Kintsugi at it: `GRAFANA_URL=http://localhost:3300` in `portal/.env` (the default since this stack was added).
+Then point Kintsugi at it: `GRAFANA_ROOT_URL=http://localhost:3300` in the portal's environment (the default since this stack was added). The portal uses the same variable name as this stack, so one value can serve both.
 
 ## Change the dashboards
 

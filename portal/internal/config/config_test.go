@@ -14,7 +14,7 @@ var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
 	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES",
-	"OIDC_ISSUER_URL", "OIDC_PROVIDERS",
+	"OIDC_ISSUER_URL", "OIDC_PROVIDERS", "GRAFANA_ROOT_URL", "GRAFANA_URL",
 	"SECRETS_BACKEND", "SECRETS_PREFIX", "SECRETS_MAX_AGE_DAYS", "SSM_ENDPOINT", "OPENBAO_ADDR", "OPENBAO_TOKEN", "OPENBAO_TOKEN_FILE", "OPENBAO_MOUNT", "OPENBAO_NAMESPACE",
 }
 
@@ -275,6 +275,24 @@ func TestSecretsStoreSettings(t *testing.T) {
 	for _, bad := range []map[string]string{{"SECRETS_BACKEND": "gcp"}, {"SECRETS_MAX_AGE_DAYS": "0"}, {"SECRETS_MAX_AGE_DAYS": "x"}} {
 		if _, err := load(bad); err == nil {
 			t.Errorf("%v accepted", bad)
+		}
+	}
+}
+
+func TestGrafanaURLName(t *testing.T) {
+	cases := []struct {
+		vars map[string]string
+		want string
+	}{
+		{nil, "http://localhost:3300"},
+		{map[string]string{"GRAFANA_URL": "http://old:3000"}, "http://old:3000"},
+		{map[string]string{"GRAFANA_ROOT_URL": "https://grafana.example", "GRAFANA_URL": "http://old:3000"}, "https://grafana.example"},
+	}
+	for _, c := range cases {
+		setEnv(t, prodEnv(c.vars))
+		cfg, err := load(t)
+		if err != nil || cfg.GrafanaURL != c.want {
+			t.Errorf("%v: %q %v, want %q", c.vars, cfg.GrafanaURL, err, c.want)
 		}
 	}
 }
