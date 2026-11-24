@@ -502,3 +502,12 @@ Data: `GET /api/v1/workloads` (`lib/workloads.ts`, Go `internal/workload`). The 
 - **Privilege badge** (`.privilege-badge`): amber pill with ⚠ and a word (Docker socket, Socket proxy, Host network); the detail is in `title` and the Details modal.
 - **Tiles** (`.workload-tile`): well background, 10px radius, 3px left border in the state tone. Groups and tiles sort problems first. Sparklines (`lib/sparkline.ts`) are 1.5rem tall in `--accent`: CPU from zero with a 5% floor, memory over its own range with a 5% minimum span; dashed rule until two samples exist.
 - **Network map** (`.net-map`, `scripts/views/network.ts`): three columns (entrypoints → networks → containers), laid out deterministically. Column widths come from measuring labels, so names are never cut. Route edges `--accent` 70%; host-port edges dashed `--text-muted`; a route whose container shares no network with Traefik is dashed `--danger`. Containers: tone dot (hollow and dashed when stopped), `--danger` border when failing, amber border and ⚠ when privileged, 50% opacity for unwatched peers. Hover or focus dims everything not connected (`.has-focus` / `.is-lit`). Container nodes are `role="button"` with `tabindex="0"`; Enter or Space opens Details. Wide maps scroll sideways inside `.net-scroll`.
+
+## Policy Studio (Settings → Policies)
+
+`scripts/settings-policies.ts`. A list card (rule, checks summary, environment tag, severity pill, status pill) and an editor card that replaces it in place (`← All rules` returns).
+
+- **Status pills:** Active (ok) · Draft (neutral) · In review (warn) · Approved, not in repo yet (warn); a retirement adds "· retire". A stale change shows the amber `⚠ Edited in repo` badge.
+- **Editor:** fields in an auto-fit grid (`.policy-form`, description full width). Required keys are rows of key / constraint (`any value` · `one of` · `matches pattern`) / allowed values; the constraint type sticks even before values are typed, and saving refuses an empty list or pattern.
+- **Actions** depend on status and role: Dry run (everyone) · Create/Save draft, Submit, Withdraw, Rebase (author or admin) · Approve, Request changes (admin; the note uses `openTextModal`) · Open in VSCode (approved). Destructive ones (`Propose retiring`, `Withdraw`) use `btn-subtle btn-danger`.
+- **Dry run:** repository vs proposed counts as pills, newly failing and no-longer-failing resources, the failing list, scan warnings, and the exact YAML landing writes (`pre.policy-yaml`). When nothing matched, it says so rather than "nothing fails".
