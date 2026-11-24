@@ -1,0 +1,165 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
+)
+
+func policyEntries(t *testing.T, c *client) map[string]map[string]any {
+	t.Helper()
+	r := c.do("GET", "/api/v1/policies", nil)
+	expectStatus(t, "list policies", r, http.StatusOK)
+	out := map[string]map[string]any{}
+	for _, x := range r.Body["rules"].([]any) {
+		e := x.(map[string]any)
+		out[e["id"].(string)] = e
+	}
+	return out
+}
+
+func TestPolicyStudioLifecycle(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	_, _ = env.pool.Exec(ctx, `DELETE FROM policy_rule_changes`)
+	t.Cleanup(func() { _, _ = env.pool.Exec(ctx, `DELETE FROM policy_rule_changes`) })
+	viewer := roleClient(t, env, roleViewer)
+	author := roleClient(t, env, roleOperator)
+	other := roleClient(t, env, roleOperator)
+	admin := env.adminClient()
+
+	entries := policyEntries(t, viewer)
+	if len(entries) < 4 || entries["k8s-workload-labels"]["state"] != "active" {
+		t.Fatalf("entries = %v", entries)
+	}
+
+	def := map[string]any{
+		"id": "k8s-workload-labels", "description": "Workloads declare product and tier", "scope": "k8s_label",
+		"environment": "all", "severity": "block", "enabled": true,
+		"match":   map[string]any{"kinds": []string{"Deployment"}},
+		"require": []map[string]any{{"key": "app.kubernetes.io/part-of"}, {"key": "kintsugi.tier", "oneOf": []string{"app", "data"}}},
+	}
+	create := map[string]any{"action": "upsert", "definition": def}
+	expectStatus(t, "viewer creates", viewer.do("POST", "/api/v1/policy-changes", create), http.StatusForbidden)
+
+	bad := map[string]any{"action": "upsert", "definition": map[string]any{"id": "x", "scope": "nope", "environment": "mars", "severity": "block", "description": "d", "require": []any{}}}
+	r := author.do("POST", "/api/v1/policy-changes", bad)
+	expectStatus(t, "invalid definition", r, http.StatusBadRequest)
+	if !strings.Contains(r.Raw, "scope") || !strings.Contains(r.Raw, "not defined in Settings") {
+		t.Errorf("problems = %s", r.Raw)
+	}
+
+	r = author.do("POST", "/api/v1/policy-changes", create)
+	expectStatus(t, "create", r, http.StatusCreated)
+	id := r.Body["id"].(string)
+	expectStatus(t, "second open change", author.do("POST", "/api/v1/policy-changes", create), http.StatusConflict)
+	if e := policyEntries(t, viewer)["k8s-workload-labels"]; e["state"] != "draft" || e["stale"] != false {
+		t.Errorf("after create = %v", e)
+	}
+
+	// Only the author (or an admin) edits; only admins review.
+	def["description"] = "Workloads must declare product and tier"
+	expectStatus(t, "other operator edits", other.do("PUT", "/api/v1/policy-changes/"+id, map[string]any{"definition": def}), http.StatusForbidden)
+	expectStatus(t, "author edits", author.do("PUT", "/api/v1/policy-changes/"+id, map[string]any{"definition": def}), http.StatusOK)
+	expectStatus(t, "submit", author.do("POST", "/api/v1/policy-changes/"+id+"/submit", nil), http.StatusOK)
+	expectStatus(t, "edit in review", author.do("PUT", "/api/v1/policy-changes/"+id, map[string]any{"definition": def}), http.StatusConflict)
+	expectStatus(t, "operator approves", author.do("POST", "/api/v1/policy-changes/"+id+"/approve", nil), http.StatusForbidden)
+	expectStatus(t, "request changes without note", admin.do("POST", "/api/v1/policy-changes/"+id+"/request-changes", nil), http.StatusBadRequest)
+	expectStatus(t, "request changes", admin.do("POST", "/api/v1/policy-changes/"+id+"/request-changes", map[string]string{"note": "add data tier docs"}), http.StatusOK)
+
+	// Someone edits the rule directly in the repository: the draft is stale and can't be approved until rebased.
+	file := filepath.Join(env.cfg.RepoRoot, audit.PoliciesDir, "k8s-workload-labels.yaml")
+	orig, _ := os.ReadFile(file)
+	if err := os.WriteFile(file, append(orig, []byte("# edited in the repo\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if e := policyEntries(t, viewer)["k8s-workload-labels"]; e["stale"] != true {
+		t.Errorf("should be stale: %v", e)
+	}
+	expectStatus(t, "resubmit", author.do("POST", "/api/v1/policy-changes/"+id+"/submit", nil), http.StatusOK)
+	expectStatus(t, "approve stale", admin.do("POST", "/api/v1/policy-changes/"+id+"/approve", nil), http.StatusConflict)
+	expectStatus(t, "back to draft", admin.do("POST", "/api/v1/policy-changes/"+id+"/request-changes", map[string]string{"note": "rebase"}), http.StatusOK)
+	expectStatus(t, "rebase", author.do("PUT", "/api/v1/policy-changes/"+id, map[string]any{"rebase": true}), http.StatusOK)
+	expectStatus(t, "submit rebased", author.do("POST", "/api/v1/policy-changes/"+id+"/submit", nil), http.StatusOK)
+	r = admin.do("POST", "/api/v1/policy-changes/"+id+"/approve", nil)
+	expectStatus(t, "approve", r, http.StatusOK)
+	if r.Body["reviewedBy"] != testAdminEmail {
+		t.Errorf("approved = %s", r.Raw)
+	}
+	e := policyEntries(t, viewer)["k8s-workload-labels"]
+	if e["state"] != "approved" || e["proposedRevision"] == "" {
+		t.Fatalf("approved entry = %v", e)
+	}
+
+	// The approved YAML lands in the repository: the change closes itself.
+	var rule audit.Rule
+	raw, _ := json.Marshal(def)
+	_ = json.Unmarshal(raw, &rule)
+	yml, err := audit.MarshalRule(rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, yml, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e = policyEntries(t, viewer)["k8s-workload-labels"]
+	if e["state"] != "active" || e["change"] != nil || e["rule"].(map[string]any)["severity"] != "block" {
+		t.Errorf("after landing = %v", e)
+	}
+	list := viewer.do("GET", "/api/v1/policies", nil)
+	if !strings.Contains(list.Raw, `"status":"landed"`) {
+		t.Errorf("recent should include the landed change: %s", list.Raw)
+	}
+
+	// Retiring a rule: a delete change, landed by removing the file.
+	r = author.do("POST", "/api/v1/policy-changes", map[string]any{"action": "delete", "ruleId": "gitops-revision-alignment"})
+	expectStatus(t, "create delete", r, http.StatusCreated)
+	del := r.Body["id"].(string)
+	expectStatus(t, "submit delete", author.do("POST", "/api/v1/policy-changes/"+del+"/submit", nil), http.StatusOK)
+	expectStatus(t, "approve delete", admin.do("POST", "/api/v1/policy-changes/"+del+"/approve", nil), http.StatusOK)
+	removePolicy(t, env, "gitops-revision-alignment")
+	if _, still := policyEntries(t, viewer)["gitops-revision-alignment"]; still {
+		t.Error("a landed delete should leave no entry")
+	}
+	expectStatus(t, "delete of a missing rule", author.do("POST", "/api/v1/policy-changes", map[string]any{"action": "delete", "ruleId": "nope"}), http.StatusBadRequest)
+	expectStatus(t, "unknown change", author.do("POST", "/api/v1/policy-changes/not-a-uuid/submit", nil), http.StatusNotFound)
+}
+
+func TestPolicyDryRun(t *testing.T) {
+	env := newTestEnv(t)
+	viewer := roleClient(t, env, roleViewer)
+	// A manifest in the test repository: one Deployment with a tier outside the allowed list.
+	dir := filepath.Join(env.cfg.RepoRoot, "gitops", "apps")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n  labels:\n    app.kubernetes.io/part-of: shop\n    kintsugi.tier: edge\n"
+	if err := os.WriteFile(filepath.Join(dir, "api.yaml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	def := map[string]any{
+		"id": "k8s-workload-labels", "description": "d", "scope": "k8s_label", "environment": "all", "severity": "block", "enabled": true,
+		"require": []map[string]any{{"key": "app.kubernetes.io/part-of"}, {"key": "kintsugi.tier", "oneOf": []string{"app", "data"}}},
+	}
+	r := viewer.do("POST", "/api/v1/policies/dry-run", map[string]any{"definition": def})
+	expectStatus(t, "dry run", r, http.StatusOK)
+	proposed := r.Body["proposed"].(map[string]any)
+	if proposed["counts"].(map[string]any)["violation"] != float64(1) {
+		t.Errorf("proposed = %v", proposed)
+	}
+	// The repository's version only requires the keys, so the Deployment passed before.
+	if failing, _ := r.Body["newlyFailing"].([]any); len(failing) != 1 || !strings.Contains(failing[0].(string), "api") {
+		t.Errorf("newlyFailing = %v (%s)", r.Body["newlyFailing"], r.Raw)
+	}
+	var n int
+	_ = env.pool.QueryRow(context.Background(), `SELECT COUNT(*) FROM audit_runs WHERE source = 'dry-run'`).Scan(&n)
+	if n != 0 {
+		t.Error("a dry run must not record a run")
+	}
+}
