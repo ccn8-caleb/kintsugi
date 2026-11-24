@@ -48,7 +48,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"errors":         errs,
 		"fleetSnapshots": fleetSnapshots,
 		"auditLogs":      audits,
-		"dockerWatch":    s.docker.Watch(ctx),
+		"dockerWatch":    s.watch(ctx),
 	})
 }
 
@@ -66,7 +66,7 @@ type containersResponse struct {
 // handleContainers returns the containers labelled kintsugi.watch=true and the daemon status.
 func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, containersResponse{
-		WatchReport:         s.docker.Watch(r.Context()),
+		WatchReport:         s.watch(r.Context()),
 		GrafanaDashboardURL: strings.TrimRight(s.cfg.GrafanaURL, "/") + grafanaContainersDashboard,
 	})
 }

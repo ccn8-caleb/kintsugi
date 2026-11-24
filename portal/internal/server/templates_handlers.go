@@ -614,18 +614,22 @@ func (s *Server) policyCheck(ctx context.Context, res templates.Result) (map[str
 			tf[f.Path] = f.Content
 		}
 	}
-	report := audit.ScanFiles(ctx, k8s, tf, previewEnvironment(res.Values), rules)
+	envs, err := s.environments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	report := audit.ScanFiles(ctx, k8s, tf, previewEnvironment(res.Values, envs), rules)
 	return map[string]any{"exitCode": report.ExitCode, "findings": report.Findings, "warnings": report.Warnings}, nil
 }
 
 // previewEnvironment picks which environment's rules apply: a template
-// parameter named "env" if it holds a known environment, else development.
-func previewEnvironment(values map[string]any) string {
-	if env, ok := values["env"].(string); ok {
-		switch env {
-		case "development", "staging", "production":
-			return env
-		}
+// parameter named "env" if it names a configured environment, else the first one.
+func previewEnvironment(values map[string]any, envs EnvironmentSettings) string {
+	if env, ok := values["env"].(string); ok && envs.has(env) {
+		return env
+	}
+	if len(envs.Environments) > 0 {
+		return envs.Environments[0].Slug
 	}
 	return "development"
 }

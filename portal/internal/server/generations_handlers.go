@@ -125,7 +125,8 @@ func (s *Server) generate(w http.ResponseWriter, r *http.Request, t db.Template,
 	if from != nil {
 		meta["regeneratedFrom"] = *from
 	}
-	s.recordAudit(r, user.Email, "template.generate", fmt.Sprintf("%s@v%d", t.Slug, t.Version), previewEnvironment(res.Values), meta)
+	envs, _ := s.environments(r.Context()) // defaults on error; this only labels the audit entry
+	s.recordAudit(r, user.Email, "template.generate", fmt.Sprintf("%s@v%d", t.Slug, t.Version), previewEnvironment(res.Values, envs), meta)
 
 	return generationResponse{
 		Generation:     gen,

@@ -236,7 +236,7 @@ func (c *cardSources) complianceCounts() (db.ComplianceCounts, error) {
 
 func (c *cardSources) containers() docker.WatchReport {
 	if c.watch == nil {
-		w := c.s.docker.Watch(c.ctx)
+		w := c.s.watch(c.ctx)
 		c.watch = &w
 	}
 	return *c.watch
