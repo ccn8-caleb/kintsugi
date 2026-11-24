@@ -36,10 +36,8 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
 
       <div class="topbar-right">
         <select id="env-filter" aria-label="Filter by environment">
+          <!-- The rest come from Settings → Environments (lib/shell.ts) -->
           <option value="all">All Envs</option>
-          <option value="development">Development</option>
-          <option value="staging">Staging</option>
-          <option value="production">Production</option>
         </select>
 
         <!-- Host OS is chosen inside the Local Path pop-up (lib/modal.ts) -->

@@ -31,6 +31,8 @@ export interface WatchedContainer {
   /** Set for exited containers. */
   exitCode?: number;
   composeProject?: string;
+  /** Environment slug from Settings: kintsugi.env label, Compose mapping, or host default ("" = none). */
+  environment: string;
   createdAt?: string;
   ports?: PortMapping[];
   labels?: Record<string, string>;
@@ -254,7 +256,7 @@ export function grafanaContainerLink(dashboardUrl: string, containerName: string
   return `${dashboardUrl}?${new URLSearchParams({ 'var-container': containerName })}`;
 }
 
-/** The environment chosen in the header filter ("all" or an environment name). */
+/** The environment chosen in the header filter ("all" or an environment slug). */
 export function getSelectedEnv(): string {
   return (document.getElementById('env-filter') as HTMLSelectElement | null)?.value ?? 'all';
 }

@@ -86,3 +86,29 @@ test('overview: container icons open their details on /containers', async ({ pag
 
   noErrors();
 });
+
+test('environment filter: options from settings, remembered, filters containers', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.goto('/containers');
+  const filter = page.locator('#env-filter');
+  await expect(filter.locator('option')).toHaveText(['All Envs', 'Development', 'Staging', 'Production']);
+
+  const rows = page.locator('#containers-detail-tbody .link-button');
+  await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
+  test.skip((await rows.count()) === 0, 'needs a running Docker container labelled kintsugi.watch=true');
+
+  // Unlabelled containers fall back to the host default, development.
+  await expect(page.locator('#containers-detail-tbody .env-tag').first()).toHaveText('Development');
+  await page.screenshot({ path: 'test-results/screens/containers-env.png' });
+
+  await filter.selectOption('staging');
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('#containers-detail-tbody')).toContainText('No watched containers in Staging');
+
+  await page.reload();
+  await expect(filter).toHaveValue('staging');
+  await filter.selectOption('all'); // leave the shared browser state clean
+  await expect(rows.first()).toBeVisible();
+  noErrors();
+});

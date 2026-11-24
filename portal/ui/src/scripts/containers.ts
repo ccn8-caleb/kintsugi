@@ -4,11 +4,14 @@ import {
   fetchContainers,
   formatBytes,
   formatPorts,
+  getSelectedEnv,
   grafanaContainerLink,
+  matchesEnv,
   onViewChange,
   type ContainersReport,
   type WatchedContainer,
 } from '../lib/api';
+import { environmentName, envTag } from '../lib/environments';
 import { showCommandDrawer } from '../lib/drawer';
 import { html, setHtml, type SafeHtml } from '../lib/html';
 import { openInfoModal, type InfoModal } from '../lib/modal';
@@ -66,7 +69,7 @@ function row(c: WatchedContainer, r: ContainersReport): SafeHtml {
     <tr>
       <td>
         <button type="button" class="link-button" data-details="${c.name}" title="Show details">${c.name}</button>
-        ${context ? html`<div class="muted meta">${context}</div>` : ''}
+        ${context || c.environment ? html`<div class="muted meta">${envTag(c.environment)}${c.environment && context ? ' · ' : ''}${context}</div>` : ''}
       </td>
       <td class="wrap-cell"><code>${c.image}</code></td>
       <td>
@@ -129,6 +132,7 @@ function containerSection(c: WatchedContainer): SafeHtml {
         ${kv('ID', html`<code>${c.id}</code>`)}
         ${kv('Image', html`<code>${c.image}</code>`)}
         ${kv('Compose project', c.composeProject ? html`<code>${c.composeProject}</code>` : undefined)}
+        ${kv('Environment', c.environment ? envTag(c.environment) : html`<span class="muted">none (set a <code>kintsugi.env</code> label or map its Compose project in Settings)</span>`)}
         ${kv('Tier', c.tier)}
         ${kv('Created', created)}
         ${kv('Health check', c.health ?? 'none')}
@@ -210,7 +214,14 @@ function render(): void {
   message.textContent = connected ? '' : `Can't read containers from Docker (${r.daemon.state}): ${r.daemon.message}`;
 
   const tbody = document.getElementById('containers-detail-tbody')!;
-  if (r.containers.length === 0) {
+  const env = getSelectedEnv();
+  const shown = r.containers.filter((c) => matchesEnv(c, env));
+  if (r.containers.length > 0 && shown.length === 0) {
+    setHtml(
+      tbody,
+      html`<tr><td colspan="6" class="muted">No watched containers in ${environmentName(env)}. ${r.containers.length} in other environments: choose All Envs to see them.</td></tr>`
+    );
+  } else if (r.containers.length === 0) {
     setHtml(
       tbody,
       connected
@@ -218,7 +229,7 @@ function render(): void {
         : html`<tr><td colspan="6" class="muted">Container data unavailable.</td></tr>`
     );
   } else {
-    setHtml(tbody, r.containers.map((c) => row(c, r)));
+    setHtml(tbody, shown.map((c) => row(c, r)));
   }
   refreshDetails(r);
 }
