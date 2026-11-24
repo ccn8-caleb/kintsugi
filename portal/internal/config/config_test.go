@@ -3,6 +3,8 @@ package config
 import (
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ var allVars = []string{
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
 	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES",
 	"OIDC_ISSUER_URL", "OIDC_PROVIDERS",
+	"SECRETS_BACKEND", "SECRETS_PREFIX", "SECRETS_MAX_AGE_DAYS", "SSM_ENDPOINT", "OPENBAO_ADDR", "OPENBAO_TOKEN", "OPENBAO_TOKEN_FILE", "OPENBAO_MOUNT", "OPENBAO_NAMESPACE",
 }
 
 // oidcVars returns the per-provider settings for id with valid defaults.
@@ -242,5 +245,36 @@ func TestTrustedProxies(t *testing.T) {
 	setEnv(t, prodEnv(nil))
 	if cfg, _ := load(t); len(cfg.TrustedProxies) != 0 {
 		t.Errorf("TrustedProxies default = %v, want none", cfg.TrustedProxies)
+	}
+}
+
+func TestSecretsStoreSettings(t *testing.T) {
+	blank := map[string]string{"SECRETS_BACKEND": "", "SECRETS_PREFIX": "", "SECRETS_MAX_AGE_DAYS": "", "SSM_ENDPOINT": "",
+		"OPENBAO_ADDR": "", "OPENBAO_TOKEN": "", "OPENBAO_TOKEN_FILE": "", "OPENBAO_MOUNT": "", "OPENBAO_NAMESPACE": ""}
+	load := func(extra map[string]string) (Config, error) {
+		setEnv(t, prodEnv(merge(blank, extra)))
+		return Load(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}
+	cfg, err := load(nil)
+	if err != nil || cfg.SecretsBackend != "" || cfg.SecretsMaxAgeDays != 90 || cfg.OpenBaoMount != "secret" {
+		t.Fatalf("defaults: %+v %v", cfg, err)
+	}
+	cfg, err = load(map[string]string{"SECRETS_BACKEND": "AWS-SSM", "SECRETS_PREFIX": "/kintsugi/", "SECRETS_MAX_AGE_DAYS": "30"})
+	if err != nil || cfg.SecretsBackend != "aws-ssm" || cfg.SecretsMaxAgeDays != 30 {
+		t.Errorf("ssm: %+v %v", cfg, err)
+	}
+	if _, err := load(map[string]string{"SECRETS_BACKEND": "openbao"}); err == nil || !strings.Contains(err.Error(), "OPENBAO_ADDR") {
+		t.Errorf("openbao without address: %v", err)
+	}
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	_ = os.WriteFile(tokenFile, []byte("s.fromfile\n"), 0o600)
+	cfg, err = load(map[string]string{"SECRETS_BACKEND": "vault", "OPENBAO_ADDR": "https://bao.example", "OPENBAO_TOKEN_FILE": tokenFile})
+	if err != nil || cfg.SecretsBackend != "openbao" || cfg.OpenBaoToken != "s.fromfile" {
+		t.Errorf("openbao from file: %+v %v", cfg, err)
+	}
+	for _, bad := range []map[string]string{{"SECRETS_BACKEND": "gcp"}, {"SECRETS_MAX_AGE_DAYS": "0"}, {"SECRETS_MAX_AGE_DAYS": "x"}} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
 	}
 }
