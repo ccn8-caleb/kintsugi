@@ -44,8 +44,8 @@ path "secret/metadata/kintsugi" { capabilities = ["list", "read"] }
 path "secret/metadata/kintsugi/*" { capabilities = ["list", "read"] }
 `
 
-// Development secrets for -seed: paths the repository declares, plus one it
-// doesn't, so every finding has an example. Values are random.
+// Development placeholders for -seed: the secrets the repository declares.
+// Values are random; replace them with real ones as needed.
 var seeds = []string{
 	"portal/ADMIN_PASSWORD",
 	"portal/ADMIN_TOTP_SECRET",
@@ -58,7 +58,6 @@ var seeds = []string{
 	"monitoring/GRAFANA_OAUTH_CLIENT_SECRET",
 	"monitoring/GF_SECURITY_ADMIN_PASSWORD",
 	"monitoring/GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET",
-	"legacy/OLD_WEBHOOK_TOKEN",
 }
 
 func main() {
