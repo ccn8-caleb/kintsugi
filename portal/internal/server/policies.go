@@ -6,12 +6,15 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -381,4 +384,59 @@ func (s *Server) handlePolicyDryRun(w http.ResponseWriter, r *http.Request) {
 		out["newlyFailing"], out["fixed"] = newlyFailing, fixed
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handlePolicyChangeLand prepares an approved change for the VSCode bridge:
+// the rule's YAML (or its deletion) as a one-file generation. The link it
+// returns writes the file into the user's checkout; they commit it. The change
+// closes itself once the repository the portal scans contains the result.
+func (s *Server) handlePolicyChangeLand(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.loadChange(w, r)
+	if !ok {
+		return
+	}
+	if c.Status != db.ChangeApproved {
+		writeError(w, http.StatusConflict, "only approved changes can be landed")
+		return
+	}
+	path := audit.PoliciesDir + "/" + c.RuleID + ".yaml"
+	file := db.GeneratedFile{Path: path, Format: "yaml"}
+	content := ""
+	if c.Action == "delete" {
+		file.Delete = true
+	} else {
+		var rule audit.Rule
+		if err := json.Unmarshal(c.Definition, &rule); err != nil {
+			s.serverError(w, "decode policy change", err)
+			return
+		}
+		raw, err := audit.MarshalRule(rule)
+		if err != nil {
+			s.serverError(w, "render policy rule", err)
+			return
+		}
+		content = string(raw)
+	}
+	sum := sha256.Sum256([]byte(content))
+	file.SHA256, file.Size = hex.EncodeToString(sum[:]), len(content)
+	user := userFrom(r)
+	g, token, err := s.store.CreateGeneration(r.Context(), db.NewGeneration{
+		PolicyChangeID: c.ID,
+		Files:          []db.GeneratedFile{file},
+		Contents:       []db.FileContent{{Path: path, Content: content}},
+		CreatedBy:      user.Email,
+	}, generationTokenTTL, generationContentsTTL)
+	if err != nil {
+		s.serverError(w, "create policy generation", err)
+		return
+	}
+	s.recordAudit(r, user.Email, "policy.change.land", c.RuleID, allEnvironments, map[string]any{"change": c.ID, "generation": g.ID})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"generation":     g,
+		"applyLink":      fmt.Sprintf("%s?generation=%s&token=%s", extensionApplyURI, g.ID, token),
+		"tokenExpiresAt": time.Now().Add(generationTokenTTL),
+		"path":           path,
+		"content":        content,
+		"delete":         file.Delete,
+	})
 }

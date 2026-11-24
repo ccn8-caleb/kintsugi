@@ -259,8 +259,12 @@ func (s *Server) handleRegenerate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if orig.Kind != "template" || orig.TemplateID == nil {
+		writeError(w, http.StatusBadRequest, "only template generations can be generated again")
+		return
+	}
 	// The exact version used before, even if it has since been deprecated.
-	t, err := s.store.GetTemplate(r.Context(), orig.TemplateID)
+	t, err := s.store.GetTemplate(r.Context(), *orig.TemplateID)
 	if err != nil {
 		s.serverError(w, "load template", err)
 		return
@@ -384,8 +388,13 @@ func (s *Server) handleGenerationApplied(w http.ResponseWriter, r *http.Request)
 		s.serverError(w, "record generation applied", err)
 		return
 	}
-	s.recordAudit(r, g.CreatedBy, "template.applied", fmt.Sprintf("%s@v%d", g.TemplateSlug, g.TemplateVersion), "all",
-		map[string]any{"generation": g.ID, "written": len(req.Written), "skipped": len(req.Skipped), "via": "vscode"})
+	if g.Kind == "policy" {
+		s.recordAudit(r, g.CreatedBy, "policy.change.applied", g.TemplateSlug, "all",
+			map[string]any{"generation": g.ID, "change": g.PolicyChangeID, "written": len(req.Written), "skipped": len(req.Skipped), "via": "vscode"})
+	} else {
+		s.recordAudit(r, g.CreatedBy, "template.applied", fmt.Sprintf("%s@v%d", g.TemplateSlug, g.TemplateVersion), "all",
+			map[string]any{"generation": g.ID, "written": len(req.Written), "skipped": len(req.Skipped), "via": "vscode"})
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "recorded"})
 }
 

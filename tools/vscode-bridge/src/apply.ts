@@ -5,7 +5,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { resolveInRepo } from './paths';
-import { fetchGeneration, parseApplyQuery, portalBaseUrl, PortalError, reportApplied } from './portal';
+import { fetchGeneration, generationLabel, parseApplyQuery, portalBaseUrl, PortalError, reportApplied } from './portal';
 import { classify, summarize, type Change } from './review';
 
 /** Scheme of the read-only documents that show generated content in diffs. */
@@ -66,7 +66,9 @@ async function apply(uri: vscode.Uri): Promise<void> {
     () => fetchGeneration(base, id, token),
   );
   const g = fetched.generation;
-  const label = `${g.templateName} v${g.templateVersion}`;
+  const label = generationLabel(g);
+  // A policy change was reviewed and approved in the portal, so its files start ticked.
+  const reviewed = g.kind === 'policy';
   const allPaths = fetched.files.map((f) => f.path);
 
   // The token is spent now; whatever happens next, tell the portal.
@@ -94,7 +96,7 @@ async function apply(uri: vscode.Uri): Promise<void> {
       return;
     }
 
-    const chosen = await review(id, label, folder, pending, unchanged, targets);
+    const chosen = await review(id, label, folder, pending, unchanged, targets, reviewed);
     const selected = pending.filter((c) => chosen?.has(c.path));
     if (!chosen || selected.length === 0) {
       await report([], allPaths);
@@ -103,12 +105,18 @@ async function apply(uri: vscode.Uri): Promise<void> {
     }
 
     const overwrites = selected.filter((c) => c.status === 'changed').length;
+    const deletes = selected.filter((c) => c.status === 'deleted').length;
+    const writes = selected.length - deletes;
+    const what = [
+      writes > 0 ? `write ${writes} file${writes === 1 ? '' : 's'}` : '',
+      deletes > 0 ? `delete ${deletes} file${deletes === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(' and ');
     const confirm = await vscode.window.showWarningMessage(
-      `Write ${selected.length} file${selected.length === 1 ? '' : 's'} from ${label} into "${folder.name}"?`,
+      `${what[0].toUpperCase()}${what.slice(1)} from ${label} in "${folder.name}"?`,
       {
         modal: true,
         detail: (overwrites > 0 ? `${overwrites} existing file${overwrites === 1 ? ' is' : 's are'} overwritten. ` : '') +
-          'Edit › Undo reverts the whole change.',
+          'Edit › Undo reverts the whole change.' + (reviewed ? ' Commit the result so the portal sees it.' : ''),
       },
       'Write files',
     );
@@ -123,18 +131,19 @@ async function apply(uri: vscode.Uri): Promise<void> {
     await report(written, skipped);
     reported = true;
 
-    const first = vscode.Uri.file(targets.get(written[0])!);
+    const firstWritten = selected.find((c) => c.status !== 'deleted');
     const open = await vscode.window.showInformationMessage(
-      `Kintsugi: wrote ${written.length} file${written.length === 1 ? '' : 's'} from ${label}. Edit › Undo reverts them.`,
-      'Open',
+      `Kintsugi: applied ${written.length} file change${written.length === 1 ? '' : 's'} from ${label}. Edit › Undo reverts them.` +
+        (reviewed ? ' Commit them so the portal picks the change up.' : ''),
+      ...(firstWritten ? ['Open'] : []),
     );
-    if (open === 'Open') await vscode.window.showTextDocument(first);
+    if (open === 'Open' && firstWritten) await vscode.window.showTextDocument(vscode.Uri.file(targets.get(firstWritten.path)!));
   } finally {
     if (!reported) await report([], allPaths);
   }
 }
 
-/** Lets the user tick files (new: ticked, changed: unticked) and open diffs. Undefined = cancelled. */
+/** Lets the user tick files (new: ticked, changed: unticked; all ticked for a reviewed policy change) and open diffs. Undefined = cancelled. */
 async function review(
   id: string,
   label: string,
@@ -142,6 +151,7 @@ async function review(
   pending: Change[],
   unchanged: number,
   targets: Map<string, string>,
+  reviewed = false,
 ): Promise<Set<string> | undefined> {
   const qp = vscode.window.createQuickPick<Item>();
   qp.canSelectMany = true;
@@ -150,15 +160,17 @@ async function review(
   qp.placeholder =
     'Tick the files to write, then press Enter. Changed files are only overwritten if ticked.' +
     (unchanged > 0 ? ` (${unchanged} unchanged file${unchanged === 1 ? '' : 's'} not shown)` : '');
-  const items: Item[] = pending.map((c) => ({
-    label: c.path,
-    description: c.status === 'new' ? 'new file' : 'changed: overwrites your version',
-    iconPath: new vscode.ThemeIcon(c.status === 'new' ? 'new-file' : 'diff-modified'),
-    buttons: [{ iconPath: new vscode.ThemeIcon('diff'), tooltip: c.status === 'new' ? 'Preview' : 'Compare with the current file' }],
-    change: c,
-  }));
+  const describe: Record<Exclude<Change['status'], 'unchanged'>, [string, string, string]> = {
+    new: ['new file', 'new-file', 'Preview'],
+    changed: ['changed: overwrites your version', 'diff-modified', 'Compare with the current file'],
+    deleted: ['deletes this file', 'trash', 'Show the file to be deleted'],
+  };
+  const items: Item[] = pending.map((c) => {
+    const [description, icon, tooltip] = describe[c.status as Exclude<Change['status'], 'unchanged'>];
+    return { label: c.path, description, iconPath: new vscode.ThemeIcon(icon), buttons: [{ iconPath: new vscode.ThemeIcon('diff'), tooltip }], change: c };
+  });
   qp.items = items;
-  qp.selectedItems = items.filter((i) => i.change.status === 'new');
+  qp.selectedItems = items.filter((i) => reviewed || i.change.status === 'new');
 
   return new Promise((resolve) => {
     let done = false;
@@ -181,6 +193,8 @@ async function showDiff(id: string, c: Change, target: string): Promise<void> {
   const options = { preview: true, preserveFocus: true };
   if (c.status === 'new') {
     await vscode.commands.executeCommand('vscode.open', right, options);
+  } else if (c.status === 'deleted') {
+    await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(target), options);
   } else {
     await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(target), right, `${c.path} (current ↔ generated)`, options);
   }
@@ -195,6 +209,8 @@ async function write(label: string, selected: Change[], targets: Map<string, str
     const uri = vscode.Uri.file(targets.get(c.path)!);
     if (c.status === 'new') {
       edit.createFile(uri, { contents: Buffer.from(c.content, 'utf8') }, meta);
+    } else if (c.status === 'deleted') {
+      edit.deleteFile(uri, { ignoreIfNotExists: true }, meta);
     } else {
       const doc = await vscode.workspace.openTextDocument(uri);
       edit.replace(uri, new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), c.content, meta);

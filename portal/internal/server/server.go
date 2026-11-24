@@ -103,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/policy-changes/{id}/withdraw", s.requireRole(roleOperator, s.policyTransition("withdraw")))
 	mux.HandleFunc("POST /api/v1/policy-changes/{id}/approve", s.requireRole(roleAdmin, s.policyTransition("approve")))
 	mux.HandleFunc("POST /api/v1/policy-changes/{id}/request-changes", s.requireRole(roleAdmin, s.policyTransition("request-changes")))
+	mux.HandleFunc("POST /api/v1/policy-changes/{id}/land", s.requireRole(roleOperator, s.handlePolicyChangeLand))
 	mux.HandleFunc("GET /api/v1/audit/findings", s.requireRole(roleViewer, s.handleAuditFindings))
 	mux.HandleFunc("GET /api/v1/audit/log", s.requireRole(roleViewer, s.handleAuditLog))
 

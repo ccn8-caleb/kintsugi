@@ -163,3 +163,70 @@ func TestPolicyDryRun(t *testing.T) {
 		t.Error("a dry run must not record a run")
 	}
 }
+
+func TestPolicyChangeLanding(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	_, _ = env.pool.Exec(ctx, `DELETE FROM policy_rule_changes`)
+	t.Cleanup(func() { _, _ = env.pool.Exec(ctx, `DELETE FROM policy_rule_changes`) })
+	author := roleClient(t, env, roleOperator)
+	admin := env.adminClient()
+
+	approve := func(body map[string]any) string {
+		r := author.do("POST", "/api/v1/policy-changes", body)
+		expectStatus(t, "create", r, http.StatusCreated)
+		id := r.Body["id"].(string)
+		expectStatus(t, "submit", author.do("POST", "/api/v1/policy-changes/"+id+"/submit", nil), http.StatusOK)
+		expectStatus(t, "approve", admin.do("POST", "/api/v1/policy-changes/"+id+"/approve", nil), http.StatusOK)
+		return id
+	}
+	def := map[string]any{"id": "new-rule", "description": "d", "scope": "docker_label", "environment": "all", "severity": "warn",
+		"require": []map[string]any{{"key": "kintsugi.tier", "oneOf": []string{"app"}}}}
+	id := approve(map[string]any{"action": "upsert", "definition": def})
+
+	r := author.do("POST", "/api/v1/policy-changes/"+id+"/land", nil)
+	expectStatus(t, "land", r, http.StatusCreated)
+	link := r.Body["applyLink"].(string)
+	if !strings.HasPrefix(link, "vscode://concatn8.kintsugi-bridge/apply?generation=") || r.Body["path"] != ".kintsugi/policies/new-rule.yaml" {
+		t.Errorf("land = %s", r.Raw)
+	}
+	gen := r.Body["generation"].(map[string]any)
+	if gen["kind"] != "policy" || gen["title"] != "Policy change: new-rule" {
+		t.Errorf("generation = %v", gen)
+	}
+
+	// The extension's side: fetch with the one-time token, then report.
+	token := link[strings.Index(link, "token=")+len("token="):]
+	ext := env.client()
+	files := ext.do("GET", "/api/v1/generations/"+gen["id"].(string)+"/files", nil, "Authorization", "Bearer "+token)
+	expectStatus(t, "fetch", files, http.StatusOK)
+	got := files.Body["files"].([]any)[0].(map[string]any)
+	if rule, problems := audit.ParseRule("new-rule.yaml", []byte(got["content"].(string))); len(problems) > 0 || rule.Require[0].OneOf[0] != "app" {
+		t.Errorf("landed YAML does not parse back: %v\n%s", problems, got["content"])
+	}
+	expectStatus(t, "applied", ext.do("POST", "/api/v1/generations/"+gen["id"].(string)+"/applied",
+		map[string]any{"written": []string{".kintsugi/policies/new-rule.yaml"}}, "Authorization", "Bearer "+token), http.StatusOK)
+
+	// Once committed (here: written) into the scanned repository, the change has landed.
+	if err := os.WriteFile(filepath.Join(env.cfg.RepoRoot, audit.PoliciesDir, "new-rule.yaml"), []byte(got["content"].(string)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if e := policyEntries(t, author)["new-rule"]; e["state"] != "active" {
+		t.Errorf("after landing = %v", e)
+	}
+
+	// A retirement lands as a deletion.
+	del := approve(map[string]any{"action": "delete", "ruleId": "docker-watch-labels"})
+	r = author.do("POST", "/api/v1/policy-changes/"+del+"/land", nil)
+	expectStatus(t, "land delete", r, http.StatusCreated)
+	if r.Body["delete"] != true || r.Body["generation"].(map[string]any)["files"].([]any)[0].(map[string]any)["delete"] != true {
+		t.Errorf("delete land = %s", r.Raw)
+	}
+
+	// Drafts can't be landed; template generation lists don't show policy changes.
+	draft := author.do("POST", "/api/v1/policy-changes", map[string]any{"action": "delete", "ruleId": "tf-required-tags"})
+	expectStatus(t, "land a draft", author.do("POST", "/api/v1/policy-changes/"+draft.Body["id"].(string)+"/land", nil), http.StatusConflict)
+	if list := author.do("GET", "/api/v1/generations", nil); strings.Contains(list.Raw, `"kind":"policy"`) {
+		t.Errorf("template generations list shows policy changes: %s", list.Raw)
+	}
+}

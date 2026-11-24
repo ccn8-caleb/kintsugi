@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
-import { fetchGeneration, parseApplyQuery, PortalError, portalBaseUrl, reportApplied } from '../portal';
+import { fetchGeneration, generationLabel, parseApplyQuery, PortalError, portalBaseUrl, reportApplied } from '../portal';
 
 const ID = '3f2b8c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b';
 const TOKEN = 'ab'.repeat(24);
@@ -145,4 +145,10 @@ test('parseApplyQuery needs a generation ID and a full token', () => {
   for (const bad of ['', `generation=${ID}`, `token=${TOKEN}`, `generation=x&token=${TOKEN}`, `generation=${ID}&token=short`]) {
     assert.throws(() => parseApplyQuery(bad), PortalError, bad);
   }
+});
+
+test('generationLabel prefers the portal title, else template name and version', () => {
+  const base = { id: 'x', templateSlug: 's', templateName: 'Web service', templateVersion: 3, createdBy: 'a' };
+  assert.equal(generationLabel(base), 'Web service v3');
+  assert.equal(generationLabel({ ...base, kind: 'policy', title: 'Policy change: tf-required-tags' }), 'Policy change: tf-required-tags');
 });

@@ -23,3 +23,20 @@ test('classify marks new, changed and unchanged files', async () => {
     skipped: ['same.yaml', 'edited.yaml'],
   });
 });
+
+test('classify: a file marked for deletion is deleted if present, unchanged if already gone', async () => {
+  const files = [
+    { path: '.kintsugi/policies/old.yaml', format: 'yaml', sha256: '', size: 0, content: '', delete: true },
+    { path: '.kintsugi/policies/gone.yaml', format: 'yaml', sha256: '', size: 0, content: '', delete: true },
+  ];
+  const repo: Record<string, string> = { '.kintsugi/policies/old.yaml': 'id: old\n' };
+  const changes = await classify(files, async (p) => repo[p]);
+  assert.deepEqual(
+    changes.map((c) => c.status),
+    ['deleted', 'unchanged'],
+  );
+  assert.deepEqual(summarize(changes, new Set(['.kintsugi/policies/old.yaml'])), {
+    written: ['.kintsugi/policies/old.yaml'],
+    skipped: ['.kintsugi/policies/gone.yaml'],
+  });
+});
