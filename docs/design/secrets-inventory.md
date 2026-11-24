@@ -35,6 +35,19 @@ Items are matched by **store path** when the repository names one (`ExternalSecr
 | **Rotation due** | Store entry unchanged for more than `SECRETS_MAX_AGE_DAYS` |
 | **Hard-coded** | A secret written as a literal value in the repository (Compose `environment:`, a plain Kubernetes `Secret`) |
 
+## 2a. Where each item should live
+
+Every item also gets a suggested **placement** with a reason ([`config-placement.md`](../config-placement.md) explains the rules for readers):
+
+| Placement | Rule |
+|---|---|
+| `store` | every secret |
+| `shared` | a config declared under the same name by more than one project |
+| `environment` | a config whose name ends like an address or identity (`_URL`, `_HOST`, `_ADDR`, `_ISSUER_URL`, `_CLIENT_ID`, `_EMAIL`, `_GID`…) |
+| `git` | everything else, including wiring (values built only from `${…}`) |
+
+The Configs table is grouped by placement. It is advisory: no finding is raised for a config in a different place.
+
 ## 3. Configuration (environment variables)
 
 | Variable | Meaning |

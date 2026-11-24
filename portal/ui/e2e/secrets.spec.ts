@@ -16,11 +16,15 @@ test('configs & secrets: repository and runtime inventory, no values', async ({ 
   await expect(page.locator('body')).not.toContainText('localdevpassword');
 
   // A config shows its repository value.
-  await expect(page.locator('#configs-tbody tr', { hasText: 'POSTGRES_DB' })).toContainText('kintsugi_portal');
+  await expect(page.locator('[data-group="git"] tr', { hasText: 'POSTGRES_DB' })).toContainText('kintsugi_portal');
+  // Configs are grouped by where they should live.
+  await expect(page.locator('[data-group="environment"] tr', { hasText: 'PUBLIC_URL' })).toBeVisible();
+  await expect(page.locator('[data-group="shared"]')).toContainText('GRAFANA_ROOT_URL');
+  await expect(page.locator('#secrets-tbody tr', { hasText: 'POSTGRES_DB' })).toHaveCount(0);
 
   // Filters and search.
   await page.click('[data-filter="attention"]');
-  await expect(page.locator('#configs-tbody')).toContainText('Nothing matches');
+  await expect(page.locator('#configs-groups')).toContainText('Nothing matches');
   await page.click('[data-filter="all"]');
   await page.fill('#secrets-search', 'OIDC_MICROSOFT');
   await expect(page.locator('#secrets-tbody tr')).toHaveCount(1);
@@ -31,6 +35,7 @@ test('configs & secrets: repository and runtime inventory, no values', async ({ 
   await expect(page.locator('#kintsugi-modal')).toContainText('portal/docker-compose.yml');
   await expect(page.locator('#kintsugi-modal')).toContainText('portal/.env.example');
   await expect(page.locator('#kintsugi-modal')).not.toContainText('value written here');
+  await expect(page.locator('#kintsugi-modal')).toContainText('Should live: in the secret store');
   await page.screenshot({ path: 'test-results/screens/secrets-details.png' });
   await page.keyboard.press('Escape');
   await page.screenshot({ path: 'test-results/screens/secrets.png', fullPage: true });
