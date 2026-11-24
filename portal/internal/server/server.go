@@ -122,6 +122,9 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST "+kind.path+"/{id}/publish", s.requireRole(roleAdmin, s.transition(kind.name, "publish")))
 		mux.HandleFunc("POST "+kind.path+"/{id}/request-changes", s.requireRole(roleAdmin, s.transition(kind.name, "request-changes")))
 		mux.HandleFunc("POST "+kind.path+"/{id}/deprecate", s.requireRole(roleAdmin, s.transition(kind.name, "deprecate")))
+		mux.HandleFunc("DELETE "+kind.path+"/{id}", s.requireRole(roleOperator, s.handleCatalogDelete(kind.name)))
+		mux.HandleFunc("POST "+kind.path+"/{id}/hide", s.requireRole(roleAdmin, s.handleCatalogHide(kind.name, true)))
+		mux.HandleFunc("POST "+kind.path+"/{id}/unhide", s.requireRole(roleAdmin, s.handleCatalogHide(kind.name, false)))
 	}
 	mux.HandleFunc("GET /api/v1/template-blocks", s.requireRole(roleViewer, s.handleListBlocks))
 	mux.HandleFunc("GET /api/v1/template-blocks/{id}", s.requireRole(roleViewer, s.handleGetBlock))

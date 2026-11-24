@@ -19,7 +19,7 @@
 | 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 ✅ |
 | 8 | Settings page: Users & Access, environments, branding, rules… | Administration | Phase 2 ✅ (rules: Phase 4) |
 | 9 | Usable on mobile, with few limitations | Whole app | Phase 3–6 |
-| 10 | Revisiting Auditing (unified rule builder + VSCode sync) | Audit | Phase 4 |
+| 10 | Revisiting Auditing (unified rule builder + VSCode sync) | Audit | Phase 4 ✅ |
 | 11 | Visual Gloss & Visual Expectations Spec | UI/UX | Phase 1 ✅ & 6 |
 
 ---
@@ -131,7 +131,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 10. Revisiting Auditing
 
-* **Today:** Audits can be triggered, viewed, and tracked historically, but rule definitions are static or SQL-seeded.
+* **Done (2026-11-24):** see [`policy-studio.md`](./policy-studio.md). Rules are `.kintsugi/policies/*.yaml` in the repository (with a JSON Schema), read identically by portal scans and `kintsugi-audit`; value constraints and a resource matcher; Settings → Policies drafts, reviews (operators draft, admins approve), dry-runs and lands changes through the VSCode bridge. Template and block versions can be deleted or hidden (§6).
 * **Direction:** Consolidate **Audit Rules** onto the exact same compositional block/rule model used by the **Template Builder**:
   * Represent rules as structured definitions (scope, resource matcher, required labels/tags/constraints, severity) editable in a visual **Policy Studio** in Settings with a live dry-run preview against current inventory.
   * Support exporting/importing rule definitions as declarative YAML (`.kintsugi/policies/*.yaml`) so rules can also be authored in VSCode with schema validation and run identically via `kintsugi-audit`.

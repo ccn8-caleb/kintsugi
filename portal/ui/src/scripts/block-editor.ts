@@ -1,5 +1,6 @@
 // portal/ui/src/scripts/block-editor.ts — create and edit template blocks.
 import { fetchMe, type Operator } from '../lib/api';
+import { bindVersionAdmin, syncVersionAdmin } from '../lib/catalog-admin';
 import {
   CATEGORIES,
   FORMATS,
@@ -140,6 +141,8 @@ function renderHeader(): void {
   $('publish-btn').hidden = !(admin && block?.status === 'in_review');
   $('request-changes-btn').hidden = !(admin && block?.status === 'in_review');
   $('new-version-btn').hidden = !(block && (block.status === 'published' || block.status === 'deprecated'));
+  syncVersionAdmin(block, me);
+  if (block?.hiddenAt) $('block-status').insertAdjacentHTML('beforeend', ' <span class="pill" title="Hidden from the library and pickers">hidden</span>');
   input('f-slug').disabled = Boolean(block);
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('#block-form input, #block-form select, #block-form textarea')
     .forEach((el) => {
@@ -309,6 +312,7 @@ async function main(): Promise<void> {
     placement: { mode: 'document' }, requires: [], parametersSchema: { properties: {}, required: [] },
   });
   renderHeader();
+  bindVersionAdmin('block', () => block, (m) => showErrors(m), () => window.location.reload());
   changed();
   dirty = false;
   $<HTMLFieldSetElement>('block-fields').disabled = false; // disabled until loaded, so early typing isn't overwritten

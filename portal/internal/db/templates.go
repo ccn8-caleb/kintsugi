@@ -38,6 +38,8 @@ type CatalogMeta struct {
 	PublishedAt *time.Time `json:"publishedAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`
+	// HiddenAt: left out of the library and pickers, still readable by id.
+	HiddenAt *time.Time `json:"hiddenAt,omitempty"`
 }
 
 // TemplateBlock is one version of a block. Schema and placement are kept as
@@ -68,14 +70,14 @@ type catalogTable struct {
 
 var (
 	blocksTable = catalogTable{"template_blocks", `id, slug, version, name, COALESCE(description, ''), status, review_note, created_by,
-		reviewed_by, published_at, created_at, updated_at, category, format, body, placement, requires, parameters_schema`}
+		reviewed_by, published_at, created_at, updated_at, hidden_at, category, format, body, placement, requires, parameters_schema`}
 	templatesTable = catalogTable{"templates", `id, slug, version, name, description, status, review_note, created_by,
-		reviewed_by, published_at, created_at, updated_at, parameters_schema, composition, example_values`}
+		reviewed_by, published_at, created_at, updated_at, hidden_at, parameters_schema, composition, example_values`}
 )
 
 func scanMeta(m *CatalogMeta) []any {
 	return []any{&m.ID, &m.Slug, &m.Version, &m.Name, &m.Description, &m.Status, &m.ReviewNote, &m.CreatedBy,
-		&m.ReviewedBy, &m.PublishedAt, &m.CreatedAt, &m.UpdatedAt}
+		&m.ReviewedBy, &m.PublishedAt, &m.CreatedAt, &m.UpdatedAt, &m.HiddenAt}
 }
 
 func scanBlock(row pgx.Row) (TemplateBlock, error) {
@@ -252,7 +254,7 @@ func (s *Store) Transition(ctx context.Context, kind, id string, from []string, 
 			updated_at = NOW()
 		WHERE id = $1 AND status = ANY($2)
 		RETURNING id, slug, version, name, COALESCE(description, ''), status, review_note, created_by,
-		          reviewed_by, published_at, created_at, updated_at`, table.name),
+		          reviewed_by, published_at, created_at, updated_at, hidden_at`, table.name),
 		id, from, to, actor, note).Scan(scanMeta(&m)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, getErr := s.statusOf(ctx, table, id); getErr != nil {
@@ -317,4 +319,64 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// ---- Delete and hide (docs/design/policy-studio.md §6) ---------------------
+
+// CatalogUsage says what still refers to a version.
+type CatalogUsage struct {
+	Generations int `json:"generations"` // template versions: generations made from it
+	PinnedBy    int `json:"pinnedBy"`    // block versions: template versions (any status) that use it
+}
+
+func (u CatalogUsage) InUse() bool { return u.Generations > 0 || u.PinnedBy > 0 }
+
+func (s *Store) CatalogUsage(ctx context.Context, kind, id string) (CatalogUsage, error) {
+	var u CatalogUsage
+	if kind == "block" {
+		err := s.pool.QueryRow(ctx, `
+			SELECT COUNT(*) FROM templates
+			WHERE jsonb_path_exists(composition, '$.files[*].blocks[*] ? (@.block == $id)', jsonb_build_object('id', $1::text))`,
+			id).Scan(&u.PinnedBy)
+		return u, err
+	}
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM template_generations WHERE template_id = $1`, id).Scan(&u.Generations)
+	return u, err
+}
+
+// DeleteCatalogVersion removes one version (callers check status and usage).
+func (s *Store) DeleteCatalogVersion(ctx context.Context, kind, id string) error {
+	t, err := tableFor(kind)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `DELETE FROM `+t.name+` WHERE id = $1`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// SetCatalogHidden hides or unhides a published or deprecated version.
+func (s *Store) SetCatalogHidden(ctx context.Context, kind, id string, hidden bool, actor string) (CatalogMeta, error) {
+	var m CatalogMeta
+	t, err := tableFor(kind)
+	if err != nil {
+		return m, err
+	}
+	err = s.pool.QueryRow(ctx, `
+		UPDATE `+t.name+` SET
+			hidden_at = CASE WHEN $2 THEN NOW() ELSE NULL END,
+			hidden_by = CASE WHEN $2 THEN $3 ELSE NULL END
+		WHERE id = $1 AND status IN ('published', 'deprecated')
+		RETURNING id, slug, version, name, COALESCE(description, ''), status, review_note, created_by,
+			reviewed_by, published_at, created_at, updated_at, hidden_at`,
+		id, hidden, actor).Scan(scanMeta(&m)...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, statusErr := s.statusOf(ctx, t, id); statusErr != nil {
+			return m, statusErr
+		}
+		return m, ErrInvalidStatus
+	}
+	return m, err
 }

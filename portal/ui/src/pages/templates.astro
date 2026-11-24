@@ -26,6 +26,11 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       </p>
       <div class="btn-row spaced-below">
         <input type="search" id="template-search" placeholder="Search templates…" aria-label="Search templates" class="grow" />
+        <!-- Admins: include hidden versions (scripts/templates.ts) -->
+        <label class="view-option" id="show-hidden-wrap" hidden>
+          <input type="checkbox" id="show-hidden" />
+          <span>Show hidden versions</span>
+        </label>
       </div>
       <div class="table-wrap">
         <table>

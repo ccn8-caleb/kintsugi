@@ -13,6 +13,10 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
         <button type="button" class="btn-ceramic" id="publish-btn" hidden>Publish</button>
         <button type="button" class="btn-ceramic btn-subtle" id="request-changes-btn" hidden>Request changes</button>
         <button type="button" class="btn-ceramic btn-subtle" id="new-version-btn" hidden>New version</button>
+        <!-- Delete / hide this version (lib/catalog-admin.ts) -->
+        <button type="button" class="btn-ceramic btn-subtle" id="hide-version-btn" hidden title="Remove from the library; generations and pinned templates keep working">Hide</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="unhide-version-btn" hidden>Unhide</button>
+        <button type="button" class="btn-ceramic btn-subtle btn-danger" id="delete-version-btn" hidden>Delete version</button>
       </div>
     </div>
     <p id="review-note" class="notice" hidden></p>
