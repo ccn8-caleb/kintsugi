@@ -868,30 +868,6 @@ pre {
   }
 }
 
-/* ---------- Joined Local Path + Host OS Control ---------- */
-.repo-control-group {
-  display: inline-flex;
-  align-items: stretch;
-}
-
-.repo-control-group .btn-ceramic {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  border-right: none;
-}
-
-.repo-control-group select {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  padding: 0.42rem 0.55rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.repo-control-group select:hover {
-  border-color: var(--rim-hover);
-}
-
 /* ---------- Native Ceramic <dialog> Modal ---------- */
 .ceramic-dialog {
   padding: 0;
