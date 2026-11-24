@@ -11,16 +11,16 @@
 | # | Request | Area | Target Phase |
 |---|---|---|---|
 | 1 | Deeper Integration with VSCode | Templates & Audits | Phase 5 |
-| 2 | Overview: compact container icons | Containers | Phase 1 |
+| 2 | Overview: compact container icons | Containers | Phase 1 ✅ |
 | 3 | Platform Containers: list, tile and network views | Containers | Phase 3 |
 | 4 | Shape container views so Kubernetes can reuse them | Containers / Kubernetes | Phase 3 |
 | 5 | Configs & Secrets: replace sample data with real data | Configs & Secrets | Phase 7 |
-| 6 | Toolbar: move host OS choice into Local Path pop-up | Toolbar | Phase 1 |
+| 6 | Toolbar: move host OS choice into Local Path pop-up | Toolbar | Phase 1 ✅ |
 | 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 |
 | 8 | Settings page: Users & Access, environments, branding, rules… | Administration | Phase 2 |
 | 9 | Usable on mobile, with few limitations | Whole app | Phase 3–6 |
 | 10 | Revisiting Auditing (unified rule builder + VSCode sync) | Audit | Phase 4 |
-| 11 | Visual Gloss & Visual Expectations Spec | UI/UX | Phase 1 & 6 |
+| 11 | Visual Gloss & Visual Expectations Spec | UI/UX | Phase 1 ✅ & 6 |
 
 ---
 
@@ -49,10 +49,10 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 2. Overview: Compact Container Icons
 
-* **Today:** Overview's *Platform Containers* panel renders a tile per watched container with a **Logs CLI** button (now redundant with the Platform Containers Details modal's *CLI & Inspect* tab).
+* **Done (2026-11-24):** built as described; visual contract in [`visual-expectations.md` §4.4](../visual-expectations.md). The mobile dock's **Logs CLI** button is unchanged.
 * **Direction:** Drop the **Logs CLI** buttons and render watched containers in a dense icon grid (state color, health ring, name label/tooltip). Clicking an icon navigates to `/containers?container=<name>` and opens its Details modal; a **View all** link opens `/containers`.
 * **Decisions:**
-  * **Summary Threshold:** Automatically collapse the icon grid into a compact status summary (`18 running · 1 unhealthy · 2 stopped`) once watched containers exceed **16–20 items** (roughly 2–3 desktop rows).
+  * **Summary Threshold:** Automatically collapse the icon grid into a compact status summary (`18 running · 1 unhealthy · 2 stopped`) once watched containers exceed **20** (`CONTAINER_ICON_LIMIT`). The collapsed panel still shows icons for containers that are not healthy and running.
   * **Stopped Containers:** **Keep watched stopped containers visible** on the Overview with a muted/hollow ring or warning state, as an unexpectedly exited watched container is a primary operational signal. Unwatched/ephemeral containers remain excluded via `kintsugi.watch=true`.
 
 ### 3. Platform Containers: List, Tile, and Network Views

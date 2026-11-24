@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FleetSnapshot } from './api';
-import { alignmentTone, auditActionTone, clusterTone, containerLabel, containerShortLabel, containerTone, findingTone, pill } from './status';
+import { alignmentTone, auditActionTone, clusterTone, containerLabel, containerShortLabel, containerSummary, containerTone, findingTone, pill } from './status';
 
 const snapshot = (over: Partial<FleetSnapshot>): FleetSnapshot => ({
   id: '1',
@@ -62,5 +62,22 @@ describe('containerShortLabel', () => {
     expect(containerShortLabel({ state: 'running' })).toBe('running');
     expect(containerShortLabel({ state: 'exited', exitCode: 0 })).toBe('exited (0)');
     expect(containerShortLabel({ state: 'paused', health: 'healthy' })).toBe('paused');
+  });
+});
+
+describe('containerSummary', () => {
+  it('counts running, unhealthy (also running), stopped and other, skipping zeros', () => {
+    expect(
+      containerSummary([
+        { state: 'running', health: 'healthy' },
+        { state: 'running', health: 'unhealthy' },
+        { state: 'running' },
+        { state: 'exited' },
+        { state: 'dead' },
+        { state: 'paused' },
+      ])
+    ).toBe('3 running · 1 unhealthy · 2 stopped · 1 other');
+    expect(containerSummary([{ state: 'running' }])).toBe('1 running');
+    expect(containerSummary([])).toBe('none');
   });
 });

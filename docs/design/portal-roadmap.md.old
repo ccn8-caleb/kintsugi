@@ -1,0 +1,151 @@
+# Portal roadmap: requests for later
+
+Requests collected on 2026-11-23 for after the template builder. None is scheduled yet. Each entry records what the portal does today, a proposed direction, and the questions to settle before building it. The template-specific request (deleting and hiding templates and blocks) lives in [`template-builder.md` §12](./template-builder.md#12-later-delete-and-hide-blocks-and-templates).
+
+| # | Request | Area |
+|---|---|---|
+| 0 | Deeper Integration with VSCode | Templates |
+| 1 | Overview: smaller container icons that open the container's page | Containers |
+| 2 | Platform Containers: list, tile and network views | Containers |
+| 3 | Shape the container views so Kubernetes can reuse them | Containers / Kubernetes |
+| 4 | Configs & Secrets: replace the sample data with real data | Configs & Secrets |
+| 5 | Toolbar: move the host OS choice into the Local Path pop-up | Toolbar |
+| 6 | Environments: filter Platform Containers, and manage the list in the app | Environments |
+| 7 | A Settings page that holds Users & Access, environments, branding… | Administration |
+| 8 | Usable on mobile, with few limitations | Whole app |
+| 9 | Revisiting Auditing | Audit |
+| 10 | Visual Gloss | UI/UX |
+
+---
+
+## 0. Deeper Integration with VSCode
+
+The visual template builder in Kintsugi's web portal is nice, but what if we could have Kintsugi ride alongside your VSCode and allow you to make use of its template tools directly inside your VSCode context? This way you can use the webapp for visual editing, but when you need to get deeper you can dive into VSCode directly and still the tools available in Kintsugi as you need them. Imagine drag-and-dropping blocks from Kintsugi into VSCode, or simply having Kintsugi plop those blocks as you type out the block you need for what you are working on.
+
+## 1. Overview: compact container icons
+
+**Today:** the Overview's *Platform Containers* panel shows a tile per watched container with a **Logs CLI** button, from before the Platform Containers page existed. The same command is now one click away in that page's Details modal (*CLI & Inspect*).
+
+**Proposal:** drop the **Logs CLI** buttons. Show each container as a small icon (state colour, health ring, name on hover or below) in a dense grid. Clicking one opens `/containers?container=<name>`, which opens that container's Details modal. A "View all" link goes to the page.
+
+**Questions:** how many containers before the panel becomes a summary ("12 running, 1 unhealthy") instead of icons? Should stopped containers appear on the Overview at all?
+
+## 2. Platform Containers: list, tile and network views
+
+**Today:** one table (the *list* view), refreshed every 15 seconds, with a Details modal per container.
+
+**Proposal:** a view switcher at the top of the page, remembered per user (the `user_preferences` table already stores the dashboard layout):
+
+- **List:** the current table.
+- **Tile:** a card per container with state, health, CPU and memory sparklines, grouped by Compose project (or tier).
+- **Network:** a diagram of containers and the Docker networks that connect them. Docker already reports each container's networks (`NetworkSettings.Networks` in `/containers/json`); `/networks` adds the network list. Draw networks as groups or hubs and containers as nodes; show published ports and Traefik routes (from `traefik.http.routers.*` labels) as the entry points from outside. Clicking a node opens the Details modal.
+
+**Questions:** draw the diagram ourselves (SVG with a simple layout) or use a graph library? Show only watched containers, or everything on a watched container's networks? Should the network view also show which containers can reach the Docker socket?
+
+## 3. Preparing for Kubernetes
+
+**Today:** the *Clusters* page and the Overview's clusters panel use sample data (`portal/internal/server/demo.go`). The container views read Docker only.
+
+**Proposal:** build items 1 and 2 around a source-neutral **workload** model, so a Kubernetes source can feed the same list, tile and network views later:
+
+| Workload field | Docker | Kubernetes |
+|---|---|---|
+| name, group | container, Compose project | pod / Deployment, namespace |
+| environment | `kintsugi.env` label (item 6) | cluster → environment mapping |
+| state, health | state, health check | phase, readiness / liveness |
+| resources | stats sampler | metrics-server or Prometheus |
+| network | Docker networks, published ports | Services, Ingress / HTTPRoute, NetworkPolicy |
+
+The real Kubernetes integration stays on the backlog ("Real fleet alignment": read Flux `Kustomization` status and upload snapshots through `/api/v1/cli/report`).
+
+**Questions:** pull from clusters (the portal holds kubeconfigs) or push from an agent or CI job in each cluster (the portal holds no cluster credentials)? Push fits the current `kintsugi-audit` upload pattern.
+
+## 4. Configs & Secrets with real data
+
+**Today:** the page shows sample configs and secrets with a *Sample data* badge. *Rotate* only writes an audit entry; the value is discarded.
+
+**Proposal:** start read-only, metadata only. **Never store or show secret values.** Possible sources, roughly in order of effort:
+
+1. **The repository:** secrets the GitOps tree declares or references (ExternalSecret, SealedSecret or SOPS-encrypted files, `secretKeyRef` in workloads, `env_file` and `${VAR}` in Compose files, keys in `.env.example` files). This shows what *should* exist, with no credentials needed.
+2. **Docker:** which containers use which env files and secret mounts (names and paths only, from container inspect).
+3. **A secret store:** External Secrets Operator sync status per secret (Synced, Error, last refresh), or a cloud store's metadata (AWS Secrets Manager or SSM: last rotated, last accessed).
+
+Then compare: declared but missing, present but unused, not rotated for N days. Rotation becomes a real action per store, through its API or by opening a pull request, with step-up confirmation as for admin actions.
+
+**Questions:** which secret store(s) do you use or plan to (ESO with a cloud store, SOPS, Vault, plain `.env` files)? Should configs (non-secret settings) stay on the same page?
+
+## 5. Toolbar: host OS inside the Local Path pop-up
+
+**Today:** the toolbar has a **Local Path** button and, next to it, a *Linux / macOS / Windows* dropdown. The Local Path pop-up (`openRepoSettingsModal`) **already contains the same host OS selector** with a live preview.
+
+**Proposal:** remove the toolbar dropdown; the pop-up's selector is enough. Optionally show the current choice on the button ("Local Path · Linux").
+
+## 6. Environments
+
+**Today:** the toolbar's environment filter (*All Envs, Development, Staging, Production*) is a fixed list in the page layout. It filters the Overview, Audits, Clusters and Secrets, but **not Platform Containers**. The database doesn't restrict environment names (policy rules, findings and snapshots store free text); the fixed lists are only the toolbar and `previewEnvironment` in `templates_handlers.go`.
+
+**Proposal:**
+
+- **An environment list managed in Settings (item 7):** name, display name, colour, order. Stored in `portal_settings`. The toolbar, the policy rules and template previews read it.
+- **Containers carry an environment:** a `kintsugi.env` label, falling back to a per-Compose-project mapping in Settings and then a default environment. The filter then applies to Platform Containers, its views and the container summary cards.
+- **Renaming or removing** an environment that rules or findings still use: refuse, or offer to migrate them.
+
+**Questions:** is one Docker host always one environment for you, or can a host run several?
+
+## 7. Settings (application administration)
+
+**Today:** *Users & Access* (`/admin`) is a top-level page. Other settings are scattered: hosting cost is in the Overview's **Customize** modal (admin part), and everything else is environment variables.
+
+**Proposal:** a **Settings** page (admins; some sections read-only for others) with sections:
+
+| Section | Contents |
+|---|---|
+| Users & Access | today's `/admin` page, unchanged |
+| Environments | item 6 |
+| Branding | portal name, logo, accent colour, login page text |
+| Costs | hosting cost (moved from the Customize modal) |
+| Integrations | Grafana URL, Docker connection, SSO providers: read-only views of what environment variables configure, with checks ("Docker: connected", "Grafana: reachable") |
+| Policy rules | the rules editor (backlog item) |
+
+**Principle:** secrets and anything needed to start (database, SSO client secrets, listen addresses) stay in environment variables. Settings that are safe to change at runtime move to the database, with an audit entry per change.
+
+## 8. Mobile
+
+**Today:** a menu button and a bottom dock appear on narrow screens, but most pages assume a wide window: tables scroll sideways, the wide modals are tight, and the template builder's editor and drag and drop are desktop-only.
+
+**Proposal:** go page by page with Playwright screenshots at phone and tablet sizes (as the browser tests already do at desktop size):
+
+- Tables become stacked cards below about 640 px.
+- Modals become full-screen sheets.
+- Touch targets of at least 44 px.
+- The toolbar folds into the menu.
+
+Accept a few limitations: the template composer and block editor are view-only on phones, while *Use template* stays usable.
+
+**Questions:** which tasks matter most on a phone? Likely: check container health, read audit results, approve template reviews, manage users.
+
+## 9. Revisiting Auditing
+
+**Today:** Audits can be run from within the app. You can see which resources are failing or drifting in the audits, you can re-run audits and see a full history.
+
+**Proposal:** A way to see what audits are looking for, update or make changes to audits, similar to how the template builder currently works. You have an editor in the webapp, or after the VSCode extension updates, perhaps we can open the Kinstugi audit templates inside VSCode directly and build or modify them that way.
+
+**Question:** What does a more consolidated, clean implementation of this look like?
+
+## 10. Visual Gloss
+
+**Today:** There are some places where the site is rendered roughly. The brandmark being attached to the 2FA badge for example, or the brandmark in light mode not showing the name of the app well in the login page. These are just examples of loose ends that need to be tidied up.
+
+**Proposal:** Tighten up the visual aspects of the site and make it a throughly enjoyable experience from login to the deepest pages a user will touch. The site's design is currently quite clean so drastic changes are not necessary here. Perhaps some places where light mode could use some touches ("Delete" button, currently only in "Users & Access" looks odd in light mode for example)
+
+---
+
+## Suggested order
+
+*Where can we put 0, 9, and 10?*
+
+1. Item 5 and the Overview part of item 1: small, quick.
+2. Items 6 and 7 together: environments need a home in Settings.
+3. Items 2 and 3: the container views, built on the workload model.
+4. Item 8 alongside each of the above (new UI built mobile-first), then a pass over older pages.
+5. Item 4: once the secret store question is answered.

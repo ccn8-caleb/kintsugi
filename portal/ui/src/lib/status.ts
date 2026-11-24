@@ -68,3 +68,23 @@ export function auditActionTone(action: string): Tone {
   if (action.endsWith('.passed')) return 'ok';
   return 'neutral';
 }
+
+/** Overview panel: above this many watched containers, show a summary instead of one icon each. */
+export const CONTAINER_ICON_LIMIT = 20;
+
+/**
+ * One-line fleet summary, e.g. "18 running · 1 unhealthy · 2 stopped". Unhealthy containers
+ * are also counted as running; zero counts are left out.
+ */
+export function containerSummary(containers: Pick<WatchedContainer, 'state' | 'health'>[]): string {
+  let running = 0, unhealthy = 0, stopped = 0, other = 0;
+  for (const c of containers) {
+    if (c.state === 'running') {
+      running++;
+      if (c.health === 'unhealthy') unhealthy++;
+    } else if (c.state === 'exited' || c.state === 'dead') stopped++;
+    else other++;
+  }
+  const parts: [number, string][] = [[running, 'running'], [unhealthy, 'unhealthy'], [stopped, 'stopped'], [other, 'other']];
+  return parts.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ') || 'none';
+}
