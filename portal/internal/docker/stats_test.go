@@ -129,3 +129,17 @@ func TestSamplerAgainstFakeDaemon(t *testing.T) {
 		}
 	}
 }
+
+func TestAppendHistory(t *testing.T) {
+	h := map[string][]StatsPoint{}
+	for i := 0; i < HistoryLength+5; i++ {
+		h = appendHistory(h, map[string]ContainerStats{"a": {CPUPercent: float64(i)}})
+	}
+	if len(h["a"]) != HistoryLength || h["a"][0].CPUPercent != 5 || h["a"][HistoryLength-1].CPUPercent != HistoryLength+4 {
+		t.Errorf("history = %d points, first %v", len(h["a"]), h["a"][0])
+	}
+	h = appendHistory(h, map[string]ContainerStats{"b": {}})
+	if _, kept := h["a"]; kept || len(h["b"]) != 1 {
+		t.Errorf("unsampled containers should be dropped: %v", h)
+	}
+}
