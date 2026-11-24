@@ -226,3 +226,19 @@ func TestToContainerNetworksAndMounts(t *testing.T) {
 		t.Errorf("mounts = %+v", c.Mounts)
 	}
 }
+
+func TestEnvNamesDropValues(t *testing.T) {
+	var inspect struct {
+		Config struct {
+			Env EnvNames `json:"Env"`
+		} `json:"Config"`
+	}
+	raw := `{"Config":{"Env":["PATH=/usr/bin","DB_PASSWORD=hunter2","EMPTY=","FLAG"]}}`
+	if err := json.Unmarshal([]byte(raw), &inspect); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(inspect.Config.Env, ",")
+	if got != "PATH,DB_PASSWORD,EMPTY,FLAG" || strings.Contains(got, "hunter2") {
+		t.Errorf("names = %q", got)
+	}
+}
