@@ -379,6 +379,7 @@ header.topbar                 sticky top:0, z 40, height var(--topbar-h), glaze 
                               (last: ⚙ Settings, for every role; its tabs are filtered by role)
     .sidebar-footer           Active Session, #operator-badge.mono
   main.workspace              max-width 1440px, padding 1.35rem 1.5rem 3rem
+    .workspace-content · SiteFooter   content grows (flex) so the footer sits at the window bottom on short pages
     section#connect-panel.card.command-drawer [hidden]   CLI snippet drawer (lib/drawer.ts)
     <slot />
 dialog#kintsugi-modal.ceramic-dialog   shared modal (§5.2)
@@ -488,3 +489,7 @@ The table below keeps the original findings for reference.
 2. Use Playwright (pre-installed Chromium) to screenshot `/login`, `/`, `/containers`, `/audits`, `/secrets`, `/templates`, `/templates/edit`, `/settings` with `localStorage.kintsugi_theme` set to each of `dark` and `light`, at 1280×800 and 390×844.
 3. In the same run, assert R-04 (`scrollWidth`), R-11 (`getBoundingClientRect().height ≥ 44` at 390px) and the contrast pairs in R-01, R-03 and R-13.
 4. Attach the before and after images to the pull request and tick the R-IDs that are fixed.
+
+## Footer
+
+`components/SiteFooter.astro` is on every page (shell, `/login`, `/invite`): "© 2026[–current year] Concatn8 · Kintsugi is available under the MIT License." The end year is set in the browser, so it never needs a rebuild. It stays the product name "Kintsugi" whatever the Branding name is: the licence belongs to the software. Muted 0.74rem text, centred, a `--rim-side` rule above it in the shell (none on sign-in cards).
