@@ -42,6 +42,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 		"grafana": s.checkGrafana(ctx),
 		"sso":     sso,
 		"cli":     map[string]any{"tokenConfigured": s.cfg.CLIToken != ""},
+		"secrets": s.secretsInventory(ctx, false).Store,
 		"portal": map[string]any{
 			"publicUrl":            s.cfg.PublicURL,
 			"devMode":              s.cfg.DevMode,

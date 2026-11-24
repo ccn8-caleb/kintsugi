@@ -17,7 +17,7 @@ func TestRoleEnforcement(t *testing.T) {
 	env := newTestEnv(t)
 	cases := []struct {
 		role          string
-		canOperate    bool // rotate secrets, run audits
+		canOperate    bool // draft blocks, run audits
 		canAdminister bool
 	}{
 		{roleViewer, false, false},
@@ -41,25 +41,24 @@ func TestRoleEnforcement(t *testing.T) {
 			if me.Body["role"] != tc.role {
 				t.Errorf("me role = %v, want %s", me.Body["role"], tc.role)
 			}
-			expectAllowed(t, "rotate", c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}), tc.canOperate)
+			expectAllowed(t, "draft a block", c.do("POST", "/api/v1/template-blocks", labelBlock(uniqueSlug("role-"+tc.role))), tc.canOperate)
 			expectAllowed(t, "audit run", c.do("POST", "/api/v1/audit/run", nil), tc.canOperate)
 			expectAllowed(t, "list users", c.do("GET", "/api/v1/admin/users", nil), tc.canAdminister)
 		})
 	}
 }
 
-func TestSecretRotationIsNotStored(t *testing.T) {
+func TestSampleDataIsLabelledAndRotateIsGone(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.adminClient()
-	r := c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "DATABASE_URL", "value": "new"})
-	expectStatus(t, "rotate", r, http.StatusAccepted)
-	if r.Body["stored"] != false || r.Body["status"] != "recorded" {
-		t.Errorf("rotate response claims more than happened: %s", r.Raw)
+	// The old Rotate only logged an entry and discarded the value; it is gone.
+	if r := c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}); r.Status != http.StatusMethodNotAllowed && r.Status != http.StatusNotFound {
+		t.Errorf("rotate still answers: %d", r.Status)
 	}
 	ov := c.do("GET", "/api/v1/overview", nil)
 	sample, _ := ov.Body["sampleData"].([]any)
-	if len(sample) == 0 {
-		t.Error("overview does not label its sample data")
+	if len(sample) != 1 || sample[0] != "clusters" {
+		t.Errorf("sample data = %v", sample)
 	}
 }
 
@@ -68,7 +67,7 @@ func TestUnauthenticatedAccess(t *testing.T) {
 	c := env.client()
 	expectStatus(t, "overview", c.do("GET", "/api/v1/overview", nil), http.StatusUnauthorized)
 	expectStatus(t, "me", c.do("GET", "/api/v1/me", nil), http.StatusUnauthorized)
-	expectStatus(t, "rotate", c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"}), http.StatusUnauthorized)
+	expectStatus(t, "secrets", c.do("GET", "/api/v1/secrets", nil), http.StatusUnauthorized)
 	r := c.do("GET", "/", nil)
 	expectStatus(t, "index page", r, http.StatusSeeOther)
 	if loc := r.Header.Get("Location"); loc != "/login" {
@@ -88,13 +87,13 @@ func TestCrossOriginRequestsRejected(t *testing.T) {
 	c := env.client()
 	c.mustLogin(testAdminEmail, testTOTPSecret)
 
-	r := c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"},
+	r := c.do("PUT", "/api/v1/me/container-view", map[string]string{"view": "tile"},
 		"Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site")
 	expectStatus(t, "cross-site POST", r, http.StatusForbidden)
 
-	r = c.do("POST", "/api/v1/secrets/rotate", map[string]string{"key": "K", "value": "V"},
+	r = c.do("PUT", "/api/v1/me/container-view", map[string]string{"view": "tile"},
 		"Origin", env.http.URL, "Sec-Fetch-Site", "same-origin")
-	expectStatus(t, "same-origin POST", r, http.StatusAccepted)
+	expectStatus(t, "same-origin PUT", r, http.StatusOK)
 
 	// The CLI sends neither header and must keep working.
 	r = c.do("POST", "/api/v1/cli/report", map[string]string{"command": "ci"}, "Authorization", "Bearer "+testCLIToken)

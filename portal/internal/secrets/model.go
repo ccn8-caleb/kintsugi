@@ -57,10 +57,21 @@ type StoreEntry struct {
 // Secret reports whether the entry holds a secret (vs. plain configuration).
 func (e StoreEntry) Secret() bool { return e.Type != "String" && e.Type != "StringList" }
 
-var secretName = regexp.MustCompile(`(?i)(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|(^|_)KEY$|PRIVATE|CREDENTIAL|DSN|DATABASE_URL|COOKIE|SALT)`)
+var (
+	secretName = regexp.MustCompile(`(?i)(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|(^|_)KEY$|PRIVATE|CREDENTIAL|DSN|SALT)`)
+	// Settings about a secret rather than the secret itself (TOKEN_URL, COOKIE_SECURE…).
+	settingName = regexp.MustCompile(`(?i)_(URL|URI|ENDPOINT|ENABLED|SECURE|PATH|FILE|NAME|ID|TTL|EXPIRY|EXPIRES|LIFETIME|LENGTH|HEADER|ALGORITHM|TYPE|ATTRIBUTE_PATH|BACKEND|PREFIX|MOUNT|NAMESPACE|DAYS|MAX_AGE_DAYS)$`)
+	// Connection strings that usually embed credentials.
+	connectionName = regexp.MustCompile(`(?i)(DATABASE_URL|_DSN|DB_URL|REDIS_URL|AMQP_URL|MONGO(DB)?_URI|CONNECTION_STRING)$`)
+)
 
 // SecretByName guesses from a variable name whether it holds a secret.
-func SecretByName(name string) bool { return secretName.MatchString(name) }
+func SecretByName(name string) bool {
+	if connectionName.MatchString(name) {
+		return true
+	}
+	return secretName.MatchString(name) && !settingName.MatchString(name)
+}
 
 // Normalize is the name items are matched by: the last path segment,
 // upper-case, with '-', '.' and '/' as '_'.

@@ -4,15 +4,11 @@ package server
 // Nothing here is read from a cluster, cloud account or secret store.
 // Replace each piece as the corresponding integration is built:
 //   - demoClusters: cluster inventory (EKS API / Flux status)
-//   - demoConfigs: config storage (SSM / ConfigMaps)
-//   - demoSecrets: secret store metadata (Secrets Manager / ESO status)
 
 // demoFields lists the overview response fields that come from this file, so
 // the UI can label them "Sample data". Keep it in sync when replacing a piece.
 var demoFields = []string{
 	"clusters",
-	"configs",
-	"secrets",
 }
 
 var demoClusters = []map[string]any{
@@ -49,15 +45,4 @@ var demoClusters = []map[string]any{
 		"connectPrereq":  "Scaled to zero by FinOps off-hours policy (7 PM – 7 AM).",
 		"connectCommand": "aws eks update-kubeconfig --name dev-sandbox-01 --region ap-northeast-1",
 	},
-}
-
-var demoConfigs = []map[string]string{
-	{"key": "LOG_LEVEL", "environment": "production", "value": "info"},
-	{"key": "LOG_LEVEL", "environment": "development", "value": "debug"},
-	{"key": "FINOPS_OFFHOURS_CRON", "environment": "development", "value": "0 19 * * 1-5"},
-}
-
-var demoSecrets = []map[string]string{
-	{"key": "DATABASE_URL", "vaultPath": "aws-sm://kintsugi/prod/db-url", "esoStatus": "SecretSynced"},
-	{"key": "GRAFANA_PROXY_TOKEN", "vaultPath": "aws-sm://kintsugi/prod/grafana", "esoStatus": "SecretSynced"},
 }

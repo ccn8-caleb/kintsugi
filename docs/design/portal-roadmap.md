@@ -14,7 +14,7 @@
 | 2 | Overview: compact container icons | Containers | Phase 1 ✅ |
 | 3 | Platform Containers: list, tile and network views | Containers | Phase 3 ✅ |
 | 4 | Shape container views so Kubernetes can reuse them | Containers / Kubernetes | Phase 3 ✅ (model; Kubernetes push later) |
-| 5 | Configs & Secrets: replace sample data with real data | Configs & Secrets | Phase 7 |
+| 5 | Configs & Secrets: replace sample data with real data | Configs & Secrets | Phase 7 ✅ |
 | 6 | Toolbar: move host OS choice into Local Path pop-up | Toolbar | Phase 1 ✅ |
 | 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 ✅ |
 | 8 | Settings page: Users & Access, environments, branding, rules… | Administration | Phase 2 ✅ (rules: Phase 4) |
@@ -87,7 +87,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 > Design: [`secrets-inventory.md`](./secrets-inventory.md) (AWS SSM first, OpenBao as the open-source alternative).
 
-* **Today:** Sample data with a *Sample data* badge; *Rotate* logs an audit entry and discards the value.
+* **Done (2026-11-24):** see [`secrets-inventory.md`](./secrets-inventory.md). Repository, Docker runtime and store (AWS SSM or OpenBao) layers, metadata only, with hard-coded / missing-in-store / not-in-runtime / rotation-due / not-declared findings. The fake *Rotate* is replaced by CLI commands. Not done: External Secrets Operator sync status (needs a cluster integration).
 * **Direction:** Read-only metadata inspection only (**never store or render plaintext secret values**), rolled out in three incremental layers:
   1. **GitOps Repository Scan:** Parse declared references (`ExternalSecret`, `SealedSecret`, SOPS files, `secretKeyRef`, Compose `env_file` / `${VAR}`, and `.env.example` keys) to establish expected inventory with zero credentials.
   2. **Runtime Inspection:** Read Docker container inspect metadata (mounted secret paths and `env_file` names only).

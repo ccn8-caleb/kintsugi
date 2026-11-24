@@ -7,6 +7,7 @@ interface Integrations {
   grafana: { configured: boolean; url: string; reachable: boolean; message: string };
   sso: { id: string; name: string; issuer: string; requiredAmr?: string }[];
   cli: { tokenConfigured: boolean };
+  secrets: { backend: string; location: string; state: 'off' | 'ok' | 'error'; message?: string; entries: number };
   portal: { publicUrl: string; devMode: boolean; bypass2fa: boolean; auditComposeProjects: string[] | null };
 }
 
@@ -41,6 +42,17 @@ async function load(): Promise<void> {
       d.sso.length
         ? d.sso.map((p) => html`<br /><strong>${p.name}</strong> <code>${p.issuer}</code>${p.requiredAmr ? ` · requires ${p.requiredAmr}` : ''}`)
         : 'Local accounts only. Configure OIDC providers to enable SSO.'
+    ),
+    row(
+      'Secret store',
+      d.secrets.state === 'off'
+        ? pill('off', 'neutral')
+        : state(d.secrets.state === 'ok', d.secrets.backend === 'aws-ssm' ? 'AWS SSM' : 'OpenBao', 'unreachable'),
+      d.secrets.state === 'off'
+        ? 'Set SECRETS_BACKEND (aws-ssm or openbao) for Configs & Secrets store metadata.'
+        : d.secrets.state === 'ok'
+          ? html`<code>${d.secrets.location}</code> · ${d.secrets.entries} entries (metadata only)`
+          : d.secrets.message ?? ''
     ),
     row('Audit CLI uploads', state(d.cli.tokenConfigured, 'token set', 'no token', true), 'kintsugi-audit authenticates with CLI_TOKEN.'),
     row('Public URL', html`<code>${d.portal.publicUrl}</code>`, 'Used for invitation links and SSO redirects.'),

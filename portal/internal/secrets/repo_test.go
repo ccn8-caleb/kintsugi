@@ -112,7 +112,9 @@ func TestScanRepository(t *testing.T) {
 		t.Errorf("${VAR} is not a literal: %+v", s)
 	}
 	has("API_TOKEN", "compose-variable")
-	has("API_TOKEN", "env-example")
+	if s := has("API_TOKEN", "env-example"); s.Scope != "shop" {
+		t.Errorf("env example next to a compose file named shop: scope %q", s.Scope)
+	}
 	if s := has("OPTIONAL_KEY", "env-example"); s.Detail == "" || s.Value != "" {
 		t.Errorf("commented-out key = %+v (secret-looking name: value dropped)", s)
 	}
@@ -155,7 +157,9 @@ func TestNormalizeAndSecretByName(t *testing.T) {
 	if Normalize("/shop/prod/db-password") != "DB_PASSWORD" || Normalize("app.api.key") != "APP_API_KEY" {
 		t.Error("normalize")
 	}
-	for name, want := range map[string]bool{"DB_PASSWORD": true, "GITHUB_TOKEN": true, "STRIPE_KEY": true, "DATABASE_URL": true, "LOG_LEVEL": false, "MONKEYS": false, "PUBLIC_URL": false} {
+	for name, want := range map[string]bool{"DB_PASSWORD": true, "GITHUB_TOKEN": true, "STRIPE_KEY": true, "DATABASE_URL": true, "LOG_LEVEL": false, "MONKEYS": false, "PUBLIC_URL": false,
+		"COOKIE_SECURE": false, "GF_AUTH_GENERIC_OAUTH_TOKEN_URL": false, "OIDC_MICROSOFT_CLIENT_ID": false, "SECRETS_BACKEND": false,
+		"REDIS_URL": true, "OIDC_MICROSOFT_CLIENT_SECRET": true, "SESSION_IDLE_TIMEOUT": false, "ADMIN_TOTP_SECRET": true} {
 		if SecretByName(name) != want {
 			t.Errorf("SecretByName(%s) = %v", name, !want)
 		}

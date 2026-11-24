@@ -36,6 +36,8 @@ type Server struct {
 	started time.Time
 	// sso lists the configured OIDC providers in display order (empty = SSO off).
 	sso []*ssoProvider
+	// secretsCache holds the Configs & Secrets inventory and the secret store client.
+	secretsCache secretsCache
 }
 
 // New builds the server. When OIDC is configured it runs provider discovery,
@@ -50,6 +52,12 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		started:   time.Now(),
 	}
 	s.sampler = s.docker.NewSampler(statsInterval)
+	secretStore, err := newSecretStore(ctx, cfg.SecretsBackend, cfg.SecretsPrefix, cfg.SSMEndpoint, cfg.OpenBaoAddr, cfg.OpenBaoToken, cfg.OpenBaoMount, cfg.OpenBaoNamespace)
+	if err != nil {
+		logger.Error("secret store unavailable", "backend", cfg.SecretsBackend, "error", err)
+		secretStore, s.secretsCache.storeErr = unavailableStore{name: cfg.SecretsBackend}, err
+	}
+	s.secretsCache.store = secretStore
 	for _, pc := range cfg.OIDCProviders {
 		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
 		if err != nil {
@@ -82,7 +90,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/me/tokens", s.requireSession(sessionOnly(s.handleCreateToken)))
 	mux.HandleFunc("DELETE /api/v1/me/tokens/{id}", s.requireSession(sessionOnly(s.handleRevokeToken)))
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
-	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
+	mux.HandleFunc("GET /api/v1/secrets", s.requireRole(roleViewer, s.handleSecretsInventory))
 	mux.HandleFunc("GET /api/v1/workloads", s.requireRole(roleViewer, s.handleWorkloads))
 	mux.HandleFunc("PUT /api/v1/me/container-view", s.requireRole(roleViewer, s.handleSetContainerView))
 	mux.HandleFunc("GET /api/v1/dashboard", s.requireRole(roleViewer, s.handleDashboard))

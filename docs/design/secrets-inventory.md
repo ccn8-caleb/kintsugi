@@ -1,6 +1,6 @@
 # Configs & Secrets: real inventory (Phase 7)
 
-> **Status:** Phase 7 design · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §5](./portal-roadmap.md)
+> **Status:** Built (Phase 7) · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §5](./portal-roadmap.md)
 
 ## Decisions
 
@@ -18,10 +18,10 @@
    - Kubernetes: `ExternalSecret` (`spec.data[].remoteRef.key`, `dataFrom`), `SealedSecret` keys, `Secret` keys (names only), `ConfigMap` `data` (config, with values), workload `env[].valueFrom.secretKeyRef` / `configMapKeyRef`, and SOPS-encrypted files (keys only, values are ciphertext).
    - Compose: `env_file:` names, `${VAR}` references, `secrets:`, and `environment:` entries.
    - `.env.example`: keys (and default values, which are examples by definition).
-2. **Runtime (Docker).** For watched containers: environment variable **names** (values are dropped while parsing the inspect response, before anything else sees them) and files mounted under `/run/secrets`.
+2. **Runtime (Docker).** For watched containers: environment variable **names** (values are dropped while parsing the inspect response, before anything else sees them) and files mounted under `/run/secrets`. A container counts for an item only if it belongs to a **Compose project the repository declares the item for** (the Compose file's `name:`, else its folder; `.env.example` files belong to the project of the Compose file beside them, else their folder). Common names such as `POSTGRES_PASSWORD` would otherwise match unrelated projects on the same host. Runtime data never creates items on its own.
 3. **Store (SSM or OpenBao).** Metadata under a configured prefix.
 
-Each item is classified as **secret** or **config**: store entries by type (SSM `SecureString`, everything in OpenBao), repository items by where they come from (`Secret`, `SealedSecret`, `ExternalSecret`, SOPS, Compose `secrets:`) or, for env keys, by name (`PASSWORD`, `SECRET`, `TOKEN`, `KEY`, `CREDENTIAL`, `PRIVATE`, `DSN`, `DATABASE_URL`).
+Each item is classified as **secret** or **config**: store entries by type (SSM `SecureString`, everything in OpenBao), repository items by where they come from (`Secret`, `SealedSecret`, `ExternalSecret`, SOPS, Compose `secrets:`) or, for env keys, by name: `PASSWORD`, `SECRET`, `TOKEN`, `KEY`, `CREDENTIAL`, `PRIVATE`, `DSN` make a secret, unless the name ends like a setting about one (`_URL`, `_ENABLED`, `_SECURE`, `_ID`, `_PATH`, `_BACKEND`…: `OAUTH_TOKEN_URL`, `COOKIE_SECURE`). Connection strings (`DATABASE_URL`, `REDIS_URL`, `*_DSN`…) are secrets, since they usually embed a password.
 
 ## 2. Cross-reference
 
@@ -33,6 +33,7 @@ Items are matched by **store path** when the repository names one (`ExternalSecr
 | **Not declared** | In the store, referenced nowhere in the repository |
 | **Not in runtime** | Declared for a Compose project whose watched containers lack the variable |
 | **Rotation due** | Store entry unchanged for more than `SECRETS_MAX_AGE_DAYS` |
+| **Hard-coded** | A secret written as a literal value in the repository (Compose `environment:`, a plain Kubernetes `Secret`) |
 
 ## 3. Configuration (environment variables)
 
