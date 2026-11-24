@@ -5,6 +5,7 @@ import { initCostsTab } from './settings-costs';
 import { initEnvironmentsTab } from './settings-environments';
 import { initIntegrationsTab } from './settings-integrations';
 import { initPoliciesTab } from './settings-policies';
+import { initTokensTab } from './settings-tokens';
 import { initUsersTab } from './settings-users';
 
 const RANK: Record<string, number> = { viewer: 0, operator: 1, admin: 2 };
@@ -35,6 +36,7 @@ function show(me: Operator): void {
   if (name === 'policies') initPoliciesTab(me);
   if (name === 'costs') initCostsTab(isAdmin);
   if (name === 'branding') initBrandingTab(isAdmin);
+  if (name === 'tokens') initTokensTab();
   if (name === 'integrations') initIntegrationsTab();
 }
 

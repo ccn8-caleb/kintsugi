@@ -78,6 +78,9 @@ func (s *Server) Handler() http.Handler {
 
 	// Dashboard data
 	mux.HandleFunc("GET /api/v1/me", s.requireSession(s.handleMe))
+	mux.HandleFunc("GET /api/v1/me/tokens", s.requireSession(sessionOnly(s.handleListTokens)))
+	mux.HandleFunc("POST /api/v1/me/tokens", s.requireSession(sessionOnly(s.handleCreateToken)))
+	mux.HandleFunc("DELETE /api/v1/me/tokens/{id}", s.requireSession(sessionOnly(s.handleRevokeToken)))
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
 	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
 	mux.HandleFunc("GET /api/v1/workloads", s.requireRole(roleViewer, s.handleWorkloads))
@@ -108,12 +111,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/audit/log", s.requireRole(roleViewer, s.handleAuditLog))
 
 	// User administration (admin only; mutations also require step-up confirmation)
-	mux.HandleFunc("GET /api/v1/admin/users", s.requireRole(roleAdmin, s.handleListUsers))
-	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.requireRole(roleAdmin, s.handleUpdateUser))
-	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset", s.requireRole(roleAdmin, s.handleResetUser))
-	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.requireRole(roleAdmin, s.handleDeleteUser))
-	mux.HandleFunc("POST /api/v1/admin/invites", s.requireRole(roleAdmin, s.handleCreateInvite))
-	mux.HandleFunc("DELETE /api/v1/admin/invites/{id}", s.requireRole(roleAdmin, s.handleRevokeInvite))
+	mux.HandleFunc("GET /api/v1/admin/users", s.requireRole(roleAdmin, sessionOnly(s.handleListUsers)))
+	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.requireRole(roleAdmin, sessionOnly(s.handleUpdateUser)))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset", s.requireRole(roleAdmin, sessionOnly(s.handleResetUser)))
+	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.requireRole(roleAdmin, sessionOnly(s.handleDeleteUser)))
+	mux.HandleFunc("POST /api/v1/admin/invites", s.requireRole(roleAdmin, sessionOnly(s.handleCreateInvite)))
+	mux.HandleFunc("DELETE /api/v1/admin/invites/{id}", s.requireRole(roleAdmin, sessionOnly(s.handleRevokeInvite)))
 
 	// Template builder: blocks and templates. Viewers see published versions and
 	// can preview them; operators create and edit drafts; admins publish.

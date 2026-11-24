@@ -28,6 +28,9 @@ type User struct {
 	TOTPEnabled  bool
 	// AuthenticatedAt is when the current session was created (zero outside a session).
 	AuthenticatedAt time.Time
+	// TokenID is set when the request authenticated with a personal access
+	// token instead of a browser session.
+	TokenID string
 }
 
 type AuditEntry struct {
