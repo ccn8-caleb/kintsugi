@@ -238,9 +238,21 @@ function bindEvents(): void {
   });
 }
 
+/** `/containers?container=<name>` (Overview icons) opens that container's details once loaded. */
+let pendingDetails = new URLSearchParams(location.search).get('container');
+
 async function load(): Promise<void> {
   report = await fetchContainers();
   render();
+  if (pendingDetails) {
+    const name = pendingDetails;
+    pendingDetails = null;
+    // Drop the parameter so a reload after closing the modal doesn't reopen it.
+    const url = new URL(location.href);
+    url.searchParams.delete('container');
+    history.replaceState(history.state, '', url);
+    openDetails(name);
+  }
 }
 
 bindEvents();

@@ -55,3 +55,34 @@ test('platform containers: compact table, details modal, Grafana links', async (
 
   noErrors();
 });
+
+test('overview: container icons open their details on /containers', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.goto('/');
+  await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
+  await expect(page.getByText('Logs CLI', { exact: true }).filter({ visible: true })).toHaveCount(0);
+
+  const icons = page.locator('#watched-containers-grid a.container-icon');
+  const summary = page.locator('#watched-containers-summary');
+  test.skip((await icons.count()) === 0 && (await summary.isHidden()), 'needs a running Docker container labelled kintsugi.watch=true');
+
+  test.skip((await icons.count()) === 0, 'every watched container is healthy and the panel is collapsed to a summary');
+  const panel = page.locator('section.card', { has: page.locator('#watched-containers-grid') });
+  await panel.screenshot({ path: 'test-results/screens/overview-container-icons.png' });
+  await page.click('#theme-toggle');
+  await panel.screenshot({ path: 'test-results/screens/overview-container-icons-toggled.png' });
+
+  // Each icon is labelled "<name>: <state>" and links to its details.
+  const icon = icons.first();
+  const label = (await icon.getAttribute('aria-label'))!;
+  const name = label.slice(0, label.indexOf(':'));
+  await expect(icon).toHaveAttribute('href', `/containers?container=${encodeURIComponent(name)}`);
+
+  await icon.click();
+  await expect(page).toHaveURL(/\/containers$/); // the parameter is dropped once used
+  await expect(page.locator('#kintsugi-modal')).toBeVisible();
+  await expect(page.locator('#modal-title')).toHaveText(name);
+
+  noErrors();
+});

@@ -341,6 +341,20 @@ Rules:
 - *Daylight Washi* text on a white card: `--ok` 5.63:1, `--warn` 5.02:1, `--danger` 6.47:1 (all pass AA).
 - Pill fills and borders are derived from the tone token: `color-mix(in srgb, var(--ok) 14%, transparent)` for the fill and 30% for the border. They follow the theme automatically. Do not hard-code rgba fills.
 
+### 4.4 Container icons (Overview *Platform Containers*)
+
+`scripts/overview.ts` `containerIcon()` renders each watched container as `a.container-icon` linking to `/containers?container=<name>`, which opens that container's Details modal and then drops the parameter.
+
+| Part | Driven by | Look |
+|---|---|---|
+| Dot fill, letter, inner border | `containerTone()` → `.tone-ok/warn/fail` (neutral = `--text-muted`) | 18% tone over `--bg-well`, tone-coloured initial, 70% tone border |
+| Outer ring | `health` → `.health-healthy/unhealthy/starting/none` | `--ok` / `--danger` / `--warn` / `--rim-side`, separated from the dot by a 2px gap in the surface colour |
+| Stopped (`exited`, `dead`) | `.is-stopped` | Hollow dot with a dashed border, so "not running" reads before the colour |
+| Name | — | JetBrains Mono 0.68rem, centred, up to two lines, broken at hyphens first |
+
+- The icon's `aria-label` and `title` are `<name>: <containerLabel()>`, so colour is never the only signal.
+- Above `CONTAINER_ICON_LIMIT` (20, `lib/status.ts`) the panel shows `containerSummary()` (`22 running · 1 unhealthy · 1 stopped`) in `#watched-containers-summary`, plus icons only for containers whose tone is not `ok`.
+
 ---
 
 ## 5. Shell, modals and responsive rules
