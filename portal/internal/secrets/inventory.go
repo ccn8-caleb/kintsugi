@@ -20,6 +20,9 @@ type Item struct {
 	Findings []string `json:"findings"`
 	// RotateCommand sets a new value for the first store entry (secrets in the store only).
 	RotateCommand string `json:"rotateCommand,omitempty"`
+	// Placement is where the item should live (store | environment | shared | git), with the reason.
+	Placement       string `json:"placement"`
+	PlacementReason string `json:"placementReason"`
 }
 
 // StoreStatus is the secret store as the inventory saw it.
@@ -242,6 +245,7 @@ func finish(it *Item, in Input, storeOK bool, byScope map[string]RuntimeContaine
 		}
 	}
 	sort.SliceStable(it.Findings, func(i, j int) bool { return rank(it.Findings[i]) < rank(it.Findings[j]) })
+	it.Placement, it.PlacementReason = placement(it)
 }
 
 // onlyFileSecrets: Compose file secrets, SealedSecrets and SOPS files carry

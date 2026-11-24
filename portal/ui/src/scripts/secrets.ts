@@ -40,6 +40,8 @@ interface Item {
   value?: string;
   findings: Finding[];
   rotateCommand?: string;
+  placement: 'store' | 'environment' | 'shared' | 'git';
+  placementReason: string;
 }
 
 interface Inventory {
@@ -60,6 +62,35 @@ const FINDINGS: Record<Finding, { label: string; tone: Tone; explain: (inv: Inve
   'rotation-due': { label: 'Rotation due', tone: 'warn', explain: (inv) => `Unchanged in the store for more than ${inv.maxAgeDays} days.` },
   'not-declared': { label: 'Not declared', tone: 'neutral', explain: () => 'In the store, but nothing in the repository refers to it.' },
 };
+
+const PLACE_LABEL: Record<Item['placement'], string> = {
+  store: 'in the secret store',
+  environment: 'per environment',
+  shared: 'in one shared definition',
+  git: 'in Git',
+};
+
+// Config groups, in display order (docs/config-placement.md).
+const CONFIG_GROUPS: { key: Item['placement']; title: string; why: string; empty: string }[] = [
+  {
+    key: 'environment',
+    title: 'Per environment',
+    why: 'Addresses and identities that change between deployments (URLs, issuers, OAuth client IDs). Keep one set per environment: an overlay in Git (Kustomize, compose.<env>.yaml) or parameters under /<app>/<env>/ in the store.',
+    empty: 'None.',
+  },
+  {
+    key: 'shared',
+    title: 'Shared across projects',
+    why: 'Declared by more than one project under the same name. Define it once so the projects cannot drift apart.',
+    empty: 'None under the same name. The same value under different names is not detected: for example GRAFANA_URL (portal) and GRAFANA_ROOT_URL (monitoring) both hold Grafana’s address.',
+  },
+  {
+    key: 'git',
+    title: 'Keep in Git',
+    why: 'Settings of one service that rarely change (ports, switches, retention), and wiring built from other variables. They belong next to the code that reads them, reviewed and versioned with it.',
+    empty: 'None.',
+  },
+];
 
 const BACKEND: Record<string, string> = { 'aws-ssm': 'AWS SSM Parameter Store', openbao: 'OpenBao' };
 
@@ -170,20 +201,32 @@ function render(): void {
           </tr>`
         )
   );
+  const configRow = (it: Item) => html`<tr>
+    <td><button type="button" class="link-button" data-details="${it.id}">${it.name}</button>${it.findings.length ? html`<div>${findingPills(it)}</div>` : ''}</td>
+    <td>${it.value ? html`<code class="break-all">${it.value}</code>` : muted('—')}</td>
+    <td>${declaredCell(it)}</td>
+    <td>${storeCell(it)}</td>
+    <td>${runtimeCell(it)}</td>
+    <td>${actions(it)}</td>
+  </tr>`;
   setHtml(
-    $('configs-tbody'),
-    configs.length === 0
-      ? empty(6)
-      : configs.map(
-          (it) => html`<tr>
-            <td><button type="button" class="link-button" data-details="${it.id}">${it.name}</button>${it.findings.length ? html`<div>${findingPills(it)}</div>` : ''}</td>
-            <td>${it.value ? html`<code class="break-all">${it.value}</code>` : muted('—')}</td>
-            <td>${declaredCell(it)}</td>
-            <td>${storeCell(it)}</td>
-            <td>${runtimeCell(it)}</td>
-            <td>${actions(it)}</td>
-          </tr>`
-        )
+    $('configs-groups'),
+    CONFIG_GROUPS.map((g) => {
+      const rows = configs.filter((it) => it.placement === g.key);
+      const total = d.items.filter((it) => it.kind === 'config' && it.placement === g.key).length;
+      return html`
+        <section class="config-group" data-group="${g.key}" aria-label="${g.title}">
+          <h4 class="config-group-head">${g.title} <span class="muted meta">${total}</span></h4>
+          <p class="muted meta config-group-why">${g.why}</p>
+          ${total === 0
+            ? html`<p class="muted config-group-empty">${g.empty}</p>`
+            : html`<div class="table-wrap"><table>
+                <thead><tr><th>Name</th><th>Value</th><th>Declared in</th><th>Store</th><th>Runtime</th><th>Actions</th></tr></thead>
+                <tbody>${rows.length ? rows.map(configRow) : empty(6)}</tbody>
+              </table></div>`}
+        </section>
+      `;
+    })
   );
 }
 
@@ -196,6 +239,7 @@ function details(it: Item): void {
   </li>`;
   const body = html`
     <div class="detail-head">${pill(it.kind, it.kind === 'secret' ? 'warn' : 'neutral')} ${findingPills(it)}</div>
+    <p class="muted">Should live: <strong>${PLACE_LABEL[it.placement]}</strong>, ${it.placementReason}.</p>
     ${it.findings.map((f) => html`<p class="notice-info">${FINDINGS[f].label}: ${FINDINGS[f].explain(d)}</p>`)}
     <section class="detail-section"><h4>Declared in the repository (${it.declared.length})</h4>
       ${it.declared.length ? html`<ul class="source-list">${it.declared.map(sourceRow)}</ul>` : html`<p class="muted">Nowhere.</p>`}</section>
