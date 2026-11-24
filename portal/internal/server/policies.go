@@ -355,7 +355,9 @@ func (s *Server) handlePolicyDryRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	proposed := s.evaluateRule(r, rule, env)
-	out := map[string]any{"environment": env, "proposed": proposed}
+	yml, _ := audit.MarshalRule(rule)
+	// yaml is exactly what landing writes to .kintsugi/policies/<id>.yaml.
+	out := map[string]any{"environment": env, "proposed": proposed, "yaml": string(yml)}
 	if _, current := s.repoRevision(rule.ID); current != nil {
 		cur := s.evaluateRule(r, *current, env)
 		out["current"] = cur
