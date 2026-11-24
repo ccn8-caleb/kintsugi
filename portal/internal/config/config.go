@@ -80,6 +80,17 @@ type Config struct {
 
 	// OIDCProviders are the single sign-on providers (empty = SSO disabled). See oidc.go.
 	OIDCProviders []OIDCProvider
+
+	// Secret store for Configs & Secrets (docs/design/secrets-inventory.md).
+	// SecretsBackend is "aws-ssm", "openbao" or "" (repository and runtime only).
+	SecretsBackend    string
+	SecretsPrefix     string
+	SecretsMaxAgeDays int
+	SSMEndpoint       string // override for LocalStack/moto; AWS region and credentials come from the AWS SDK's usual chain
+	OpenBaoAddr       string
+	OpenBaoToken      string
+	OpenBaoMount      string
+	OpenBaoNamespace  string
 }
 
 // Load reads the configuration. Outside dev mode, every missing secret is
@@ -145,6 +156,10 @@ func Load(logger *slog.Logger) (Config, error) {
 		cfg.MetricsDiskPaths = append(cfg.MetricsDiskPaths, filepath.Clean(p))
 	}
 	cfg.HostProcPath = envOrDefault("HOST_PROC_PATH", "/proc")
+
+	if err := loadSecretsStore(&cfg); err != nil {
+		return Config{}, err
+	}
 
 	s := secretLoader{logger: logger, devMode: cfg.DevMode}
 	cfg.AdminPassword = s.get("ADMIN_PASSWORD", devAdminPassword)
@@ -262,4 +277,41 @@ func envOrDefault(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// loadSecretsStore reads the SECRETS_* and OPENBAO_* settings.
+func loadSecretsStore(cfg *Config) error {
+	cfg.SecretsBackend = strings.ToLower(strings.TrimSpace(os.Getenv("SECRETS_BACKEND")))
+	cfg.SecretsPrefix = strings.TrimSpace(os.Getenv("SECRETS_PREFIX"))
+	cfg.SecretsMaxAgeDays = 90
+	if v := strings.TrimSpace(os.Getenv("SECRETS_MAX_AGE_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 3650 {
+			return fmt.Errorf("SECRETS_MAX_AGE_DAYS must be a number of days (1–3650), got %q", v)
+		}
+		cfg.SecretsMaxAgeDays = n
+	}
+	cfg.SSMEndpoint = strings.TrimSpace(os.Getenv("SSM_ENDPOINT"))
+	cfg.OpenBaoAddr = strings.TrimSpace(os.Getenv("OPENBAO_ADDR"))
+	cfg.OpenBaoMount = envOrDefault("OPENBAO_MOUNT", "secret")
+	cfg.OpenBaoNamespace = strings.TrimSpace(os.Getenv("OPENBAO_NAMESPACE"))
+	cfg.OpenBaoToken = strings.TrimSpace(os.Getenv("OPENBAO_TOKEN"))
+	if file := strings.TrimSpace(os.Getenv("OPENBAO_TOKEN_FILE")); file != "" && cfg.OpenBaoToken == "" {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return fmt.Errorf("OPENBAO_TOKEN_FILE: %w", err)
+		}
+		cfg.OpenBaoToken = strings.TrimSpace(string(raw))
+	}
+	switch cfg.SecretsBackend {
+	case "", "aws-ssm":
+	case "openbao", "vault":
+		cfg.SecretsBackend = "openbao"
+		if cfg.OpenBaoAddr == "" || cfg.OpenBaoToken == "" {
+			return fmt.Errorf("SECRETS_BACKEND=openbao needs OPENBAO_ADDR and OPENBAO_TOKEN (or OPENBAO_TOKEN_FILE)")
+		}
+	default:
+		return fmt.Errorf("SECRETS_BACKEND must be aws-ssm, openbao or empty, got %q", cfg.SecretsBackend)
+	}
+	return nil
 }
