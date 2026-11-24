@@ -9,8 +9,10 @@ services:
       POSTGRES_USER: kintsugi
       POSTGRES_PASSWORD: localdevpassword
       POSTGRES_DB: kintsugi_portal
+    # Loopback only: `npm run dev` and the tests connect via localhost, the portal
+    # container via the Compose network. Never publish the dev password to the LAN.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
