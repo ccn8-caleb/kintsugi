@@ -85,6 +85,8 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 5. Configs & Secrets with Real Data
 
+> Design: [`secrets-inventory.md`](./secrets-inventory.md) (AWS SSM first, OpenBao as the open-source alternative).
+
 * **Today:** Sample data with a *Sample data* badge; *Rotate* logs an audit entry and discards the value.
 * **Direction:** Read-only metadata inspection only (**never store or render plaintext secret values**), rolled out in three incremental layers:
   1. **GitOps Repository Scan:** Parse declared references (`ExternalSecret`, `SealedSecret`, SOPS files, `secretKeyRef`, Compose `env_file` / `${VAR}`, and `.env.example` keys) to establish expected inventory with zero credentials.
