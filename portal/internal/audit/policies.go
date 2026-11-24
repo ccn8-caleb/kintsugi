@@ -113,8 +113,7 @@ func ParseRule(name string, raw []byte) (Rule, []string) {
 		p = append(p, fmt.Sprintf("id %q must match the file name (%s)", r.ID, want))
 	}
 	p = append(p, r.Validate()...)
-	sum := sha256.Sum256(raw)
-	r.Revision = hex.EncodeToString(sum[:])[:12]
+	r.Revision = RevisionOf(raw)
 	return r, p
 }
 
@@ -210,3 +209,9 @@ func LoadPolicies(fsys fs.FS, dir string) LoadedRules {
 
 // ValidRuleID reports whether id is a well-formed rule id.
 func ValidRuleID(id string) bool { return ruleIDPattern.MatchString(id) }
+
+// RevisionOf is the revision a rule file with this content has.
+func RevisionOf(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])[:12]
+}
