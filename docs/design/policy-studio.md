@@ -1,6 +1,6 @@
 # Policy Studio: audit rules as repo YAML, reviewed in the portal
 
-> **Status:** Phase 4 design · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §10](./portal-roadmap.md) · [`template-builder.md`](./template-builder.md) (review workflow, VSCode bridge)
+> **Status:** Built (Phase 4) · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §10](./portal-roadmap.md) · [`template-builder.md`](./template-builder.md) (review workflow, VSCode bridge)
 
 ## Decisions
 

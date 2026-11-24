@@ -1,10 +1,12 @@
 // portal/ui/src/scripts/composer.ts — assemble a template from blocks.
 import { fetchMe, type Operator } from '../lib/api';
+import { bindVersionAdmin, syncVersionAdmin } from '../lib/catalog-admin';
 import {
   CATEGORIES,
   FORMATS,
   STATUS_LABEL,
   bySlug,
+  getBlock,
   getTemplate,
   idFromURL,
   latestPublished,
@@ -324,6 +326,8 @@ function renderHeader(): void {
   $('publish-btn').hidden = !(admin && template?.status === 'in_review');
   $('request-changes-btn').hidden = !(admin && template?.status === 'in_review');
   $('new-version-btn').hidden = !(template && (template.status === 'published' || template.status === 'deprecated'));
+  syncVersionAdmin(template, me);
+  if (template?.hiddenAt) $('tpl-status').insertAdjacentHTML('beforeend', ' <span class="pill" title="Hidden from the library and pickers">hidden</span>');
   const use = $<HTMLAnchorElement>('use-link');
   use.hidden = template?.status !== 'published';
   if (template) use.href = `/templates/use?id=${template.id}`;
@@ -562,6 +566,13 @@ async function main(): Promise<void> {
     return;
   }
   blocksById = new Map(blocks.map((b) => [b.id, b]));
+  // Hidden block versions leave the library (and this palette) but a template
+  // that pins one still needs it: fetch those by id.
+  const pinned = new Set((template?.composition.files ?? []).flatMap((f) => f.blocks.map((b) => b.block)).filter((id): id is string => Boolean(id)));
+  const missing = [...pinned].filter((id) => !blocksById.has(id));
+  for (const b of await Promise.all(missing.map((id) => getBlock(id).catch(() => null)))) {
+    if (b) blocksById.set(b.id, b);
+  }
   if (template) {
     $<HTMLInputElement>('f-name').value = template.name;
     $<HTMLInputElement>('f-slug').value = template.slug;
@@ -574,6 +585,7 @@ async function main(): Promise<void> {
     examples = { app: 'demo' };
   }
   renderHeader();
+  bindVersionAdmin('template', () => template, (m) => showErrors(m), () => window.location.reload());
   renderPalette();
   renderSchemaEditor($('schema-editor'), schema, (s) => {
     schema = s;

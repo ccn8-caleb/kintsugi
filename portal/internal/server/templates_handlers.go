@@ -159,8 +159,9 @@ func (s *Server) handleListBlocks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []db.TemplateBlock{}
+	withHidden := listHidden(r)
 	for _, b := range rows {
-		if visible(r, b.Status) {
+		if visible(r, b.Status) && (b.HiddenAt == nil || withHidden) {
 			out = append(out, b)
 		}
 	}
@@ -176,7 +177,15 @@ func (s *Server) handleGetBlock(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "block", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, b)
+	usage, err := s.store.CatalogUsage(r.Context(), "block", b.ID)
+	if err != nil {
+		s.serverError(w, "count block usage", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		db.TemplateBlock
+		Usage db.CatalogUsage `json:"usage"`
+	}{b, usage})
 }
 
 func (s *Server) handleCreateBlock(w http.ResponseWriter, r *http.Request) {
@@ -314,8 +323,9 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []db.Template{}
+	withHidden := listHidden(r)
 	for _, t := range rows {
-		if visible(r, t.Status) {
+		if visible(r, t.Status) && (t.HiddenAt == nil || withHidden) {
 			out = append(out, t)
 		}
 	}
@@ -331,7 +341,15 @@ func (s *Server) handleGetTemplate(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "template", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, t)
+	usage, err := s.store.CatalogUsage(r.Context(), "template", t.ID)
+	if err != nil {
+		s.serverError(w, "count template usage", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		db.Template
+		Usage db.CatalogUsage `json:"usage"`
+	}{t, usage})
 }
 
 func (s *Server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
