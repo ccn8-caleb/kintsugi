@@ -4,7 +4,7 @@
 import BaseHead from '../components/BaseHead.astro';
 import KintsugiLogo from '../components/KintsugiLogo.astro';
 
-export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates' | 'admin';
+export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates' | 'settings';
 
 interface Props {
   title: string;
@@ -20,6 +20,7 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
   { page: 'audits', href: '/audits', label: '◈ Audits & Policy' },
   { page: 'secrets', href: '/secrets', label: '⚷ Configs & Secrets' },
   { page: 'templates', href: '/templates', label: '❐ Templates' },
+  { page: 'settings', href: '/settings', label: '⚙ Settings' },
 ];
 ---
 <!doctype html>
@@ -59,8 +60,6 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
             {navItems.map((item) => (
               <a href={item.href} class:list={['nav-item', { active: activePage === item.page }]}>{item.label}</a>
             ))}
-            <!-- Shown to admins by lib/shell.ts; the server enforces access regardless -->
-            <a href="/admin" id="nav-admin" hidden class:list={['nav-item', { active: activePage === 'admin' }]}>⚙ Users &amp; Access</a>
           </nav>
         </div>
 

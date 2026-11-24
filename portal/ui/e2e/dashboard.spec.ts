@@ -31,9 +31,14 @@ test('summary cards show real metrics and can be customized', async ({ page }) =
   await page.reload();
   await expect(cards.first()).toHaveAttribute('data-card', 'users');
 
-  // Hosting cost (admin): the estimate updates live and the card shows it.
+  // Hosting cost (admin) lives in Settings → Costs; the estimate updates live and the card shows it.
   await page.click('#customize-summary-btn');
   await page.locator('[data-toggle-card="monthly_cost"]').check();
+  await expect(page.locator('#dash-cost-link a')).toHaveAttribute('href', '/settings#costs');
+  await page.click('#modal-submit-btn');
+  await expect(page.locator('[data-card="monthly_cost"]')).toBeVisible();
+
+  await page.goto('/settings#costs');
   await page.fill('#cost-watts', '150');
   await page.fill('#cost-price', '0.30');
   await page.fill('#cost-currency', 'eur');
@@ -41,19 +46,19 @@ test('summary cards show real metrics and can be customized', async ({ page }) =
   await page.fill('#cost-note', 'fibre + NAS financing');
   // 150 W × 730 h = 109.5 kWh × 0.30 = 32.85 + 40 = 72.85
   await expect(page.locator('#cost-estimate')).toContainText('72.85');
-  await page.screenshot({ path: 'test-results/screens/dashboard-settings.png' });
-  await page.click('#modal-submit-btn');
-  await expect(page.locator('[data-card="monthly_cost"] .stat-value')).toHaveText('72.85 EUR');
+  await page.click('#cost-form button[type="submit"]');
+  await expect(page.locator('#cost-status')).toHaveText('Saved.');
 
+  await page.goto('/');
+  await expect(page.locator('[data-card="monthly_cost"] .stat-value')).toHaveText('72.85 EUR');
   await page.screenshot({ path: 'test-results/screens/dashboard.png' });
   noErrors(); // the next step causes an intended 400
 
-  // Invalid cost input is reported inside the modal, which stays open.
-  await page.click('#customize-summary-btn');
+  // Invalid cost input is reported on the form.
+  await page.goto('/settings#costs');
   await page.fill('#cost-currency', 'E1'); // the field caps length at 3; digits are still invalid
-  await page.click('#modal-submit-btn');
-  await expect(page.locator('#dash-problems')).toContainText('currency');
-  await page.click('#modal-cancel-btn');
+  await page.click('#cost-form button[type="submit"]');
+  await expect(page.locator('#cost-problems')).toContainText('currency');
   await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
 });
 

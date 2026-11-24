@@ -138,3 +138,17 @@ func TestEnvironmentSettingsAPI(t *testing.T) {
 		t.Error("saving environments should write an audit log entry")
 	}
 }
+
+func TestIntegrationsStatus(t *testing.T) {
+	env := newTestEnv(t)
+	expectStatus(t, "viewer", roleClient(t, env, roleViewer).do("GET", "/api/v1/settings/integrations", nil), http.StatusForbidden)
+	r := roleClient(t, env, roleOperator).do("GET", "/api/v1/settings/integrations", nil)
+	expectStatus(t, "operator", r, http.StatusOK)
+	grafana, _ := r.Body["grafana"].(map[string]any)
+	if grafana["url"] != "http://grafana.test" || grafana["reachable"] != false {
+		t.Errorf("grafana = %v", grafana)
+	}
+	if strings.Contains(r.Raw, testCLIToken) || !strings.Contains(r.Raw, `"tokenConfigured":true`) {
+		t.Errorf("CLI token should be reported as set, never shown: %s", r.Raw)
+	}
+}

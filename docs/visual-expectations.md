@@ -367,13 +367,13 @@ Every signed-in page renders `<ControlTowerLayout title activePage>` and puts it
 ```text
 header.topbar                 sticky top:0, z 40, height var(--topbar-h), glaze gradient (--glaze-mid → --glaze-bot), --rim-top bevel
   .topbar-left                #mobile-menu-btn.mobile-only (☰) · KintsugiLogo href="/" (§3.1)
-  .topbar-right               #env-filter (moves to #sidebar-controls ≤640px) · #vscode-root-btn.hide-mobile
+  .topbar-right               #env-filter (options from Settings → Environments; moves to #sidebar-controls ≤640px) · #vscode-root-btn.hide-mobile
                               (Local Path; host OS lives in its pop-up) · #theme-toggle · #logout-btn (↪)
 #drawer-backdrop.drawer-backdrop   fixed, z 45, rgba(3,7,16,0.68) + blur(3px); .open shows it
 .app-shell                    grid 230px | minmax(0,1fr) (minmax(0,1fr) ≤920px); min-height calc(100vh − var(--topbar-h))
   aside#app-sidebar.sidebar   --bg-panel
     .sidebar-top              #sidebar-controls (empty and hidden except on phones) · nav.nav-list > a.nav-item(.active)
-                              · #nav-admin [hidden unless admin]
+                              (last: ⚙ Settings, for every role; its tabs are filtered by role)
     .sidebar-footer           Active Session, #operator-badge.mono
   main.workspace              max-width 1440px, padding 1.35rem 1.5rem 3rem
     section#connect-panel.card.command-drawer [hidden]   CLI snippet drawer (lib/drawer.ts)
@@ -457,7 +457,7 @@ Found by reading the code and by rendering `/login` and `/admin` with Playwright
 
 **How it was verified:**
 
-- A Playwright sweep of `/login`, `/`, `/admin`, `/containers`, `/audits`, `/templates` and `/templates/blocks/edit`, in both themes, at 1280, 390 and 360px.
+- A Playwright sweep of `/login`, `/`, `/settings`, `/containers`, `/audits`, `/templates` and `/templates/blocks/edit`, in both themes, at 1280, 390 and 360px.
 - It checked for no sideways page scroll, a topbar of exactly `--topbar-h`, every control at least 44px on phones, and no pill wrapping.
 - It also checked the full-screen dialog sheet and the environment filter appearing in the drawer.
 
@@ -483,6 +483,6 @@ The table below keeps the original findings for reference.
 ### Verification recipe (for the polish pass pull request)
 
 1. `cd portal/ui && npm run dev`, then sign in with the dev TOTP.
-2. Use Playwright (pre-installed Chromium) to screenshot `/login`, `/`, `/containers`, `/audits`, `/secrets`, `/templates`, `/templates/edit`, `/admin` with `localStorage.kintsugi_theme` set to each of `dark` and `light`, at 1280×800 and 390×844.
+2. Use Playwright (pre-installed Chromium) to screenshot `/login`, `/`, `/containers`, `/audits`, `/secrets`, `/templates`, `/templates/edit`, `/settings` with `localStorage.kintsugi_theme` set to each of `dark` and `light`, at 1280×800 and 390×844.
 3. In the same run, assert R-04 (`scrollWidth`), R-11 (`getBoundingClientRect().height ≥ 44` at 390px) and the contrast pairs in R-01, R-03 and R-13.
 4. Attach the before and after images to the pull request and tick the R-IDs that are fixed.

@@ -35,9 +35,6 @@ function renderIdentity(me: Operator): void {
   const operatorBadge = byId('operator-badge');
   if (operatorBadge) operatorBadge.textContent = `${me.email} (${me.role})`;
 
-  const adminNav = byId('nav-admin');
-  if (adminNav) adminNav.hidden = me.role !== 'admin';
-
   const twoFaBadge = byId('twofa-status-badge');
   if (twoFaBadge) {
     twoFaBadge.textContent = me.twoFaEnforced ? '2FA Enforced' : '2FA Off (Dev Bypass)';
@@ -47,19 +44,23 @@ function renderIdentity(me: Operator): void {
 
 /**
  * Fills the header environment filter from Settings and restores the last choice.
- * Pages re-render on its "change" event (onViewChange), which fires once loaded.
+ * Pages re-render on its "change" event (onViewChange), which fires once loaded,
+ * and again when Settings saves new environments ("kintsugi:environments-changed").
  */
 function bindEnvironmentFilter(): void {
   const select = byId<HTMLSelectElement>('env-filter');
   if (!select) return;
   select.addEventListener('change', () => saveSelectedEnvironment(select.value));
-  fetchEnvironments().then((settings) => {
-    if (!settings) return;
-    for (const env of settings.environments) select.add(new Option(env.name, env.slug));
-    const saved = savedEnvironment();
-    select.value = settings.environments.some((e) => e.slug === saved) ? saved : 'all';
-    select.dispatchEvent(new Event('change'));
-  });
+  const fill = (refresh: boolean) =>
+    fetchEnvironments(refresh).then((settings) => {
+      if (!settings) return;
+      select.replaceChildren(new Option('All Envs', 'all'), ...settings.environments.map((env) => new Option(env.name, env.slug)));
+      const saved = savedEnvironment();
+      select.value = settings.environments.some((e) => e.slug === saved) ? saved : 'all';
+      select.dispatchEvent(new Event('change'));
+    });
+  fill(false);
+  window.addEventListener('kintsugi:environments-changed', () => fill(true));
 }
 
 /** Header Local Path button; the pop-up sets the repo root and host OS used in vscode:// links. */

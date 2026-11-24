@@ -29,7 +29,7 @@ const pages = [
   { path: '/audits', ready: '#runs-tbody tr' },
   { path: '/secrets', ready: '#secrets-tbody tr' },
   { path: '/templates', ready: '#blocks-tbody tr' },
-  { path: '/admin', ready: '#users-tbody tr' },
+  { path: '/settings', ready: '#users-tbody tr' },
 ];
 
 for (const { path, ready } of pages) {

@@ -18,7 +18,13 @@ var pageRoutes = map[string]struct {
 	"/templates/use":         {"templates/use.html", roleViewer},
 	"/templates/edit":        {"templates/edit.html", roleOperator},
 	"/templates/blocks/edit": {"templates/blocks/edit.html", roleOperator},
-	"/admin":                 {"admin.html", roleAdmin},
+	"/settings":              {"settings.html", roleViewer},
+}
+
+// Old page URLs that moved into /settings.
+var movedPages = map[string]string{
+	"/admin":      "/settings#users",
+	"/admin.html": "/settings#users",
 }
 
 // Pages anyone can load: signing in and accepting an invitation.
@@ -58,9 +64,14 @@ func (s *Server) uiHandler() http.Handler {
 			return
 		}
 
+		if to, ok := movedPages[strings.TrimSuffix(path, "/")]; ok {
+			http.Redirect(w, r, to, http.StatusMovedPermanently)
+			return
+		}
+
 		route := strings.TrimSuffix(path, "/")
 		if strings.HasSuffix(route, ".html") {
-			// Don't let /admin.html bypass the role check on /admin.
+			// Don't let /templates/edit.html bypass the role check on /templates/edit.
 			route = strings.TrimSuffix(route, ".html")
 		}
 		if page, ok := pageRoutes[route]; ok {

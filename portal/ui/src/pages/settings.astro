@@ -1,0 +1,169 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+// Tabs are addressed by URL hash (/settings#environments). Which ones show
+// depends on the role (scripts/settings.ts); the API enforces access regardless.
+---
+<ControlTowerLayout title="Settings" activePage="settings">
+  <h2 class="section-heading">Settings</h2>
+  <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
+    <a role="tab" href="#users" data-tab="users" data-min-role="admin" hidden>Users &amp; Access</a>
+    <a role="tab" href="#environments" data-tab="environments">Environments</a>
+    <a role="tab" href="#costs" data-tab="costs">Costs</a>
+    <a role="tab" href="#integrations" data-tab="integrations" data-min-role="operator" hidden>Integrations</a>
+  </nav>
+
+  <section id="tab-users" role="tabpanel" aria-label="Users &amp; Access" hidden>
+      <div class="stack-col">
+        <section class="card">
+          <h3 class="section-heading">Invite a User</h3>
+          <p class="muted intro">
+            Creates a one-time link (valid 24 hours). The new user sets their own password and authenticator;
+            you never see their credentials. Every change here asks for your authenticator code.
+          </p>
+          <form id="invite-form" class="btn-row invite-form">
+            <label class="field grow invite-email">
+              <span class="muted">Email</span>
+              <input type="email" id="invite-email" required autocomplete="off" />
+            </label>
+            <label class="field">
+              <span class="muted">Role</span>
+              <select id="invite-role">
+                <option value="viewer">Viewer — read-only</option>
+                <option value="operator" selected>Operator — run audits, rotate secrets</option>
+                <option value="admin">Admin — manage users</option>
+              </select>
+            </label>
+            <button type="submit" class="btn-ceramic">Create Invite Link</button>
+          </form>
+          <p id="admin-error" class="form-error" hidden></p>
+        </section>
+
+        <section class="card">
+          <h3 class="section-heading">Users</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Role</th>
+                  <th>Sign-in</th>
+                  <th>Status</th>
+                  <th>Last Login</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-heading">Pending Links</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>Type</th>
+                  <th>Role</th>
+                  <th>Created By</th>
+                  <th>Expires</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="invites-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+  </section>
+
+  <section id="tab-environments" role="tabpanel" aria-label="Environments" hidden>
+    <div class="stack-col">
+      <form class="card" id="env-form" data-no-submit>
+        <h3 class="section-heading">Environments</h3>
+        <p class="muted intro">
+          The header filter, policy rule targets and template previews use this list, in this order.
+          A slug is permanent once saved; names and colours can change any time.
+        </p>
+        <div class="table-wrap">
+          <table class="env-table">
+            <thead><tr><th>Colour</th><th>Name</th><th>Slug</th><th></th></tr></thead>
+            <tbody id="env-tbody"></tbody>
+          </table>
+        </div>
+        <div class="btn-row admin-only">
+          <button type="button" class="btn-ceramic btn-subtle" id="env-add">+ Add environment</button>
+        </div>
+
+        <h3 class="section-heading spaced-above">Watched containers</h3>
+        <p class="muted intro">
+          A container's environment is its <code>kintsugi.env</code> label if that names an environment here,
+          else its Compose project's mapping below, else the host default.
+        </p>
+        <label class="field narrow-field">
+          <span class="muted">Host default</span>
+          <select id="env-host-default"></select>
+        </label>
+        <div class="table-wrap">
+          <table class="env-table">
+            <thead><tr><th>Compose project</th><th>Environment</th><th></th></tr></thead>
+            <tbody id="env-compose-tbody"></tbody>
+          </table>
+        </div>
+        <datalist id="env-compose-projects"></datalist>
+        <div class="btn-row admin-only">
+          <button type="button" class="btn-ceramic btn-subtle" id="env-compose-add">+ Map a Compose project</button>
+        </div>
+
+        <div class="notice" id="env-reassign" hidden></div>
+        <ul class="problem-list" id="env-problems" hidden></ul>
+        <div class="btn-row admin-only form-actions">
+          <button type="submit" class="btn-ceramic" id="env-save">Save environments</button>
+          <span class="muted meta" id="env-status" role="status"></span>
+        </div>
+        <p class="muted meta read-only-note" hidden>Only admins can change these.</p>
+      </form>
+    </div>
+  </section>
+
+  <section id="tab-costs" role="tabpanel" aria-label="Costs" hidden>
+    <form class="card" id="cost-form" data-no-submit>
+      <h3 class="section-heading">Hosting cost estimate</h3>
+      <p class="muted intro">
+        Feeds the Overview's <strong>Est. monthly cost</strong> card. Monthly estimate = power (W) ÷ 1000 × 730 hours × price per kWh
+        + fixed costs. Use the combined average draw of your hosts (a smart plug or UPS readout is the easiest source).
+      </p>
+      <div class="cost-grid">
+        <label class="field"><span class="muted">Average power draw (W)</span><input type="number" min="0" step="1" id="cost-watts" /></label>
+        <label class="field"><span class="muted">Electricity price per kWh</span><input type="number" min="0" step="0.001" id="cost-price" /></label>
+        <label class="field"><span class="muted">Currency</span><input id="cost-currency" maxlength="3" class="mono" placeholder="USD" /></label>
+        <label class="field"><span class="muted">Fixed monthly costs</span><input type="number" min="0" step="0.01" id="cost-fixed" /></label>
+      </div>
+      <label class="field"><span class="muted">Fixed costs cover</span><input id="cost-note" maxlength="200" placeholder="e.g. internet, hardware financing, colocation" /></label>
+      <p class="cost-estimate mono" id="cost-estimate"></p>
+      <ul class="problem-list" id="cost-problems" hidden></ul>
+      <div class="btn-row admin-only form-actions">
+        <button type="submit" class="btn-ceramic">Save costs</button>
+        <span class="muted meta" id="cost-status" role="status"></span>
+      </div>
+      <p class="muted meta read-only-note" hidden>Only admins can change these.</p>
+    </form>
+  </section>
+
+  <section id="tab-integrations" role="tabpanel" aria-label="Integrations" hidden>
+    <div class="card">
+      <div class="section-heading">
+        <span>Integrations</span>
+        <button type="button" class="btn-ceramic btn-subtle" id="integrations-refresh">Check again</button>
+      </div>
+      <p class="muted intro">
+        Read-only. These come from the portal's environment variables, so changing them means editing its
+        configuration and restarting it. Secrets are never shown, only whether they are set.
+      </p>
+      <dl class="kv integrations" id="integrations-list"><dt class="muted">Checking…</dt><dd></dd></dl>
+    </div>
+  </section>
+
+  <script src="../scripts/settings.ts"></script>
+</ControlTowerLayout>
