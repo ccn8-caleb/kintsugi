@@ -5,7 +5,8 @@ package server
 // schema is DROPPED and recreated, so the database name must contain "test".
 //
 //   docker exec kintsugi-postgres createdb -U kintsugi kintsugi_test
-//   KINTSUGI_TEST_DATABASE_URL=postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_test?sslmode=disable go test ./...
+//   set -a; . ./.env; set +a   # POSTGRES_PASSWORD
+//   KINTSUGI_TEST_DATABASE_URL="postgres://kintsugi:$POSTGRES_PASSWORD@localhost:5432/kintsugi_test?sslmode=disable" go test ./...
 
 import (
 	"context"

@@ -1,9 +1,24 @@
 import { defineConfig } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+/** The local Compose database's password: POSTGRES_PASSWORD, else portal/.env (gitignored). */
+function localDbPassword(): string {
+  if (process.env.POSTGRES_PASSWORD) return process.env.POSTGRES_PASSWORD;
+  try {
+    const env = readFileSync(new URL('../.env', import.meta.url), 'utf8');
+    const line = env.split('\n').find((l) => l.startsWith('POSTGRES_PASSWORD='));
+    if (line) return line.slice('POSTGRES_PASSWORD='.length).trim();
+  } catch {
+    // no portal/.env: fall through
+  }
+  throw new Error('Set POSTGRES_PASSWORD in portal/.env (or E2E_DATABASE_URL) to run the browser tests');
+}
 
 // Browser tests against the real portal (Go server + built UI), started here.
 //   npm run test:e2e           (builds the UI first; needs Postgres)
 // The server runs in dev mode against E2E_DATABASE_URL (default: the local
-// kintsugi_e2e database: docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e).
+// Compose database kintsugi_e2e, with POSTGRES_PASSWORD from portal/.env; create
+// it once: docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e).
 const port = Number(process.env.E2E_PORT ?? 9594);
 
 export default defineConfig({
@@ -29,7 +44,8 @@ export default defineConfig({
       PUBLIC_URL: `http://localhost:${port}`,
       KINTSUGI_REPO_ROOT: '..',
       DATABASE_URL:
-        process.env.E2E_DATABASE_URL ?? 'postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_e2e?sslmode=disable',
+        process.env.E2E_DATABASE_URL ??
+        `postgres://kintsugi:${encodeURIComponent(localDbPassword())}@localhost:5432/kintsugi_e2e?sslmode=disable`,
     },
   },
 });
