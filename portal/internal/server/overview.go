@@ -37,8 +37,6 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"operator":       s.operatorInfo(r, user),
 		"grafanaBaseUrl": s.cfg.GrafanaURL,
 		"clusters":       demoClusters,
-		"configs":        demoConfigs,
-		"secrets":        demoSecrets,
 		// Tells the UI which fields above are placeholders (see demo.go).
 		"sampleData": demoFields,
 		"compliance": map[string]any{"counts": complianceCounts},
@@ -66,30 +64,4 @@ func (s *Server) operatorInfo(r *http.Request, user *db.User) map[string]any {
 		"twoFaEnforced": !s.bypass2FA(r) && user.TOTPEnabled,
 		"hasTotp":       user.TOTPEnabled && user.TOTPSecret != "",
 	}
-}
-
-// handleRotateSecret records a rotation request. It does not yet write to a
-// secret store: only the audit entry is real.
-func (s *Server) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
-	user := userFrom(r)
-	var req struct {
-		Key   string `json:"key"`
-		Value string `json:"value"`
-	}
-	if err := decodeJSON(w, r, &req); err != nil || req.Key == "" || req.Value == "" {
-		writeError(w, http.StatusBadRequest, "key and value required")
-		return
-	}
-
-	// The value is discarded: no secret store is connected yet (see demo.go).
-	s.recordAudit(r, user.Email, "secret.rotate.requested", req.Key, "production",
-		map[string]any{"secret_store": "not_connected"})
-	s.logger.Info("secret rotation requested (no secret store connected; value discarded)",
-		"actor", user.Email, "secret_key", req.Key)
-	writeJSON(w, http.StatusAccepted, map[string]any{
-		"status":  "recorded",
-		"key":     req.Key,
-		"stored":  false,
-		"message": "Rotation request recorded in the audit log. No secret store is connected yet, so the value was not saved.",
-	})
 }

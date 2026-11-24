@@ -105,31 +105,17 @@ export interface AuditEntry {
   createdAt: string;
 }
 
-export interface ConfigItem {
-  key: string;
-  environment: string;
-  value: string;
-}
-
-export interface SecretMeta {
-  key: string;
-  vaultPath: string;
-  esoStatus: string;
-}
-
 export interface OverviewResponse {
   operator?: Operator;
   grafanaBaseUrl: string;
   clusters: Cluster[];
-  configs: ConfigItem[];
-  secrets: SecretMeta[];
   auditLogs?: AuditEntry[];
   dockerWatch?: DockerWatchReport;
   compliance?: { counts: ComplianceCounts };
   /** Parts of the response that failed to load (e.g. "auditLogs"). */
   errors?: string[];
   fleetSnapshots?: FleetSnapshot[];
-  /** Response fields that are placeholders, e.g. ["clusters", "configs"]. */
+  /** Response fields that are placeholders, e.g. ["clusters"]. */
   sampleData?: string[];
 }
 

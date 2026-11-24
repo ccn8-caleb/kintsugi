@@ -33,10 +33,12 @@ type Declared struct {
 	EnvFiles []string
 	Warnings []string
 	Files    int
+
+	composeNames map[string]string // directory → Compose project name
 }
 
 func newDeclared() *Declared {
-	return &Declared{Sources: map[string][]Source{}, Names: map[string]string{}, Kinds: map[string]string{}, EnvFiles: []string{}, Warnings: []string{}}
+	return &Declared{Sources: map[string][]Source{}, Names: map[string]string{}, Kinds: map[string]string{}, EnvFiles: []string{}, Warnings: []string{}, composeNames: map[string]string{}}
 }
 
 func (d *Declared) add(name, kind string, s Source) {
@@ -102,6 +104,16 @@ func ScanRepository(fsys fs.FS) *Declared {
 		}
 		return nil
 	})
+	// An example file next to a Compose file with an explicit name: belongs to that project.
+	for k, sources := range d.Sources {
+		for i, src := range sources {
+			if src.Origin == "env-example" {
+				if project, ok := d.composeNames[path.Dir(src.File)]; ok {
+					d.Sources[k][i].Scope = project
+				}
+			}
+		}
+	}
 	for k := range d.Sources {
 		sort.SliceStable(d.Sources[k], func(i, j int) bool {
 			a, b := d.Sources[k][i], d.Sources[k][j]
@@ -113,6 +125,10 @@ func ScanRepository(fsys fs.FS) *Declared {
 
 // scanEnvExample reads KEY=value lines (commented-out ones are optional settings, also listed).
 func scanEnvExample(d *Declared, file string, raw []byte) {
+	project := path.Base(path.Dir(file))
+	if project == "." {
+		project = ""
+	}
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	for line := 1; sc.Scan(); line++ {
 		text := sc.Text()
@@ -130,7 +146,9 @@ func scanEnvExample(d *Declared, file string, raw []byte) {
 		if optional {
 			detail = "optional (commented out)"
 		}
-		d.add(m[1], "", Source{Origin: "env-example", File: file, Line: line, Value: value, Detail: detail})
+		// Compose names a project after its directory by default, so an example
+		// file's directory is the project whose containers it configures.
+		d.add(m[1], "", Source{Origin: "env-example", File: file, Line: line, Scope: project, Value: value, Detail: detail})
 	}
 }
 
@@ -166,6 +184,7 @@ func scanCompose(d *Declared, file string, raw []byte) {
 	if _, n := mapGet(root, "name"); n != nil && n.Value != "" {
 		project = n.Value
 	}
+	d.composeNames[path.Dir(file)] = project
 	// ${VAR} references anywhere (interpolated from the environment or .env).
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	for line := 1; sc.Scan(); line++ {
