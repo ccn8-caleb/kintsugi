@@ -2,7 +2,7 @@
 
 > **Status:** Conceptual planning (post-Template Builder) · **Collected:** 2026-11-23 · **Updated:** 2026-11-24
 > **Stack & Conventions:** Go (`github.com/ccn8-caleb/kintsugi/portal`) + embedded Astro UI (`portal/ui/`) on port `8086`, PostgreSQL (`pgx/v5`), VSCode bridge (`ccn8-caleb.kintsugi-bridge`), *Ruri-gawara* ceramic UI (*Night Kiln* / *Daylight Washi*).
-> **Related Docs:** [`template-builder.md` §12](./template-builder.md#12-later-delete-and-hide-blocks-and-templates) (deleting and hiding templates and blocks) · [`visual-expectations.md`](./visual-expectations.md) (design tokens & component contracts).
+> **Related Docs:** [`policy-studio.md` §6](./policy-studio.md#6-deleting-and-hiding-templates-and-blocks) (deleting and hiding templates and blocks) · [`visual-expectations.md`](./visual-expectations.md) (design tokens & component contracts).
 
 ---
 
@@ -31,7 +31,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 1. **Phase 1 — Quick Chrome & Visual Expectations Baseline (Items 6, 2 [Overview], 11a):** Remove the duplicate toolbar OS selector, replace Overview container cards with compact status icons, establish a canonical `docs/visual-expectations.md` design contract for AI-assisted UI work, and fix immediate visual rough edges (brandmark/2FA badge spacing, *Daylight Washi* login wordmark contrast, and light-mode destructive buttons).
 2. **Phase 2 — Control Plane & Environments (Items 7 & 8 together):** Introduce `/settings` as the central administration hub and back environments with `portal_settings` so containers, policies, and template previews share a single source of truth.
 3. **Phase 3 — Unified Workload Views (Items 3 & 4 together):** Define a source-neutral `Workload` contract first, then build the list, tile, and SVG network views on top of it so Kubernetes plugs in later without rewriting UI components.
-4. **Phase 4 — Auditing & Policy Studio (Item 10 + `template-builder.md` §12):** Unify audit rules (`policy_rules`) with the compositional block/rule paradigm of the Template Builder, adding a visual rule editor and dry-run preview in Settings.
+4. **Phase 4 — Auditing & Policy Studio (Item 10 + template delete/hide; design: [`policy-studio.md`](./policy-studio.md)):** Unify audit rules (`policy_rules`) with the compositional block/rule paradigm of the Template Builder, adding a visual rule editor and dry-run preview in Settings.
 5. **Phase 5 — Deep VSCode Integration (Item 1):** Extend `ccn8-caleb.kintsugi-bridge` with an Activity Bar sidebar and declarative policy/template sync *after* template blocks and audit rule schemas stabilize.
 6. **Phase 6 — Mobile Responsiveness & Final Gloss (Items 9 & 11b):** Build all new views mobile-first against `docs/visual-expectations.md`, then run a Playwright phone/tablet pass across existing pages alongside a final visual polish sweep.
 7. **Phase 7 — Real Configs & Secrets Metadata (Item 5):** Replace sample data with read-only repository, Docker inspect, and secret-store metadata once the target secret backend is finalized.
