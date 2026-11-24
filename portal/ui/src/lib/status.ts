@@ -69,6 +69,13 @@ export function auditActionTone(action: string): Tone {
   return 'neutral';
 }
 
+const TONE_RANK: Record<Tone, number> = { fail: 0, warn: 1, neutral: 2, ok: 3 };
+
+/** Containers needing attention first (failing, then warning, then stopped), otherwise in their given order. */
+export function byContainerUrgency<T extends Pick<WatchedContainer, 'state' | 'health' | 'exitCode'>>(containers: readonly T[]): T[] {
+  return [...containers].sort((a, b) => TONE_RANK[containerTone(a)] - TONE_RANK[containerTone(b)]);
+}
+
 /** Overview panel: above this many watched containers, show a summary instead of one icon each. */
 export const CONTAINER_ICON_LIMIT = 20;
 

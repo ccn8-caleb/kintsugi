@@ -352,6 +352,7 @@ Rules:
 | Stopped (`exited`, `dead`) | `.is-stopped` | Hollow dot with a dashed border, so "not running" reads before the colour |
 | Name | — | JetBrains Mono 0.68rem, centred, up to two lines, broken at hyphens first |
 
+- Icons are ordered by `byContainerUrgency()`: failing, then warning, then cleanly stopped, then healthy, so problems lead the grid at any size.
 - The icon's `aria-label` and `title` are `<name>: <containerLabel()>`, so colour is never the only signal.
 - Above `CONTAINER_ICON_LIMIT` (20, `lib/status.ts`) the panel shows `containerSummary()` (`22 running · 1 unhealthy · 1 stopped`) in `#watched-containers-summary`, plus icons only for containers whose tone is not `ok`.
 

@@ -5,6 +5,7 @@ import { showCommandDrawer } from '../lib/drawer';
 import { html, setHtml } from '../lib/html';
 import {
   alignmentTone,
+  byContainerUrgency,
   clusterTone,
   CONTAINER_ICON_LIMIT,
   containerLabel,
@@ -79,7 +80,7 @@ function render(): void {
 
   // Watched containers: one icon each, or a summary plus only the ones needing attention.
   const watch = data.dockerWatch;
-  const containers = watch?.containers ?? [];
+  const containers = byContainerUrgency(watch?.containers ?? []);
   setHtml(byId('docker-daemon-status'), watch ? pill(daemonLabel(watch), daemonTone(watch.daemon)) : '');
   const grid = byId('watched-containers-grid');
   const summary = byId('watched-containers-summary');
