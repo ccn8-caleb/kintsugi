@@ -1,7 +1,7 @@
 // Compares generated files with what is already in the repository.
 import type { GeneratedFile } from './portal';
 
-export type ChangeStatus = 'new' | 'changed' | 'unchanged';
+export type ChangeStatus = 'new' | 'changed' | 'deleted' | 'unchanged';
 
 export interface Change {
   path: string;
@@ -11,14 +11,17 @@ export interface Change {
 
 /**
  * Classifies each generated file: new (nothing at that path), changed (the
- * existing file differs) or unchanged. read returns a file's current text,
- * or undefined if it doesn't exist.
+ * existing file differs), deleted (a file marked for removal that exists) or
+ * unchanged (already as wanted, including a removal whose file is gone).
+ * read returns a file's current text, or undefined if it doesn't exist.
  */
 export async function classify(files: GeneratedFile[], read: (path: string) => Promise<string | undefined>): Promise<Change[]> {
   const out: Change[] = [];
   for (const f of files) {
     const current = await read(f.path);
-    const status: ChangeStatus = current === undefined ? 'new' : current === f.content ? 'unchanged' : 'changed';
+    let status: ChangeStatus;
+    if (f.delete) status = current === undefined ? 'unchanged' : 'deleted';
+    else status = current === undefined ? 'new' : current === f.content ? 'unchanged' : 'changed';
     out.push({ path: f.path, status, content: f.content });
   }
   return out;

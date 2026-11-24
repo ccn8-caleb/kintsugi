@@ -13,10 +13,16 @@ export interface GeneratedFile {
   sha256: string;
   size: number;
   content: string;
+  /** Remove this file instead of writing it (a retired policy rule). */
+  delete?: boolean;
 }
 
 export interface Generation {
   id: string;
+  /** template: rendered template files · policy: an approved Policy Studio change (portal ≥ phase 4). */
+  kind?: 'template' | 'policy';
+  /** Human-readable name, e.g. "Web service v3" or "Policy change: tf-required-tags". */
+  title?: string;
   templateSlug: string;
   templateName: string;
   templateVersion: number;
@@ -136,4 +142,9 @@ export async function reportApplied(
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ written, skipped }),
   });
+}
+
+/** What to call a generation in messages. */
+export function generationLabel(g: Generation): string {
+  return g.title || `${g.templateName} v${g.templateVersion}`;
 }

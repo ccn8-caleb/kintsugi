@@ -2,7 +2,7 @@
   "name": "kintsugi-bridge",
   "displayName": "Kintsugi Portal Bridge",
   "description": "Runs CLI commands and writes generated template files from the Kintsugi portal into your repository, after you review them.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "concatn8",
   "license": "MIT",
   "engines": {
