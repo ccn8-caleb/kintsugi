@@ -1990,3 +1990,88 @@ td.num {
   gap: 0.25rem 0.5rem;
   font-size: 0.72rem;
 }
+
+/* ---------- Network map (scripts/views/network.ts) ---------- */
+.net-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  margin-bottom: 0.6rem;
+}
+
+.legend-line {
+  display: inline-block;
+  width: 1.4rem;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+  border-top: 2px solid var(--accent);
+}
+
+.legend-port { border-top: 2px dashed var(--text-muted); }
+.legend-broken { border-top: 2px dashed var(--danger); }
+
+.net-scroll {
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+}
+
+.net-map {
+  display: block;
+  max-width: none;
+}
+
+.net-heading {
+  font: 700 10px var(--font-sans);
+  letter-spacing: 0.08em;
+  fill: var(--text-muted);
+}
+
+.net-edge {
+  fill: none;
+  stroke: var(--rim-side);
+  stroke-width: 1.4;
+  transition: opacity 0.12s;
+}
+
+.net-edge-route { stroke: color-mix(in srgb, var(--accent) 70%, transparent); }
+.net-edge-port { stroke: var(--text-muted); stroke-dasharray: 4 3; }
+.net-edge-broken { stroke: var(--danger); stroke-dasharray: 5 3; stroke-width: 1.8; }
+
+.net-box {
+  fill: var(--bg-surface);
+  stroke: var(--rim-side);
+  stroke-width: 1;
+}
+
+.net-box-route { stroke: color-mix(in srgb, var(--accent) 60%, transparent); }
+.net-box-port { stroke-dasharray: 4 3; }
+.net-box-hub { fill: var(--bg-well); stroke: var(--rim-hover); }
+
+.net-text,
+.net-text-mono,
+.net-text-count,
+.net-text-priv {
+  fill: var(--text-primary);
+}
+
+.net-text { font: 600 12px var(--font-sans); }
+.net-text-mono { font: 500 11px var(--font-mono); }
+.net-text-count { font: 700 10px var(--font-mono); fill: var(--text-muted); }
+.net-text-priv { font: 700 12px var(--font-sans); fill: var(--warn); }
+
+.net-container { cursor: pointer; outline: none; }
+.net-container .net-dot { fill: var(--text-muted); }
+.net-container.tone-ok .net-dot { fill: var(--ok); }
+.net-container.tone-warn .net-dot { fill: var(--warn); }
+.net-container.tone-fail .net-dot { fill: var(--danger); }
+.net-container.tone-fail .net-box { stroke: var(--danger); }
+.net-container.is-stopped .net-dot { fill: none; stroke: var(--text-muted); stroke-dasharray: 2 1.5; }
+.net-container.is-privileged .net-box { stroke: color-mix(in srgb, var(--warn) 60%, transparent); }
+.net-container.is-peer { opacity: 0.5; }
+.net-container:hover .net-box,
+.net-container:focus-visible .net-box { stroke: var(--rim-hover); stroke-width: 2; }
+
+/* Highlight: hovering/focusing a node dims everything not connected to it. */
+.net-map.has-focus .net-edge:not(.is-lit),
+.net-map.has-focus .net-node:not(.is-lit) { opacity: 0.18; }
+.net-map.has-focus .net-edge.is-lit { stroke-width: 2.2; }

@@ -18,7 +18,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       <div class="view-switch" role="radiogroup" aria-label="View">
         <button type="button" role="radio" data-view="list" aria-checked="true">☰ List</button>
         <button type="button" role="radio" data-view="tile" aria-checked="false">▦ Tiles</button>
-        <button type="button" role="radio" data-view="network" aria-checked="false" hidden>⛓ Network</button>
+        <button type="button" role="radio" data-view="network" aria-checked="false">⛓ Network</button>
       </div>
       <!-- View-specific options (scripts/containers.ts shows the ones for the current view) -->
       <label class="view-option" data-for-view="tile" hidden>
@@ -27,6 +27,10 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
           <option value="group">Compose project</option>
           <option value="tier">Tier</option>
         </select>
+      </label>
+      <label class="view-option" data-for-view="network" hidden>
+        <input type="checkbox" id="network-peers" />
+        <span>Show unwatched containers on the same networks</span>
       </label>
     </div>
 
