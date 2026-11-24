@@ -68,16 +68,13 @@ export function renderSummaryCards(container: HTMLElement, cards: SummaryCard[])
 // ---- Settings modal --------------------------------------------------------------------
 
 /**
- * Opens the summary settings: choose and order cards (everyone) and, for
- * admins, the hosting cost inputs. Resolves to the updated dashboard, or null
+ * Opens the summary settings: choose and order cards. (Hosting cost lives in
+ * Settings → Costs.) Resolves to the updated dashboard, or null
  * if cancelled.
  */
 export async function openDashboardSettings(current: Dashboard, me: Operator | null): Promise<Dashboard | null> {
   const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
   const isAdmin = me?.role === 'admin';
-  const costRes = await json<{ configured: boolean; cost: HostingCost }>('GET', '/api/v1/settings/hosting-cost');
-  const cost: HostingCost = costRes.data.cost ?? { powerWatts: 0, pricePerKwh: 0, currency: 'USD', fixedMonthly: 0, fixedNote: '' };
-  if (!costRes.data.configured) cost.currency ||= 'USD';
 
   // Working copy: chosen cards in order, then the rest of the catalog.
   let chosen = [...current.layout];
@@ -92,54 +89,12 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
     <div class="btn-row"><strong id="dash-count"></strong>
       <button type="button" class="btn-ceramic btn-subtle" id="dash-reset">Reset to default</button></div>
     <ul class="card-picker" id="dash-picker"></ul>
-    <fieldset class="fieldset" id="dash-cost">
-      <legend>Hosting cost estimate</legend>
-      <p class="muted meta intro" id="dash-cost-help"></p>
-      <div class="cost-grid">
-        <label class="field"><span class="muted">Average power draw (W)</span><input type="number" min="0" step="1" id="cost-watts" /></label>
-        <label class="field"><span class="muted">Electricity price per kWh</span><input type="number" min="0" step="0.001" id="cost-price" /></label>
-        <label class="field"><span class="muted">Currency</span><input id="cost-currency" maxlength="3" class="mono" placeholder="USD" /></label>
-        <label class="field"><span class="muted">Fixed monthly costs</span><input type="number" min="0" step="0.01" id="cost-fixed" /></label>
-      </div>
-      <label class="field"><span class="muted">Fixed costs cover</span><input id="cost-note" maxlength="200" placeholder="e.g. internet, hardware financing, colocation" /></label>
-      <p class="muted" id="cost-estimate"></p>
-    </fieldset>
+    <p class="muted meta" id="dash-cost-link" hidden>Hosting cost inputs are in <a href="/settings#costs">Settings → Costs</a>.</p>
     <ul class="problem-list" id="dash-problems" hidden></ul>
   `;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const picker = $<HTMLUListElement>('dash-picker');
-  const costInputs = {
-    watts: $<HTMLInputElement>('cost-watts'),
-    price: $<HTMLInputElement>('cost-price'),
-    currency: $<HTMLInputElement>('cost-currency'),
-    fixed: $<HTMLInputElement>('cost-fixed'),
-    note: $<HTMLInputElement>('cost-note'),
-  };
-  costInputs.watts.value = String(cost.powerWatts || '');
-  costInputs.price.value = String(cost.pricePerKwh || '');
-  costInputs.currency.value = cost.currency;
-  costInputs.fixed.value = String(cost.fixedMonthly || '');
-  costInputs.note.value = cost.fixedNote ?? '';
-  Object.values(costInputs).forEach((i) => (i.disabled = !isAdmin));
-  $('dash-cost-help').textContent = isAdmin
-    ? 'Monthly estimate = power (W) ÷ 1000 × 730 hours × price per kWh + fixed costs. Use the combined average draw of your hosts (a smart plug or UPS readout is the easiest source).'
-    : 'Set by an admin. Monthly estimate = power × 730 hours × price per kWh + fixed costs.';
-
-  const readCost = (): HostingCost => ({
-    powerWatts: Number(costInputs.watts.value || 0),
-    pricePerKwh: Number(costInputs.price.value || 0),
-    currency: costInputs.currency.value.trim().toUpperCase(),
-    fixedMonthly: Number(costInputs.fixed.value || 0),
-    fixedNote: costInputs.note.value.trim(),
-  });
-  const showEstimate = () => {
-    const c = readCost();
-    const kwh = (c.powerWatts / 1000) * 730;
-    const total = kwh * c.pricePerKwh + c.fixedMonthly;
-    $('cost-estimate').textContent = `≈ ${total.toFixed(2)} ${c.currency || ''} per month (${kwh.toFixed(0)} kWh)`;
-  };
-  $('dash-cost').addEventListener('input', showEstimate);
-  showEstimate();
+  $('dash-cost-link').hidden = !isAdmin;
 
   const drawPicker = () => {
     const rest = current.catalog.filter((c) => !chosen.includes(c.id));
@@ -196,7 +151,6 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
     problemsEl.hidden = list.length === 0;
     problemsEl.replaceChildren(...list.map((p) => Object.assign(document.createElement('li'), { textContent: p })));
   };
-  const original = JSON.stringify(readCost());
 
   return new Promise((resolve) => {
     const cleanup = (value: Dashboard | null) => {
@@ -218,10 +172,6 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
     form.onsubmit = async (e) => {
       e.preventDefault();
       showProblems([]);
-      if (isAdmin && JSON.stringify(readCost()) !== original) {
-        const saved = await json('PUT', '/api/v1/settings/hosting-cost', readCost());
-        if (!saved.ok) return showProblems(saved.problems?.length ? saved.problems : [saved.error ?? 'Could not save the cost settings']);
-      }
       const isDefaultOrder = reset && chosen.join() === 'containers,policy_violations,last_scan,monthly_cost';
       const saved = await json<Dashboard>('PUT', '/api/v1/me/dashboard', isDefaultOrder ? { reset: true } : { cards: chosen });
       if (!saved.ok) return showProblems([saved.error ?? 'Could not save the layout']);

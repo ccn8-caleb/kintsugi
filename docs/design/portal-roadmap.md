@@ -99,7 +99,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 7. Environments
 
-* **Today:** Hardcoded environment dropdown (*All Envs, Development, Staging, Production*) that does not filter Platform Containers.
+* **Done (2026-11-24):** stored as `portal_settings` key `environments`; the header filter, Platform Containers, Overview icons and template previews use it. Removing an in-use environment returns 409 with counts and is completed by choosing where the data moves (one transaction). Portal audit scans still record `development`; move them to the host default with Phase 4.
 * **Direction:**
   * Store custom environments (`slug`, `display_name`, `colour`, `sort_order`) in `portal_settings`, managed via Settings (Item 8) and consumed by the toolbar, policy rules, and template previews.
   * **Multi-Environment Host Support:** Allow a single Docker host to run multiple environments by resolving container environment via `kintsugi.env` label $\rightarrow$ per-Compose-project mapping in Settings $\rightarrow$ host default environment.
@@ -107,7 +107,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 8. Settings (Application Administration)
 
-* **Today:** `/admin` (*Users & Access*) is standalone, hosting cost lives inside the Overview **Customize** modal, and integration settings live in environment variables.
+* **Done so far (2026-11-24):** `/settings` with tabs *Users & Access* (admins; `/admin` redirects here), *Environments*, *Costs* (moved out of the Customize modal; read-only for non-admins) and *Integrations* (operators and up). **Still to do:** *Branding*; *Policy Rules* waits for Phase 4.
 * **Direction:** Consolidate administration into `/settings` (full access for admins; read-only visibility where appropriate for operators):
 
 | Section | Contents & Source of Truth |

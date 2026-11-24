@@ -1689,3 +1689,77 @@ td.num {
 .label-table td:first-child {
   width: 45%;
 }
+
+/* ---------- Settings (/settings) ---------- */
+/* Tabs: a row of links styled like subtle buttons; the selected one is glazed. */
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.settings-tabs a {
+  padding: 0.42rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--rim-side);
+  background: var(--bg-well);
+  color: var(--text-secondary);
+  font-size: 0.83rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-tabs a:hover {
+  border-color: var(--rim-hover);
+  color: var(--text-primary);
+}
+
+.settings-tabs a.active {
+  background: linear-gradient(180deg, var(--glaze-mid), var(--glaze-bot));
+  border-color: var(--rim-top);
+  color: #fff;
+  box-shadow: var(--shadow-btn);
+}
+
+.spaced-above {
+  margin-top: 1.4rem;
+}
+
+.narrow-field {
+  max-width: 22rem;
+  margin-bottom: 0.75rem;
+}
+
+.form-actions {
+  margin-top: 1rem;
+  align-items: center;
+}
+
+.env-table input[type='text'],
+.env-table select {
+  width: 100%;
+  min-width: 8rem;
+}
+
+.env-table input[type='color'] {
+  width: 2.4rem;
+  height: 2rem;
+  padding: 0.15rem;
+  cursor: pointer;
+}
+
+.reassign-row {
+  margin: 0.5rem 0;
+}
+
+.cost-estimate {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.integrations dd {
+  margin: 0;
+  line-height: 1.6;
+}
