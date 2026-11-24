@@ -40,15 +40,49 @@ func (s *Server) sessionUser(r *http.Request) *db.User {
 	return user
 }
 
-// requireSession rejects requests without a valid, 2FA-verified session.
+// requireSession rejects requests without a valid, 2FA-verified session, or a
+// personal access token (Authorization: Bearer kpat_…) when there is no
+// session cookie.
 func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user := s.sessionUser(r)
+		if user == nil {
+			if raw := bearerToken(r); strings.HasPrefix(raw, db.APITokenPrefix) {
+				ip := s.clientIP(r)
+				if wait := s.genTokens.retryAfter(ip); wait > 0 {
+					writeTooManyAttempts(w, wait)
+					return
+				}
+				tokenUser, err := s.store.GetTokenUser(r.Context(), raw)
+				if err != nil {
+					s.serverError(w, "token lookup", err)
+					return
+				}
+				if tokenUser == nil {
+					s.genTokens.fail(ip)
+					writeError(w, http.StatusUnauthorized, "this access token is invalid, expired or revoked")
+					return
+				}
+				user = tokenUser
+			}
+		}
 		if user == nil {
 			writeError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, user)))
+	}
+}
+
+// sessionOnly refuses personal access tokens: managing users and tokens needs
+// the portal in a browser (a signed-in, 2FA-verified session).
+func sessionOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if userFrom(r).TokenID != "" {
+			writeError(w, http.StatusForbidden, "access tokens can't do this; use the portal in your browser")
+			return
+		}
+		next(w, r)
 	}
 }
 

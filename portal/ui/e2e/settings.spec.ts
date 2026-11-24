@@ -8,7 +8,7 @@ test('settings: tabs, /admin redirect, environments editor, costs, integrations'
 
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/settings#users$/);
-  await expect(page.locator('.settings-tabs a:not([hidden])')).toHaveText(['Users & Access', 'Environments', 'Policies', 'Costs', 'Branding', 'Integrations']);
+  await expect(page.locator('.settings-tabs a:not([hidden])')).toHaveText(['Users & Access', 'Environments', 'Policies', 'Costs', 'Branding', 'Access tokens', 'Integrations']);
   await expect(page.locator('#users-tbody tr').first()).toBeVisible();
   await expect(page.locator('.nav-item.active')).toHaveText('⚙ Settings');
 
@@ -84,5 +84,32 @@ test('branding: name in header, tab title and sign-in page; message on sign-in',
   await anon.close();
 
   await reset();
+  noErrors();
+});
+
+test('access tokens: create (shown once), use from a tool, revoke', async ({ page, playwright }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.goto('/settings#tokens');
+  await page.fill('#token-name', 'e2e tool');
+  await page.click('#token-form button[type="submit"]');
+  const secretBox = page.locator('#modal-link');
+  await expect(secretBox).toHaveValue(/^kpat_[0-9a-f]{48}$/);
+  const secret = await secretBox.inputValue();
+  await page.screenshot({ path: 'test-results/screens/settings-token-created.png' });
+  await page.click('#modal-submit-btn');
+  const row = page.locator('#token-tbody tr', { hasText: 'e2e tool' }).first();
+  await expect(row).toContainText(secret.slice(0, 11));
+  await expect(row).not.toContainText(secret);
+
+  // A separate client with no cookies, like the VSCode extension.
+  const tool = await playwright.request.newContext({ baseURL: new URL(page.url()).origin, extraHTTPHeaders: { Authorization: `Bearer ${secret}` } });
+  expect((await tool.get('/api/v1/me')).status()).toBe(200);
+
+  await row.locator('[data-revoke]').click();
+  await page.click('#modal-submit-btn');
+  await expect(row).toContainText('revoked');
+  expect((await tool.get('/api/v1/me')).status()).toBe(401);
+  await tool.dispose();
   noErrors();
 });
