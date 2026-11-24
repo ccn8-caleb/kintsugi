@@ -62,7 +62,7 @@ Keep the *default* in Git (`.env.example`) either way, so a new developer can se
 
 When two services need the same value, each one keeping its own copy guarantees that they will eventually disagree. Define the value once and have every service read it: a shared Compose `env_file`, a common ConfigMap, or one parameter in the store.
 
-**Watch for the same value under different names.** Kintsugi only recognizes shared values that use the *same* name, so a pair under two names has to be noticed by a person. This repository had one: the portal's `GRAFANA_URL` and the monitoring stack's `GRAFANA_ROOT_URL` both held Grafana's address. Renaming the portal's variable to `GRAFANA_ROOT_URL` made the link visible, and it now shows under *Shared across projects*. Renaming one to match the other, or deriving one from the other, removes the risk.
+**Watch for the same value under different names.** Kintsugi only recognizes shared values that use the *same* name, so a pair under two names has to be noticed by a person. Rename one to match the other, or derive one from the other. This repository had such a pair: the portal's `GRAFANA_URL` and the monitoring stack's `GRAFANA_ROOT_URL` both held Grafana's address. After the portal's variable was renamed to `GRAFANA_ROOT_URL`, it shows under *Shared across projects*.
 
 ### 4. Service settings: Git, next to the code
 
