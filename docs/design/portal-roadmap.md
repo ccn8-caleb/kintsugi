@@ -16,8 +16,8 @@
 | 4 | Shape container views so Kubernetes can reuse them | Containers / Kubernetes | Phase 3 |
 | 5 | Configs & Secrets: replace sample data with real data | Configs & Secrets | Phase 7 |
 | 6 | Toolbar: move host OS choice into Local Path pop-up | Toolbar | Phase 1 ✅ |
-| 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 |
-| 8 | Settings page: Users & Access, environments, branding, rules… | Administration | Phase 2 |
+| 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 ✅ |
+| 8 | Settings page: Users & Access, environments, branding, rules… | Administration | Phase 2 ✅ (rules: Phase 4) |
 | 9 | Usable on mobile, with few limitations | Whole app | Phase 3–6 |
 | 10 | Revisiting Auditing (unified rule builder + VSCode sync) | Audit | Phase 4 |
 | 11 | Visual Gloss & Visual Expectations Spec | UI/UX | Phase 1 ✅ & 6 |
@@ -107,7 +107,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 8. Settings (Application Administration)
 
-* **Done so far (2026-11-24):** `/settings` with tabs *Users & Access* (admins; `/admin` redirects here), *Environments*, *Costs* (moved out of the Customize modal; read-only for non-admins) and *Integrations* (operators and up). **Still to do:** *Branding*; *Policy Rules* waits for Phase 4.
+* **Done so far (2026-11-24):** `/settings` with tabs *Users & Access* (admins; `/admin` redirects here), *Environments*, *Costs* (moved out of the Customize modal; read-only for non-admins) and *Integrations* (operators and up). *Branding* holds the portal name (header wordmark, tab title, sign-in and invite pages) and a plain-text sign-in message, served with the public `/api/v1/auth/config`. **Later:** logo upload and accent colour (the accent touches the glaze tokens in `visual-expectations.md`, so it needs a design decision first); *Policy Rules* waits for Phase 4.
 * **Direction:** Consolidate administration into `/settings` (full access for admins; read-only visibility where appropriate for operators):
 
 | Section | Contents & Source of Truth |

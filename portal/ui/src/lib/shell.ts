@@ -2,6 +2,7 @@
 // command drawer). Started once by ControlTowerLayout.astro; page
 // scripts only render their own content.
 import { fetchMe, type Operator } from './api';
+import { applyBrandName, fetchBranding } from './branding';
 import { bindCommandDrawer } from './drawer';
 import { fetchEnvironments, saveSelectedEnvironment, savedEnvironment } from './environments';
 import { openRepoSettingsModal } from './modal';
@@ -28,6 +29,8 @@ export function initShell(): void {
   });
 
   fetchMe().then((me) => me && renderIdentity(me));
+  fetchBranding().then((b) => b && applyBrandName(b.name));
+  window.addEventListener('kintsugi:branding-changed', ((e: CustomEvent<string>) => applyBrandName(e.detail)) as EventListener);
 }
 
 function renderIdentity(me: Operator): void {

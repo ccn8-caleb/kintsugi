@@ -30,5 +30,10 @@ const { title, noReferrer = false } = Astro.props;
     } catch {}
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    // Custom portal name (Settings → Branding), cached by lib/branding.ts.
+    try {
+      const name = localStorage.getItem('kintsugi_brand_name');
+      if (name) document.title = document.title.replace('Kintsugi Infrastructure Portal', name);
+    } catch {}
   })();
 </script>

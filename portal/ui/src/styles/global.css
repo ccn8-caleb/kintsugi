@@ -180,6 +180,19 @@ a:hover {
   gap: 0.65rem;
 }
 
+/* A long portal name (Settings → Branding) gets the room and wraps; the controls never shrink. */
+.topbar-left {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.topbar-right,
+.brand-emblem,
+.brand .badge,
+.auth-page-head > .btn-ceramic {
+  flex: none;
+}
+
 /* Lockup (emblem + wordmark) and the status pill: the pill sits clearly apart. */
 .brand {
   display: inline-flex;
@@ -192,6 +205,7 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
+  min-width: 0;
   color: inherit;
 }
 
@@ -209,8 +223,13 @@ a.brand-lockup:hover {
   font-weight: 800;
   font-size: 1.05rem;
   letter-spacing: 0.08em;
+  /* The portal name is stored as typed (Settings → Branding); screen readers get it that way too. */
+  text-transform: uppercase;
   color: var(--text-primary);
-  white-space: nowrap;
+  /* Custom names (up to 32 characters) wrap at spaces rather than being cut off. */
+  line-height: 1.15;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .topbar .brand-wordmark {
@@ -812,6 +831,22 @@ pre {
 }
 
 @media (max-width: 640px) {
+  /* Room for a long portal name: up to three short lines, and the theme toggle shows only its icon. */
+  .topbar .brand-wordmark {
+    font-size: 0.7rem;
+    letter-spacing: 0.03em;
+    line-height: 1.1;
+  }
+
+  .topbar .brand,
+  .topbar .brand-lockup {
+    gap: 0.45rem;
+  }
+
+  .topbar .theme-label {
+    display: none;
+  }
+
   :root {
     --topbar-h: 61px; /* 44px touch targets + padding */
   }
@@ -1069,7 +1104,14 @@ pre {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.75rem;
   margin-bottom: 0.85rem;
+}
+
+/* Sign-in cards: the status pill drops below a long name instead of squeezing it. */
+.auth-page-head .brand {
+  flex-wrap: wrap;
+  row-gap: 0.45rem;
 }
 
 .auth-footnote {
@@ -1738,4 +1780,16 @@ td.num {
 .integrations dd {
   margin: 0;
   line-height: 1.6;
+}
+
+/* Settings → Branding sign-in message on /login: plain text, line breaks kept. */
+.login-message {
+  margin: 0 0 0.9rem;
+  padding: 0.6rem 0.75rem;
+  border-left: 3px solid var(--gold);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  white-space: pre-line;
 }

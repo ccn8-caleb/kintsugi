@@ -8,7 +8,7 @@ test('settings: tabs, /admin redirect, environments editor, costs, integrations'
 
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/settings#users$/);
-  await expect(page.locator('.settings-tabs a:not([hidden])')).toHaveText(['Users & Access', 'Environments', 'Costs', 'Integrations']);
+  await expect(page.locator('.settings-tabs a:not([hidden])')).toHaveText(['Users & Access', 'Environments', 'Costs', 'Branding', 'Integrations']);
   await expect(page.locator('#users-tbody tr').first()).toBeVisible();
   await expect(page.locator('.nav-item.active')).toHaveText('⚙ Settings');
 
@@ -50,5 +50,40 @@ test('settings: tabs, /admin redirect, environments editor, costs, integrations'
   await expect(page.locator('#integrations-list')).toContainText('Grafana');
   await page.screenshot({ path: 'test-results/screens/settings-integrations.png', fullPage: true });
 
+  noErrors();
+});
+
+test('branding: name in header, tab title and sign-in page; message on sign-in', async ({ page, browser }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  const reset = () => page.request.put('/api/v1/settings/branding', { data: { name: 'Kintsugi', loginMessage: '' } });
+  await reset();
+
+  await page.goto('/settings#branding');
+  await expect(page.locator('#brand-name')).toHaveValue('Kintsugi');
+  await page.fill('#brand-name', 'Acme Platform Operations');
+  await page.fill('#brand-message', 'Authorised staff only.\nLost your authenticator? Ask an admin.');
+  await page.click('#brand-form button[type="submit"]');
+  await expect(page.locator('#brand-status')).toHaveText('Saved.');
+  // Applied without a reload, and on the next page load straight from the cache.
+  await expect(page.locator('.topbar .brand-wordmark')).toHaveText('Acme Platform Operations');
+  await expect(page).toHaveTitle('Settings — Acme Platform Operations');
+  await page.goto('/');
+  await expect(page.locator('.topbar .brand-wordmark')).toHaveText('Acme Platform Operations');
+  await expect(page).toHaveTitle(/ — Acme Platform Operations$/);
+
+  // Signed out: the sign-in page shows the name and the message.
+  const anon = await browser.newPage();
+  await anon.goto('/login');
+  await expect(anon.locator('.brand-wordmark')).toHaveText('Acme Platform Operations');
+  await expect(anon.locator('#login-message')).toHaveText('Authorised staff only.\nLost your authenticator? Ask an admin.');
+  await anon.screenshot({ path: 'test-results/screens/login-branding.png' });
+  await anon.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.screenshot({ path: 'test-results/screens/branding-phone-header.png' });
+  await anon.close();
+
+  await reset();
   noErrors();
 });

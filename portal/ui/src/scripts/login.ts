@@ -1,11 +1,13 @@
 // portal/ui/src/scripts/login.ts — password + TOTP sign-in, SSO buttons and SSO error messages.
 import { renderSSOButtons, type SSOInfo } from '../lib/sso';
+import { applyBrandName, type Branding } from '../lib/branding';
 import { bindThemeToggle } from '../lib/theme';
 
 interface AuthConfig {
   twoFaEnforced: boolean;
   devMode: boolean;
   sso: SSOInfo;
+  branding?: Branding;
 }
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -36,6 +38,14 @@ function showSSOErrorFromURL(): void {
 }
 
 function applyAuthConfig(cfg: AuthConfig): void {
+  if (cfg.branding) {
+    applyBrandName(cfg.branding.name);
+    const message = document.getElementById('login-message');
+    if (message) {
+      message.textContent = cfg.branding.loginMessage;
+      message.hidden = !cfg.branding.loginMessage;
+    }
+  }
   const badge = document.getElementById('twofa-status-badge');
   if (badge) {
     badge.textContent = cfg.twoFaEnforced ? '2FA Enforced' : '2FA Off (Dev Bypass)';
