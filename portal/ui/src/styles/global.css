@@ -826,11 +826,119 @@ pre {
   }
 
   .sub-split {
-    grid-template-columns: 1fr;
+    /* minmax(0, …): a wide table must not stretch the card past the screen (§5.4 rule 1). */
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
+  /* ---- Tables become stacked cards (§5.4 rule 2) ----
+     lib/shell.ts labels each td with its column (data-label). Each row is a
+     card of label / value lines; an unlabelled cell (actions, empty states)
+     spans the card. .label-table (key/value lists) keeps its two columns. */
+  .table-wrap {
+    overflow-x: visible;
+  }
+
+  .table-wrap table,
+  .table-wrap tbody,
+  .table-wrap tr,
+  .table-wrap td {
+    display: block;
+    width: 100%;
+  }
+
+  .table-wrap thead {
+    display: none;
+  }
+
+  .table-wrap tr {
+    padding: 0.6rem 0.75rem;
+    margin-bottom: 0.6rem;
+    border: 1px solid var(--rim-side);
+    border-radius: 10px;
+    background: var(--bg-well);
+  }
+
+  /* The label sits in a left gutter; whatever the cell holds (text, pills,
+     meta lines) flows in the value column at its natural width. */
+  .table-wrap td {
+    position: relative;
+    padding: 0.3rem 0 0.3rem calc(34% + 0.6rem);
+    min-height: 1.6rem;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+
+  .table-wrap td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    top: 0.45rem;
+    width: 34%;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  /* No label: actions and full-width messages use the whole card. */
+  .table-wrap td:not([data-label]),
+  .table-wrap td[data-label=''] {
+    padding-left: 0;
+  }
+
+  .table-wrap td:not([data-label])::before,
+  .table-wrap td[data-label='']::before {
+    content: none;
+  }
+
+  .table-wrap td.num {
+    text-align: left;
+  }
+
+  .table-wrap td .btn-row {
+    flex-wrap: wrap;
+  }
+
+  .table-wrap td input,
+  .table-wrap td select {
+    width: 100%;
+  }
+
+  /* ---- Touch targets added since the first pass (§5.4 rule 4) ---- */
+  .settings-tabs a,
+  .view-switch button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .link-button {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    text-align: left;
+  }
+
+  /* Headings with a control beside them (e.g. "Preview inside …") wrap rather than overflow. */
+  .section-heading {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+
+  .inline-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .inline-row select {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
   /* Room for a long portal name: up to three short lines, and the theme toggle shows only its icon. */
   .topbar .brand-wordmark {
     font-size: 0.7rem;

@@ -27,6 +27,9 @@ var movedPages = map[string]string{
 	"/admin.html": "/settings#users",
 }
 
+// Icons the browser fetches on every page, the sign-in page included.
+var publicAssets = map[string]bool{"/favicon.ico": true, "/favicon.svg": true, "/apple-touch-icon.png": true}
+
 // Pages anyone can load: signing in and accepting an invitation.
 var publicPages = map[string]string{
 	"/login":       "login.html",
@@ -49,7 +52,8 @@ func (s *Server) uiHandler() http.Handler {
 			gzipIfAccepted(fileServer).ServeHTTP(w, r)
 			return
 		}
-		if path == "/favicon.ico" {
+		if publicAssets[path] {
+			w.Header().Set("Cache-Control", "public, max-age=86400")
 			fileServer.ServeHTTP(w, r)
 			return
 		}

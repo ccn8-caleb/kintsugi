@@ -75,6 +75,9 @@ func TestUnauthenticatedAccess(t *testing.T) {
 		t.Errorf("redirect to %q, want /login", loc)
 	}
 	expectStatus(t, "login page", c.do("GET", "/login", nil), http.StatusOK)
+	for _, icon := range []string{"/favicon.ico", "/favicon.svg", "/apple-touch-icon.png"} {
+		expectStatus(t, "icon "+icon+" without a session", c.do("GET", icon, nil), http.StatusOK)
+	}
 	expectStatus(t, "invite page", c.do("GET", "/invite", nil), http.StatusOK)
 	expectStatus(t, "admin page", c.do("GET", "/admin", nil), http.StatusSeeOther)
 	expectStatus(t, "admin API", c.do("GET", "/api/v1/admin/users", nil), http.StatusUnauthorized)
