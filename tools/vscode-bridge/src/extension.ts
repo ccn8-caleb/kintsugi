@@ -3,6 +3,7 @@ import { GENERATED_SCHEME, generatedContent, handleApplyUri } from './apply';
 import { initAuth, signIn, signOut } from './auth';
 import { insertBlock } from './insert';
 import { checkDocument, initDiagnostics } from './diagnostics';
+import { proposeRetire, proposeRuleChange } from './propose';
 import { CatalogTree } from './tree';
 
 // Links the Kintsugi portal opens (any web page can open vscode:// links, so
@@ -30,6 +31,11 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('kintsugi.openInPortal', (url: string) => vscode.env.openExternal(vscode.Uri.parse(url))),
     vscode.commands.registerCommand('kintsugi.openPolicyFile', guarded(openPolicyFile)),
     vscode.commands.registerCommand('kintsugi.insertBlock', guarded(insertBlock)),
+    vscode.commands.registerCommand('kintsugi.proposeRuleChange', guarded(proposeRuleChange)),
+    vscode.commands.registerCommand('kintsugi.proposeRetire', guarded(async (n) => {
+      await proposeRetire(n);
+      tree.refresh();
+    })),
     vscode.commands.registerCommand('kintsugi.checkFile', guarded(async () => {
       const doc = vscode.window.activeTextEditor?.document;
       if (doc) await checkDocument(doc, true);

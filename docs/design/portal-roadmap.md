@@ -10,7 +10,7 @@
 
 | # | Request | Area | Target Phase |
 |---|---|---|---|
-| 1 | Deeper Integration with VSCode | Templates & Audits | Phase 5 |
+| 1 | Deeper Integration with VSCode | Templates & Audits | Phase 5 ✅ |
 | 2 | Overview: compact container icons | Containers | Phase 1 ✅ |
 | 3 | Platform Containers: list, tile and network views | Containers | Phase 3 ✅ |
 | 4 | Shape container views so Kubernetes can reuse them | Containers / Kubernetes | Phase 3 ✅ (model; Kubernetes push later) |
@@ -42,7 +42,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 1. Deeper Integration with VSCode
 
-* **Today:** The portal uses `vscode://file/...` and `vscode://ccn8-caleb.kintsugi-bridge/terminal?cmd=...` deep-links to jump to files or run commands.
+* **Done (2026-11-24):** personal access tokens (Settings → Access tokens) let the extension (0.6.0) act as you. It adds a Kintsugi sidebar (templates, blocks, policy rules with review state), *Insert block* at the cursor (rendered by the portal), policy findings as editor problems on open/save (`POST /api/v1/policies/check`, with line numbers), and proposing rule edits or retirements from the editor as Policy Studio drafts. Not done: completions while typing, and drag-and-drop.
 * **Direction:** Embed Kintsugi directly inside VSCode via a **Kintsugi Activity Bar sidebar (TreeView + Webview)** in `tools/vscode-bridge` (`ccn8-caleb.kintsugi-bridge`):
   * **Block & Snippet Insertion:** Browse portal template blocks and audit rules inside VSCode, insert blocks into open YAML/HCL/Dockerfiles, or trigger context-aware snippet completions while typing (avoiding OS-level browser-to-editor drag-and-drop restrictions).
   * **Bidirectional Policy & Template Authoring:** Export/sync audit rules and custom blocks as repo files (e.g., `.kintsugi/policies/*.yaml`) with JSON Schema validation so rules authored in VSCode can be evaluated locally by `kintsugi-audit` and synced back to the portal.

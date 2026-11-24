@@ -36,6 +36,10 @@ export class PortalClient {
     return this.call<T>('POST', path, body);
   }
 
+  request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    return this.call<T>(method, path, body);
+  }
+
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const url = new URL(path.replace(/^\//, ''), this.base);
     let res: Response;

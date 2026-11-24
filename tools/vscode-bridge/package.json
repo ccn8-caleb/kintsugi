@@ -2,7 +2,7 @@
   "name": "kintsugi-bridge",
   "displayName": "Kintsugi",
   "description": "Browse Kintsugi templates, blocks and policy rules, and write generated files and approved policy changes from the portal into your repository, after you review them.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "concatn8",
   "license": "MIT",
   "engines": {
@@ -96,6 +96,17 @@
         "title": "Check this file against policy rules",
         "category": "Kintsugi",
         "icon": "$(shield)"
+      },
+      {
+        "command": "kintsugi.proposeRuleChange",
+        "title": "Propose this rule change for review",
+        "category": "Kintsugi",
+        "icon": "$(git-pull-request-create)"
+      },
+      {
+        "command": "kintsugi.proposeRetire",
+        "title": "Propose retiring this rule",
+        "category": "Kintsugi"
       }
     ],
     "menus": {
@@ -130,6 +141,14 @@
         {
           "command": "kintsugi.checkFile",
           "when": "kintsugi.signedIn && editorIsOpen"
+        },
+        {
+          "command": "kintsugi.proposeRuleChange",
+          "when": "kintsugi.signedIn && resourcePath =~ /[\\\\/]\\.kintsugi[\\\\/]policies[\\\\/][^\\\\/]+\\.ya?ml$/"
+        },
+        {
+          "command": "kintsugi.proposeRetire",
+          "when": "false"
         }
       ],
       "view/item/context": [
@@ -137,6 +156,10 @@
           "command": "kintsugi.insertBlock",
           "when": "view == kintsugi.catalog && viewItem =~ /^block-(published|deprecated)$/",
           "group": "inline"
+        },
+        {
+          "command": "kintsugi.proposeRetire",
+          "when": "view == kintsugi.catalog && viewItem == policy-in-repo"
         }
       ],
       "editor/context": [
@@ -149,6 +172,13 @@
           "command": "kintsugi.checkFile",
           "when": "kintsugi.signedIn && resourceExtname =~ /^\\.(ya?ml|tf)$/",
           "group": "kintsugi@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "kintsugi.proposeRuleChange",
+          "when": "kintsugi.signedIn && resourcePath =~ /[\\\\/]\\.kintsugi[\\\\/]policies[\\\\/][^\\\\/]+\\.ya?ml$/",
+          "group": "navigation"
         }
       ]
     }
