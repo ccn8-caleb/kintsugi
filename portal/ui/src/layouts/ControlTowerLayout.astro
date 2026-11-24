@@ -3,6 +3,7 @@
 // shared modal. Behaviour lives in lib/shell.ts.
 import BaseHead from '../components/BaseHead.astro';
 import KintsugiLogo from '../components/KintsugiLogo.astro';
+import SiteFooter from '../components/SiteFooter.astro';
 
 export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'secrets' | 'templates' | 'settings';
 
@@ -70,6 +71,7 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
       </aside>
 
       <main class="workspace">
+        <div class="workspace-content">
         <!-- Command drawer: shows a CLI command to copy or run in VSCode (lib/drawer.ts) -->
         <section class="card command-drawer" id="connect-panel" hidden>
           <div class="command-drawer-head">
@@ -92,6 +94,8 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
         </section>
 
         <slot />
+        </div>
+        <SiteFooter />
       </main>
     </div>
 

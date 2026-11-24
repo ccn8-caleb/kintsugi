@@ -1793,3 +1793,36 @@ td.num {
   font-size: 0.86rem;
   white-space: pre-line;
 }
+
+/* ---------- Site footer (components/SiteFooter.astro) ---------- */
+/* Signed-in pages: the content grows so the footer sits at the bottom of short pages. */
+.workspace {
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-content {
+  flex: 1 0 auto;
+}
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.45rem;
+  margin-top: 2rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--rim-side);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  text-align: center;
+}
+
+.site-footer a {
+  color: var(--text-secondary);
+}
+
+.auth-page .site-footer {
+  border-top: none;
+  margin-top: 1.25rem;
+}

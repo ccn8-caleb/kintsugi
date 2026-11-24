@@ -1,0 +1,18 @@
+---
+// Copyright and licence notice at the bottom of every page. The end year is
+// filled in by the browser (the build could be old), so it never goes stale.
+const FIRST_YEAR = 2026;
+---
+<footer class="site-footer">
+  <span>© <span class="copyright-years" data-first-year={FIRST_YEAR}>{FIRST_YEAR}</span> Concatn8</span>
+  <span aria-hidden="true">·</span>
+  <span>Kintsugi is available under the <a href="https://opensource.org/license/mit" target="_blank" rel="noopener noreferrer">MIT License</a>.</span>
+  <script is:inline>
+    (() => {
+      const el = document.currentScript.parentElement.querySelector('.copyright-years');
+      const first = Number(el.dataset.firstYear);
+      const now = new Date().getFullYear();
+      if (now > first) el.textContent = `${first}–${now}`;
+    })();
+  </script>
+</footer>
