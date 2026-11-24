@@ -600,10 +600,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 // policyCheck runs the audit policy rules over rendered files, as the UI shows
 // them next to a preview or generation.
 func (s *Server) policyCheck(ctx context.Context, res templates.Result) (map[string]any, error) {
-	rules, err := s.policyRules(ctx)
-	if err != nil {
-		return nil, err
-	}
+	rules := s.policyRules().Rules
 	// Check by format: generated files can have any path.
 	k8s, tf := map[string]string{}, map[string]string{}
 	for _, f := range res.Files {

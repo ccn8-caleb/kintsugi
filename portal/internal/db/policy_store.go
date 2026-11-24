@@ -9,17 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// PolicyRule is a row of policy_rules (see audit.Rule for semantics).
-type PolicyRule struct {
-	ID           string
-	Scope        string
-	Environment  string
-	Severity     string
-	Description  string
-	RequiredKeys []string
-	Enabled      bool
-}
-
 type PolicyFindingInput struct {
 	RuleID       string         `json:"ruleId"`
 	Environment  string         `json:"environment"`
@@ -105,25 +94,6 @@ type AuditRun struct {
 	RepoDirty    *bool            `json:"repoDirty,omitempty"`
 	Counts       ComplianceCounts `json:"counts"`
 	CreatedAt    time.Time        `json:"createdAt"`
-}
-
-func (s *Store) ListPolicyRules(ctx context.Context) ([]PolicyRule, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, scope, environment, severity, description, required_keys, enabled
-		FROM policy_rules ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []PolicyRule{}
-	for rows.Next() {
-		var r PolicyRule
-		if err := rows.Scan(&r.ID, &r.Scope, &r.Environment, &r.Severity, &r.Description, &r.RequiredKeys, &r.Enabled); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 // RecordAuditRun stores a scan, its findings and fleet snapshots, and its

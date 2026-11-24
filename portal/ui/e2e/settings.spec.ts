@@ -24,13 +24,12 @@ test('settings: tabs, /admin redirect, environments editor, costs, integrations'
   await expect(page.locator('#env-filter option')).toHaveText(['All Envs', 'Development', 'Staging', 'Production', 'QA Lab']);
   await page.screenshot({ path: 'test-results/screens/settings-environments.png', fullPage: true });
 
-  // Removing development (a seeded policy rule targets it) asks where its data goes.
+  // Removing development is refused while a repository rule targets it, naming the rule.
   await page.click('#env-tbody [data-remove="0"]');
   await page.click('#env-save');
-  await expect(page.locator('#env-reassign')).toBeVisible();
-  await expect(page.locator('#env-reassign')).toContainText('1 policy rule');
-  await page.screenshot({ path: 'test-results/screens/settings-reassign.png', fullPage: true });
-  await page.click('#env-reassign-cancel');
+  await expect(page.locator('#env-problems')).toContainText('docker-watch-labels');
+  await expect(page.locator('#env-problems')).toContainText('Policy Studio');
+  await page.screenshot({ path: 'test-results/screens/settings-env-rule-conflict.png', fullPage: true });
 
   // Put things back: reload (drops the unsaved removal), then remove QA Lab, which has no data.
   await page.reload();

@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=./schema.json
+apiVersion: kintsugi/v1
+kind: PolicyRule
+id: tf-required-tags
+description: Terraform resources must declare env, owner, and managed-by tags
+scope: terraform_tag
+environment: all
+severity: block
+require:
+  - key: env
+  - key: owner
+  - key: managed-by

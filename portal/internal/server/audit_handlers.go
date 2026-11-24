@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,30 +30,18 @@ var (
 	validAlignmentStates = map[string]bool{"aligned": true, "drifted": true, "sleeping": true, "degraded": true}
 )
 
-// policyRules loads the rules from policy_rules, the single source of rules.
-func (s *Server) policyRules(ctx context.Context) ([]audit.Rule, error) {
-	rows, err := s.store.ListPolicyRules(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rules := make([]audit.Rule, 0, len(rows))
-	for _, r := range rows {
-		rules = append(rules, audit.Rule{
-			ID: r.ID, Scope: r.Scope, Environment: r.Environment, Severity: r.Severity,
-			Description: r.Description, RequiredKeys: r.RequiredKeys, Enabled: r.Enabled,
-		})
-	}
-	return rules, nil
+// policyRules loads the rules from the repository checkout the portal scans
+// (<KINTSUGI_REPO_ROOT>/.kintsugi/policies). Files that fail to load are
+// skipped and listed in Problems.
+func (s *Server) policyRules() audit.LoadedRules {
+	return audit.LoadPolicies(os.DirFS(s.cfg.RepoRoot), audit.PoliciesDir)
 }
 
-// handleCLIPolicyRules gives the kintsugi-audit CLI the rules to evaluate.
+// handleCLIPolicyRules returns the portal checkout's rules. kintsugi-audit now
+// reads rules from its own checkout; this stays for older CLI builds.
 func (s *Server) handleCLIPolicyRules(w http.ResponseWriter, r *http.Request) {
-	rules, err := s.policyRules(r.Context())
-	if err != nil {
-		s.serverError(w, "load policy rules", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"rules": rules})
+	loaded := s.policyRules()
+	writeJSON(w, http.StatusOK, map[string]any{"rules": loaded.Rules, "problems": loaded.Problems})
 }
 
 // handleCLIReport stores a scan report uploaded by the kintsugi-audit CLI.
@@ -103,18 +92,12 @@ func (s *Server) validateReport(ctx context.Context, report *audit.ReportPayload
 	if len(report.Warnings) > maxWarningsPerRun {
 		report.Warnings = append(report.Warnings[:maxWarningsPerRun], "(further warnings truncated)")
 	}
-	rules, err := s.policyRules(ctx)
-	if err != nil {
-		return "could not load policy rules"
-	}
-	known := map[string]bool{}
-	for _, rule := range rules {
-		known[rule.ID] = true
-	}
+	// Rules come from the uploader's checkout (which may be a branch with new
+	// rules), so any well-formed rule id is accepted.
 	for i, f := range report.Findings {
 		switch {
-		case !known[f.RuleID]:
-			return fmt.Sprintf("finding %d: unknown rule %q", i, f.RuleID)
+		case !audit.ValidRuleID(f.RuleID):
+			return fmt.Sprintf("finding %d: invalid rule id %q", i, f.RuleID)
 		case !validFindingStatuses[f.Status]:
 			return fmt.Sprintf("finding %d: invalid status %q", i, f.Status)
 		case f.ResourceName == "" || f.ResourceKind == "":
@@ -134,15 +117,17 @@ func (s *Server) validateReport(ctx context.Context, report *audit.ReportPayload
 
 // handleRunAudit runs a scan of the server's repository checkout and local Docker.
 func (s *Server) handleRunAudit(w http.ResponseWriter, r *http.Request) {
-	rules, err := s.policyRules(r.Context())
-	if err != nil {
-		s.serverError(w, "load policy rules", err)
-		return
+	loaded := s.policyRules()
+	envs, _ := s.environments(r.Context()) // defaults on error
+	env := envs.HostDefault
+	if env == "" {
+		env = "development"
 	}
 	report := audit.RunScan(r.Context(), audit.Options{
 		RepoRoot:        s.cfg.RepoRoot,
-		Environment:     "development",
-		Rules:           rules,
+		Environment:     env,
+		Rules:           loaded.Rules,
+		RuleProblems:    loaded.Problems,
 		Containers:      s.docker.List,
 		ComposeProjects: s.cfg.AuditComposeProjects,
 		Source:          "portal-scan",
@@ -215,12 +200,8 @@ func (s *Server) handleAuditFindings(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "count findings", err)
 		return
 	}
-	rules, err := s.policyRules(ctx)
-	if err != nil {
-		s.serverError(w, "load policy rules", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"runs": runs, "counts": counts, "findings": findings, "rules": rules})
+	loaded := s.policyRules()
+	writeJSON(w, http.StatusOK, map[string]any{"runs": runs, "counts": counts, "findings": findings, "rules": loaded.Rules, "ruleProblems": loaded.Problems})
 }
 
 // handleAuditLog returns one page of the audit log (newest first).

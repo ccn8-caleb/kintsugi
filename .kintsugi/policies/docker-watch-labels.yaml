@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=./schema.json
+apiVersion: kintsugi/v1
+kind: PolicyRule
+id: docker-watch-labels
+description: Watched local containers must declare kintsugi.watch and kintsugi.tier labels
+scope: docker_label
+environment: development
+severity: info
+require:
+  - key: kintsugi.watch
+  - key: kintsugi.tier
