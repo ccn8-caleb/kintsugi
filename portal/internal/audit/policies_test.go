@@ -170,3 +170,23 @@ func TestRepositoryPolicies(t *testing.T) {
 		t.Fatalf("schema.json: %v", err)
 	}
 }
+
+func TestFindingLines(t *testing.T) {
+	k8s := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: b\n  labels:\n    x: y\n"
+	tf := "resource \"aws_s3_bucket\" \"a\" {\n  bucket = \"a\"\n}\n\nresource \"aws_s3_bucket\" \"b\" {\n  bucket = \"b\"\n  tags = { env = \"prod\" }\n}\n"
+	rules := []Rule{
+		{ID: "k", Scope: ScopeK8sLabel, Environment: "all", Severity: "warn", Enabled: true, Require: Keys("team")},
+		{ID: "t", Scope: ScopeTerraformTag, Environment: "all", Severity: "warn", Enabled: true, Require: Keys("owner")},
+	}
+	report := ScanFiles(context.Background(), map[string]string{"m.yaml": k8s}, map[string]string{"main.tf": tf}, "development", rules)
+	lines := map[string]any{}
+	for _, f := range report.Findings {
+		lines[f.ResourceName] = f.Details["line"]
+	}
+	want := map[string]int{"m.yaml#ConfigMap/a": 3, "m.yaml#Deployment/b": 10, "main.tf#aws_s3_bucket.a": 1, "main.tf#aws_s3_bucket.b": 7}
+	for name, line := range want {
+		if lines[name] != line {
+			t.Errorf("%s: line %v, want %d (all: %v)", name, lines[name], line, lines)
+		}
+	}
+}

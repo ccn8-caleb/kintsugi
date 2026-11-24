@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { GENERATED_SCHEME, generatedContent, handleApplyUri } from './apply';
 import { initAuth, signIn, signOut } from './auth';
 import { insertBlock } from './insert';
+import { checkDocument, initDiagnostics } from './diagnostics';
 import { CatalogTree } from './tree';
 
 // Links the Kintsugi portal opens (any web page can open vscode:// links, so
@@ -12,6 +13,7 @@ import { CatalogTree } from './tree';
 // with a personal access token.
 export function activate(context: vscode.ExtensionContext) {
   initAuth(context);
+  initDiagnostics(context);
   const tree = new CatalogTree(context);
   const guarded = (fn: (...args: any[]) => Promise<void>) => async (...args: any[]) => {
     try {
@@ -28,6 +30,10 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('kintsugi.openInPortal', (url: string) => vscode.env.openExternal(vscode.Uri.parse(url))),
     vscode.commands.registerCommand('kintsugi.openPolicyFile', guarded(openPolicyFile)),
     vscode.commands.registerCommand('kintsugi.insertBlock', guarded(insertBlock)),
+    vscode.commands.registerCommand('kintsugi.checkFile', guarded(async () => {
+      const doc = vscode.window.activeTextEditor?.document;
+      if (doc) await checkDocument(doc, true);
+    })),
     vscode.workspace.registerTextDocumentContentProvider(GENERATED_SCHEME, generatedContent),
     vscode.window.registerUriHandler({
       async handleUri(uri: vscode.Uri) {

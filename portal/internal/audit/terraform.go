@@ -19,6 +19,7 @@ type tfResource struct {
 	file, typ, name string
 	module          string // directory of the .tf file
 	tags            hclsyntax.Expression
+	line            int // the tags attribute, else the resource block (1-based)
 }
 
 // tfModule is the parsed contents of one directory of .tf files.
@@ -66,9 +67,10 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 					if len(block.Labels) != 2 {
 						continue
 					}
-					res := tfResource{file: path, typ: block.Labels[0], name: block.Labels[1], module: modDir}
+					res := tfResource{file: path, typ: block.Labels[0], name: block.Labels[1], module: modDir, line: block.TypeRange.Start.Line}
 					if attr, ok := block.Body.Attributes[tagAttribute(res.typ)]; ok {
 						res.tags = attr.Expr
+						res.line = attr.SrcRange.Start.Line
 					}
 					resources = append(resources, res)
 				}
@@ -112,7 +114,7 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 			}
 			result := rule.check(get)
 			status := StatusPass
-			details := map[string]any{"file": s.rel(res.file), "resourceType": res.typ, "tagSources": sources}
+			details := map[string]any{"file": s.rel(res.file), "resourceType": res.typ, "tagSources": sources, "line": res.line}
 			switch {
 			case len(result.Invalid) > 0:
 				status = failStatus(rule)

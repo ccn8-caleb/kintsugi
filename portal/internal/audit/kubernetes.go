@@ -23,6 +23,9 @@ type k8sObject struct {
 		Namespace string         `yaml:"namespace"`
 		Labels    map[string]any `yaml:"labels"` // values may be unquoted numbers/bools; only keys matter
 	} `yaml:"metadata"`
+	// line is where the object's labels are (else its metadata, else the
+	// document start), 1-based: editors put a finding there.
+	line int `yaml:"-"`
 }
 
 // kustomizationFile lists the patch files a kustomization.yaml references.
@@ -85,7 +88,7 @@ func (s *scanner) checkKubernetes(dir string, rules []Rule) {
 					ResourceName: s.rel(path) + "#" + k8sObjectName(obj),
 					Status:       status,
 					MissingKeys:  res.Missing,
-					Details:      res.details(rule, map[string]any{"file": s.rel(path), "kind": obj.Kind, "apiVersion": obj.APIVersion}),
+					Details:      res.details(rule, map[string]any{"file": s.rel(path), "kind": obj.Kind, "apiVersion": obj.APIVersion, "line": obj.line}),
 				})
 			}
 		}
@@ -97,16 +100,48 @@ func decodeK8sObjects(raw []byte) ([]k8sObject, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	var objects []k8sObject
 	for {
-		var obj k8sObject
-		err := dec.Decode(&obj)
+		var doc yaml.Node
+		err := dec.Decode(&doc)
 		if errors.Is(err, io.EOF) {
 			return objects, nil
 		}
 		if err != nil {
 			return nil, err
 		}
+		var obj k8sObject
+		if err := doc.Decode(&obj); err != nil {
+			return nil, err
+		}
+		obj.line = labelsLine(&doc)
 		objects = append(objects, obj)
 	}
+}
+
+// labelsLine finds metadata.labels in a decoded document (or the nearest parent).
+func labelsLine(doc *yaml.Node) int {
+	root := doc
+	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
+		root = root.Content[0]
+	}
+	line := root.Line
+	child := func(m *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
+		if m == nil || m.Kind != yaml.MappingNode {
+			return nil, nil
+		}
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if m.Content[i].Value == key {
+				return m.Content[i], m.Content[i+1]
+			}
+		}
+		return nil, nil
+	}
+	if k, meta := child(root, "metadata"); k != nil {
+		line = k.Line
+		if k2, _ := child(meta, "labels"); k2 != nil {
+			line = k2.Line
+		}
+	}
+	return line
 }
 
 // isKustomizeConfig reports kustomize's own config files (kustomization.yaml),

@@ -2,7 +2,7 @@
   "name": "kintsugi-bridge",
   "displayName": "Kintsugi",
   "description": "Browse Kintsugi templates, blocks and policy rules, and write generated files and approved policy changes from the portal into your repository, after you review them.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "concatn8",
   "license": "MIT",
   "engines": {
@@ -13,7 +13,10 @@
   ],
   "activationEvents": [
     "onUri",
-    "onView:kintsugi.catalog"
+    "onView:kintsugi.catalog",
+    "workspaceContains:.kintsugi/policies",
+    "onLanguage:yaml",
+    "onLanguage:terraform"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -31,6 +34,11 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "Workspace folder to write generated files into: its name or absolute path. Empty: the only open folder, or you're asked."
+        },
+        "kintsugi.checkPolicies": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check open Kubernetes YAML and Terraform files against the repository's policy rules (via the portal, when signed in) on open and save, and show the findings as problems."
         }
       }
     },
@@ -82,6 +90,12 @@
         "title": "Insert block\u2026",
         "category": "Kintsugi",
         "icon": "$(insert)"
+      },
+      {
+        "command": "kintsugi.checkFile",
+        "title": "Check this file against policy rules",
+        "category": "Kintsugi",
+        "icon": "$(shield)"
       }
     ],
     "menus": {
@@ -112,6 +126,10 @@
         {
           "command": "kintsugi.insertBlock",
           "when": "kintsugi.signedIn && editorIsOpen"
+        },
+        {
+          "command": "kintsugi.checkFile",
+          "when": "kintsugi.signedIn && editorIsOpen"
         }
       ],
       "view/item/context": [
@@ -126,6 +144,11 @@
           "command": "kintsugi.insertBlock",
           "when": "kintsugi.signedIn",
           "group": "kintsugi@1"
+        },
+        {
+          "command": "kintsugi.checkFile",
+          "when": "kintsugi.signedIn && resourceExtname =~ /^\\.(ya?ml|tf)$/",
+          "group": "kintsugi@2"
         }
       ]
     }
