@@ -192,7 +192,7 @@ Physics in one line: **tiles lift on hover (−1.5px), buttons press on click (+
 - Destructive actions are never the primary button of a row. Before anything irreversible, confirm through the shared `<dialog>` (§5.2) with `openConfirmModal({ …, danger: true })`. This styles the dialog's submit button as destructive, and `cleanup()` removes that styling again. Users & Access Delete does this, together with the authenticator re-prompt.
 - Do not create a filled red ("vermilion glaze") button. Vermilion glaze is reserved for `.ceramic-stat.tone-vermilion` status tiles.
 
-**Inputs (`input`, `select`, `textarea`)**: well background, `--rim-side` border, 8px radius, `padding: 0.42rem 0.68rem`, 0.81rem (16px on phones, which stops iOS zooming in). `textarea` adds `line-height: 1.45; resize: vertical`. `input.mono` / `textarea.mono` switch to JetBrains Mono. `select` has `max-width: 100%`, and `.field` is a `minmax(0, 1fr)` grid, so long option text cannot widen the page. Placeholders use `--text-muted`. `select:hover` inside `.repo-control-group` takes the `--rim-hover` border.
+**Inputs (`input`, `select`, `textarea`)**: well background, `--rim-side` border, 8px radius, `padding: 0.42rem 0.68rem`, 0.81rem (16px on phones, which stops iOS zooming in). `textarea` adds `line-height: 1.45; resize: vertical`. `input.mono` / `textarea.mono` switch to JetBrains Mono. `select` has `max-width: 100%`, and `.field` is a `minmax(0, 1fr)` grid, so long option text cannot widen the page. Placeholders use `--text-muted`.
 
 **Focus**: every `a`, `button`, `input`, `select`, `textarea`, `summary` and `[tabindex]` shows `outline: 2px solid var(--rim-hover); outline-offset: 2px` on `:focus-visible`. Inside `.topbar` the ring is `#a9cdfc`, because the topbar is glaze in both themes. Do not remove outlines or replace them with glows.
 
@@ -352,8 +352,8 @@ Every signed-in page renders `<ControlTowerLayout title activePage>` and puts it
 ```text
 header.topbar                 sticky top:0, z 40, height var(--topbar-h), glaze gradient (--glaze-mid → --glaze-bot), --rim-top bevel
   .topbar-left                #mobile-menu-btn.mobile-only (☰) · KintsugiLogo href="/" (§3.1)
-  .topbar-right               #env-filter (moves to #sidebar-controls ≤640px) · .repo-control-group.hide-mobile
-                              (#vscode-root-btn + #host-os-select) · #theme-toggle · #logout-btn (↪)
+  .topbar-right               #env-filter (moves to #sidebar-controls ≤640px) · #vscode-root-btn.hide-mobile
+                              (Local Path; host OS lives in its pop-up) · #theme-toggle · #logout-btn (↪)
 #drawer-backdrop.drawer-backdrop   fixed, z 45, rgba(3,7,16,0.68) + blur(3px); .open shows it
 .app-shell                    grid 230px | minmax(0,1fr) (minmax(0,1fr) ≤920px); min-height calc(100vh − var(--topbar-h))
   aside#app-sidebar.sidebar   --bg-panel

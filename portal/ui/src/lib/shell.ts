@@ -5,7 +5,7 @@ import { fetchMe, fetchOverview, type Operator } from './api';
 import { bindCommandDrawer, showCommandDrawer } from './drawer';
 import { openRepoSettingsModal } from './modal';
 import { bindThemeToggle } from './theme';
-import { buildVscodeFileUri, getHostOS, getRepoRoot, setHostOS, type HostOS } from './vscode';
+import { buildVscodeFileUri, getHostOS, getRepoRoot } from './vscode';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
 
@@ -43,25 +43,18 @@ function renderIdentity(me: Operator): void {
   }
 }
 
-/** Header controls for the local repo path and host OS used in vscode:// links. */
+/** Header Local Path button; the pop-up sets the repo root and host OS used in vscode:// links. */
 function bindRepoControls(): void {
   const rootBtn = byId<HTMLButtonElement>('vscode-root-btn');
-  const osSelect = byId<HTMLSelectElement>('host-os-select');
+  if (!rootBtn) return;
 
   const sync = () => {
-    const os = getHostOS();
-    if (osSelect) osSelect.value = os;
-    if (rootBtn) rootBtn.title = `Local path (${os}): ${getRepoRoot()}`;
+    const os = getHostOS() === 'windows' ? 'Windows' : 'Linux / macOS';
+    rootBtn.title = `Local path (${os}): ${getRepoRoot()}`;
   };
   sync();
   window.addEventListener('kintsugi:repo-settings-changed', sync);
-
-  osSelect?.addEventListener('change', () => {
-    const next: HostOS = osSelect.value === 'windows' ? 'windows' : 'posix';
-    setHostOS(next);
-    window.dispatchEvent(new CustomEvent('kintsugi:repo-settings-changed'));
-  });
-  rootBtn?.addEventListener('click', () => openRepoSettingsModal());
+  rootBtn.addEventListener('click', () => openRepoSettingsModal());
 }
 
 /** Slide-over sidebar on small screens. */

@@ -42,13 +42,8 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
           <option value="production">Production</option>
         </select>
 
-        <div class="repo-control-group hide-mobile" role="group" aria-label="Local repository path and host OS">
-          <button id="vscode-root-btn" type="button" class="btn-ceramic">Local Path</button>
-          <select id="host-os-select" aria-label="Local host operating system" title="Host OS path format">
-            <option value="posix">Linux / macOS</option>
-            <option value="windows">Windows</option>
-          </select>
-        </div>
+        <!-- Host OS is chosen inside the Local Path pop-up (lib/modal.ts) -->
+        <button id="vscode-root-btn" type="button" class="btn-ceramic hide-mobile">Local Path</button>
 
         <button id="theme-toggle" type="button" class="btn-ceramic" aria-label="Toggle color theme">☀ Light</button>
         <button id="logout-btn" type="button" class="btn-ceramic" title="Sign out">↪</button>
