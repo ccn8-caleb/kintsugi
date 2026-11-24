@@ -43,7 +43,10 @@ let problems: Problem[] = [];
 let dirty = false;
 let overrideEditor: Editor | null = null;
 
-const editable = () => !template || template.status === 'draft';
+// Phones: view-only (docs/visual-expectations.md §5.4 rule 6). Reviewing,
+// publishing and deleting stay available; editing needs a wider screen.
+const phone = window.matchMedia('(max-width: 640px)');
+const editable = () => !phone.matches && (!template || template.status === 'draft');
 const family = (f: string) => (f === 'hcl' ? 'hcl' : 'yaml');
 const extFor = (f: Format) => (f === 'hcl' ? 'tf' : f === 'json' ? 'json' : 'yaml');
 
@@ -320,6 +323,7 @@ function renderHeader(): void {
   ro.textContent = template?.status === 'in_review'
     ? 'This version is waiting for review and can’t be edited.'
     : 'Published versions never change. Use “New version” to edit a copy.';
+  if (phone.matches) ro.textContent = 'Editing templates needs a wider screen. You can read this version here, and submit, review or publish it.';
   const admin = me?.role === 'admin';
   $('save-btn').hidden = !editable();
   $('submit-btn').hidden = template?.status !== 'draft';

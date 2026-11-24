@@ -17,6 +17,7 @@ export function initShell(): void {
   bindRepoControls();
   bindEnvironmentFilter();
   bindMobileNav();
+  labelTableCells();
 
   // Forms marked data-no-submit are driven by script; stop Enter from reloading the page.
   document.addEventListener('submit', (e) => {
@@ -77,6 +78,38 @@ function bindRepoControls(): void {
   sync();
   window.addEventListener('kintsugi:repo-settings-changed', sync);
   rootBtn.addEventListener('click', () => openRepoSettingsModal());
+}
+
+/**
+ * Phones show tables as stacked cards (global.css, ≤640px): each cell needs
+ * its column's name. Labels every td from its table's header row, now and
+ * whenever a page re-renders a table, so page scripts don't have to.
+ */
+function labelTableCells(): void {
+  const label = (table: HTMLTableElement) => {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+    if (heads.length === 0) return;
+    for (const row of table.tBodies[0]?.rows ?? []) {
+      let col = 0;
+      for (const cell of row.cells) {
+        // A cell spanning the whole row (empty states) gets no label.
+        const name = cell.colSpan > 1 ? '' : heads[col] ?? '';
+        if (cell.dataset.label !== name) cell.dataset.label = name;
+        col += cell.colSpan;
+      }
+    }
+  };
+  const labelAll = () => document.querySelectorAll<HTMLTableElement>('main table').forEach(label);
+  labelAll();
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      labelAll();
+    });
+  }).observe(document.querySelector('main') ?? document.body, { childList: true, subtree: true });
 }
 
 /** Slide-over sidebar on small screens. */

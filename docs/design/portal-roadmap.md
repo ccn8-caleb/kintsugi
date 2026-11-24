@@ -18,9 +18,9 @@
 | 6 | Toolbar: move host OS choice into Local Path pop-up | Toolbar | Phase 1 ✅ |
 | 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 ✅ |
 | 8 | Settings page: Users & Access, environments, branding, rules… | Administration | Phase 2 ✅ (rules: Phase 4) |
-| 9 | Usable on mobile, with few limitations | Whole app | Phase 3–6 |
+| 9 | Usable on mobile, with few limitations | Whole app | Phase 6 ✅ |
 | 10 | Revisiting Auditing (unified rule builder + VSCode sync) | Audit | Phase 4 ✅ |
-| 11 | Visual Gloss & Visual Expectations Spec | UI/UX | Phase 1 ✅ & 6 |
+| 11 | Visual Gloss & Visual Expectations Spec | UI/UX | Phase 1 ✅ & 6 ✅ |
 
 ---
 
@@ -123,7 +123,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 9. Mobile Usability
 
-* **Today:** Wide-screen tables, wide modals, and desktop-only template drag-and-drop degrade on narrow viewports.
+* **Done (2026-11-24):** stacked-card tables, full-screen modal sheets, 44px targets, toolbar controls in the drawer, and view-only template/block editors on phones; `e2e/mobile.spec.ts` checks every page at 360/390px in both themes. See `visual-expectations.md` §5.4.
 * **Direction:** Build new Phase 2–4 UI mobile-first and run a Playwright viewport audit (phone & tablet breakpoints) across all pages:
   * Collapse tables into stacked cards below `640px`.
   * Render modals as full-screen sheets with `>= 44px` touch targets and fold toolbar controls into the mobile drawer.

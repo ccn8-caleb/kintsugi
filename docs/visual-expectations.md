@@ -438,11 +438,12 @@ New layouts MUST reuse these widths. Do not add new breakpoints.
 ### 5.4 Phone rules (≤640px): required for new UI (Roadmap Item 9)
 
 1. **No horizontal page scroll** at 360–430px. Grid tracks that can hold a table, code or a long select MUST be `minmax(0, 1fr)`, never `1fr` or `auto`. Today this covers `.app-shell`, `.stack-col` and `.field`.
-2. **Tables collapse into stacked cards.** Each row becomes a `.card`-like block of `th` label / `td` value pairs, with the actions row at the bottom. `.table-wrap` horizontal scroll is the fallback for existing tables only, and is not allowed for new ones (Roadmap Item 9).
+2. **Tables collapse into stacked cards** (implemented). Every table in a `.table-wrap` becomes one bordered well per row. `lib/shell.ts` labels each `td` from its column header (`data-label`, kept current with a MutationObserver), and the label sits in a 34% left gutter so any mix of text, pills and meta lines stays in the value column at natural width. Unlabelled cells (actions, empty states with `colspan`) use the full width. Page scripts need nothing extra; new tables just need a `<thead>`. Above 640px wide tables may scroll inside `.table-wrap`.
 3. **Modals become full-screen sheets** (implemented): `.ceramic-dialog` fills `100% × 100dvh` with no radius. `.modal-card` becomes a full-height flex column, and `.modal-actions` is pinned to the bottom above `env(safe-area-inset-bottom)`.
 4. **Touch targets are at least 44px high** for `.btn-ceramic`, `select`, text inputs and `.nav-item`, and at least 44px wide for icon buttons (☰, ✕, ↪ and every topbar button) (implemented). Chips and pill-as-buttons added later must meet the same rule.
 5. Toolbar controls that do not fit (`#env-filter`, Local Path) fold into the drawer. The topbar holds only ☰, the lockup, the theme toggle and logout.
-6. The template composer and block editor are view-only on phones. **Use template**, container triage, audit inspection, template review and user administration MUST stay fully usable.
+6. The template composer and block editor are view-only on phones (implemented: `editable()` is false at ≤640px and `#readonly-note` explains; Submit, Publish, Request changes, Delete and Hide still work). **Use template**, container triage, audit inspection, template review and user administration MUST stay fully usable.
+7. **Checked by `e2e/mobile.spec.ts`**: every page and Settings tab at 360 and 390px in both themes has no sideways page scroll, nothing past the screen edge outside intended scrollers (`.net-scroll`, `pre`, Monaco), and every control ≥ 44px. New pages go in its list.
 
 ---
 
@@ -456,7 +457,7 @@ Found by reading the code and by rendering `/login` and `/admin` with Playwright
 |---|---|
 | ✅ Fixed | R-01 through R-13 |
 | ❎ Not a bug | R-14: `Save draft` shows only for drafts and `Publish` only for items in review, so the two are never visible together |
-| Open follow-ups | Regenerate `favicon.ico` from the SVG emblem (R-06, a brand decision). Stacked-card tables on phones (§5.4 rule 2, Roadmap Item 9). |
+| ✅ Phase 6 (2026-11-24) | `favicon.ico` (16–64px), `favicon.svg` and `apple-touch-icon.png` rendered from the vector emblem (R-06). Stacked-card tables, view-only editors on phones, 44px targets for Settings tabs, view switches and name links, and `/secrets` and the block editor no longer overflow at 360px. |
 
 **How it was verified:**
 

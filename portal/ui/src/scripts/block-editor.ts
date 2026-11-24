@@ -39,7 +39,10 @@ let sampleValues: Record<string, unknown> = {};
 let dirty = false;
 
 const isHCL = () => select('f-format').value === 'hcl';
-const editable = () => !block || block.status === 'draft';
+// Phones: view-only (docs/visual-expectations.md §5.4 rule 6). Reviewing,
+// publishing and deleting stay available; editing needs a wider screen.
+const phone = window.matchMedia('(max-width: 640px)');
+const editable = () => !phone.matches && (!block || block.status === 'draft');
 
 // ---- Form <-> block ------------------------------------------------------------------
 
@@ -134,6 +137,7 @@ function renderHeader(): void {
   ro.textContent = block?.status === 'in_review'
     ? 'This version is waiting for review and can’t be edited.'
     : 'Published versions never change. Use “New version” to edit a copy.';
+  if (phone.matches) ro.textContent = 'Editing blocks needs a wider screen. You can read this version here, and submit, review or publish it.';
 
   const admin = me?.role === 'admin';
   $('save-btn').hidden = !editable();
