@@ -7,10 +7,14 @@ services:
       kintsugi.tier: "data"
     environment:
       POSTGRES_USER: kintsugi
-      POSTGRES_PASSWORD: localdevpassword
+      # From portal/.env (gitignored); see .env.example. Use URL-safe characters:
+      # it is also part of the portal's DATABASE_URL below.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in portal/.env}
       POSTGRES_DB: kintsugi_portal
+    # Loopback only: `npm run dev` and the tests connect via localhost, the portal
+    # container via the Compose network. Never publish the dev password to the LAN.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,17 +28,36 @@ services:
     build:
       context: ..
       dockerfile: portal/Dockerfile
+    image: kintsugi-portal:latest
     container_name: kintsugi-portal
     labels:
       kintsugi.watch: "true"
       kintsugi.tier: "control-plane"
+      # Traefik (proxy network, tailnet only): https://kintsugi.concatn8.net
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.kintsugi.rule: Host(`kintsugi.concatn8.net`)
+      traefik.http.routers.kintsugi.entrypoints: websecure
+      traefik.http.routers.kintsugi.tls: "true"
+      traefik.http.services.kintsugi.loadbalancer.server.port: "9500"
+    # Loopback only: other machines reach the portal through Traefik.
     ports:
-      - "9500:9500"
+      - "127.0.0.1:9500:9500"
+    # default: reaches postgres; proxy: reached by Traefik.
+    networks: [default, proxy]
+    # Not dev mode: secrets come from portal/.env.container (gitignored; template:
+    # .env.container.example). Without it the portal refuses to start and names
+    # the missing settings. Only this container reads it, not `npm run dev`.
+    env_file:
+      - path: .env.container
+        required: false
     environment:
       PORT: "9500"
-      DATABASE_URL: "postgres://kintsugi:localdevpassword@postgres:5432/kintsugi_portal?sslmode=disable"
-      KINTSUGI_DEV_MODE: "true"
-      DEV_BYPASS_2FA: "true"
+      DATABASE_URL: "postgres://kintsugi:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in portal/.env}@postgres:5432/kintsugi_portal?sslmode=disable"
+      KINTSUGI_DEV_MODE: "false"
+      # The repository checkout, read-only: audit scans read manifests, Terraform
+      # and the policy rules (.kintsugi/policies) from it.
+      KINTSUGI_REPO_ROOT: /repo
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,6 +71,15 @@ services:
       - "${DOCKER_SOCKET_GID:-0}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ..:/repo:ro
+      # Host storage card: "/" here is Docker's data disk. To also watch another
+      # host disk, mount it read-only and add it to METRICS_DISK_PATHS, e.g.
+      # - /srv:/host/srv:ro        (with METRICS_DISK_PATHS: "/,/host/srv")
 
 volumes:
   pgdata:
+
+networks:
+  # Shared with Traefik (~/docker-hosts/traefik); only the portal joins it.
+  proxy:
+    external: true

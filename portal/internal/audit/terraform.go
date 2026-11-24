@@ -19,6 +19,7 @@ type tfResource struct {
 	file, typ, name string
 	module          string // directory of the .tf file
 	tags            hclsyntax.Expression
+	line            int // the tags attribute, else the resource block (1-based)
 }
 
 // tfModule is the parsed contents of one directory of .tf files.
@@ -66,9 +67,10 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 					if len(block.Labels) != 2 {
 						continue
 					}
-					res := tfResource{file: path, typ: block.Labels[0], name: block.Labels[1], module: modDir}
+					res := tfResource{file: path, typ: block.Labels[0], name: block.Labels[1], module: modDir, line: block.TypeRange.Start.Line}
 					if attr, ok := block.Body.Attributes[tagAttribute(res.typ)]; ok {
 						res.tags = attr.Expr
+						res.line = attr.SrcRange.Start.Line
 					}
 					resources = append(resources, res)
 				}
@@ -88,46 +90,55 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 		mod := modules[res.module]
 		provider := providerOf(res.typ)
 
-		keys := map[string]bool{}
+		// Provider default tags first: the resource's own tags override them.
+		tags := map[string]Value{}
 		complete := true
 		sources := []string{}
-		if res.tags != nil {
-			k, ok := resolveKeys(res.tags, mod.locals, 0)
-			mergeKeys(keys, k)
-			complete = complete && ok
-			sources = append(sources, "resource "+tagAttribute(res.typ))
-		}
 		for _, expr := range defaults[provider] {
 			k, ok := resolveKeys(expr, mod.locals, 0)
-			mergeKeys(keys, k)
+			mergeKeys(tags, k)
 			complete = complete && ok
 			sources = append(sources, "provider default tags")
 		}
+		if res.tags != nil {
+			k, ok := resolveKeys(res.tags, mod.locals, 0)
+			mergeKeys(tags, k)
+			complete = complete && ok
+			sources = append(sources, "resource "+tagAttribute(res.typ))
+		}
+		get := func(k string) Value { return tags[k] }
 
 		for _, rule := range rules {
-			missing := missingKeys(rule.RequiredKeys, keys)
+			if !rule.matches(res.typ, res.name, "") {
+				continue
+			}
+			result := rule.check(get)
 			status := StatusPass
-			details := map[string]any{"file": s.rel(res.file), "resourceType": res.typ, "tagSources": sources}
+			details := map[string]any{"file": s.rel(res.file), "resourceType": res.typ, "tagSources": sources, "line": res.line}
 			switch {
-			case len(missing) == 0:
-			case res.tags == nil:
+			case len(result.Invalid) > 0:
+				status = failStatus(rule)
+			case len(result.Missing) > 0 && res.tags == nil:
 				// Many resource types don't support tags at all (and provider
 				// default tags don't apply to them), so never block on this.
 				status = StatusDrift
 				details["reason"] = "resource sets no tags; add them if this resource type supports tags, or cover them with provider default tags"
-			case !complete:
+			case len(result.Missing) > 0 && !complete:
 				status = StatusDrift
 				details["reason"] = "tags come from variables or functions that can't be checked statically"
-			default:
+			case len(result.Missing) > 0:
 				status = failStatus(rule)
+			case len(result.Unverifiable) > 0:
+				status = StatusDrift
+				details["reason"] = "some tag values come from variables or functions, so their allowed values can't be checked statically"
 			}
 			s.add(db.PolicyFindingInput{
 				RuleID:       rule.ID,
 				ResourceKind: "terraform_resource",
 				ResourceName: s.rel(res.file) + "#" + res.typ + "." + res.name,
 				Status:       status,
-				MissingKeys:  missing,
-				Details:      details,
+				MissingKeys:  result.Missing,
+				Details:      result.details(rule, details),
 			})
 		}
 	}
@@ -197,11 +208,12 @@ func providerDefaultTags(block *hclsyntax.Block) hclsyntax.Expression {
 	return nil
 }
 
-// resolveKeys returns the keys an expression is known to contain, and whether
-// that set is complete. Handles object literals, local.<name>, and merge(...);
-// anything else (var.*, other functions) is incomplete.
-func resolveKeys(expr hclsyntax.Expression, locals map[string]hclsyntax.Expression, depth int) (map[string]bool, bool) {
-	keys := map[string]bool{}
+// resolveKeys returns the tags an expression is known to contain (with their
+// values when those are static strings), and whether that set is complete.
+// Handles object literals, local.<name>, and merge(...); anything else
+// (var.*, other functions) is incomplete.
+func resolveKeys(expr hclsyntax.Expression, locals map[string]hclsyntax.Expression, depth int) (map[string]Value, bool) {
+	keys := map[string]Value{}
 	if depth > 8 {
 		return keys, false // guard against local cycles
 	}
@@ -209,12 +221,16 @@ func resolveKeys(expr hclsyntax.Expression, locals map[string]hclsyntax.Expressi
 	case *hclsyntax.ObjectConsExpr:
 		complete := true
 		for _, item := range e.Items {
-			v, diags := item.KeyExpr.Value(nil)
-			if diags.HasErrors() || !v.IsKnown() || v.IsNull() || v.Type() != cty.String {
+			k, diags := item.KeyExpr.Value(nil)
+			if diags.HasErrors() || !k.IsKnown() || k.IsNull() || k.Type() != cty.String {
 				complete = false
 				continue
 			}
-			keys[v.AsString()] = true
+			v := Value{Present: true}
+			if val, diags := item.ValueExpr.Value(nil); !diags.HasErrors() && val.IsKnown() && !val.IsNull() && val.Type() == cty.String {
+				v.Known, v.Text = true, val.AsString()
+			}
+			keys[k.AsString()] = v
 		}
 		return keys, complete
 	case *hclsyntax.ScopeTraversalExpr:
@@ -233,7 +249,7 @@ func resolveKeys(expr hclsyntax.Expression, locals map[string]hclsyntax.Expressi
 		complete := true
 		for _, arg := range e.Args {
 			k, ok := resolveKeys(arg, locals, depth+1)
-			mergeKeys(keys, k)
+			mergeKeys(keys, k) // later arguments win, as in Terraform
 			complete = complete && ok
 		}
 		return keys, complete
@@ -243,8 +259,8 @@ func resolveKeys(expr hclsyntax.Expression, locals map[string]hclsyntax.Expressi
 	return keys, false
 }
 
-func mergeKeys(dst, src map[string]bool) {
-	for k := range src {
-		dst[k] = true
+func mergeKeys(dst, src map[string]Value) {
+	for k, v := range src {
+		dst[k] = v
 	}
 }

@@ -78,6 +78,10 @@ interface Meta {
   publishedAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** Hidden from the library and pickers (still readable by id). */
+  hiddenAt?: string;
+  /** What still refers to this version (single-item GETs only). */
+  usage?: { generations: number; pinnedBy: number };
 }
 
 export interface Block extends Meta {
@@ -160,9 +164,12 @@ async function get<T>(url: string): Promise<T> {
   return r.data;
 }
 
-export const listBlocks = () => get<{ blocks: Block[] }>('/api/v1/template-blocks').then((r) => r.blocks);
+/** withHidden (admins): include hidden versions. */
+export const listBlocks = (withHidden = false) =>
+  get<{ blocks: Block[] }>(`/api/v1/template-blocks${withHidden ? '?hidden=1' : ''}`).then((r) => r.blocks);
 export const getBlock = (id: string) => get<Block>(`/api/v1/template-blocks/${encodeURIComponent(id)}`);
-export const listTemplates = () => get<{ templates: Template[] }>('/api/v1/templates').then((r) => r.templates);
+export const listTemplates = (withHidden = false) =>
+  get<{ templates: Template[] }>(`/api/v1/templates${withHidden ? '?hidden=1' : ''}`).then((r) => r.templates);
 export const getTemplate = (id: string) => get<Template>(`/api/v1/templates/${encodeURIComponent(id)}`);
 
 export function saveBlock(id: string | null, input: BlockInput): Promise<Saved<Block>> {
@@ -215,4 +222,14 @@ export function openVersion<T extends Meta>(versions: T[]): T | undefined {
 /** Reads ?id= from the current URL. */
 export function idFromURL(): string | null {
   return new URLSearchParams(window.location.search).get('id');
+}
+
+export function deleteVersion(kind: 'block' | 'template', id: string): Promise<Saved<{ deleted: string }>> {
+  const base = kind === 'block' ? '/api/v1/template-blocks' : '/api/v1/templates';
+  return send('DELETE', `${base}/${encodeURIComponent(id)}`);
+}
+
+export function setHidden(kind: 'block' | 'template', id: string, hidden: boolean): Promise<Saved<unknown>> {
+  const base = kind === 'block' ? '/api/v1/template-blocks' : '/api/v1/templates';
+  return send('POST', `${base}/${encodeURIComponent(id)}/${hidden ? 'hide' : 'unhide'}`);
 }

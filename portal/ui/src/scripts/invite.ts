@@ -1,5 +1,6 @@
 // portal/ui/src/scripts/invite.ts — accept an invitation or sign-in reset link:
 // set a password + authenticator, or link an SSO account.
+import { applyBrandName, fetchBranding } from '../lib/branding';
 import { renderSSOButtons, type SSOInfo } from '../lib/sso';
 import { bindThemeToggle } from '../lib/theme';
 
@@ -79,3 +80,5 @@ byId<HTMLFormElement>('enroll-form').addEventListener('submit', async (e) => {
 
 bindThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
 start();
+
+fetchBranding().then((b) => b && applyBrandName(b.name));

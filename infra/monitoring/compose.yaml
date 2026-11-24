@@ -1,0 +1,145 @@
+# Kintsugi monitoring stack: Grafana + Prometheus + cAdvisor (containers) + node-exporter (host).
+#
+#   cd infra/monitoring && cp .env.example .env   # set GRAFANA_ADMIN_PASSWORD
+#   docker compose up -d
+#
+# Grafana: http://localhost:3300 (GRAFANA_PORT). See README.md for SSO and app metrics.
+name: kintsugi-monitoring
+
+x-watched: &watched
+  kintsugi.watch: "true"
+  kintsugi.tier: "observability"
+
+services:
+  grafana:
+    image: grafana/grafana:13.2.6
+    container_name: grafana
+    restart: unless-stopped
+    labels:
+      <<: *watched
+      # Traefik (proxy network, tailnet only): https://grafana.concatn8.net
+      # Set GRAFANA_ROOT_URL=https://grafana.concatn8.net (and GRAFANA_COOKIE_SECURE=true) in .env to match.
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.grafana.rule: Host(`grafana.concatn8.net`)
+      traefik.http.routers.grafana.entrypoints: websecure
+      traefik.http.routers.grafana.tls: "true"
+      traefik.http.services.grafana.loadbalancer.server.port: "3000"
+    ports:
+      - "${GRAFANA_BIND:-127.0.0.1}:${GRAFANA_PORT:-3300}:3000"
+    environment:
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-http://localhost:3300}"
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}"
+      GF_SECURITY_COOKIE_SECURE: "${GRAFANA_COOKIE_SECURE:-false}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Single sign-on through Authentik (README.md → "Sign in with Authentik").
+      GF_AUTH_GENERIC_OAUTH_ENABLED: "${GRAFANA_OAUTH_ENABLED:-false}"
+      GF_AUTH_GENERIC_OAUTH_NAME: "Authentik"
+      GF_AUTH_GENERIC_OAUTH_CLIENT_ID: "${GRAFANA_OAUTH_CLIENT_ID:-}"
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: "${GRAFANA_OAUTH_CLIENT_SECRET:-}"
+      GF_AUTH_GENERIC_OAUTH_SCOPES: "openid profile email"
+      GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
+      # The browser is sent to AUTHENTIK_URL; Grafana itself calls AUTHENTIK_INTERNAL_URL.
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: "${AUTHENTIK_URL:-}/application/o/authorize/"
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: "${AUTHENTIK_INTERNAL_URL:-${AUTHENTIK_URL:-}}/application/o/token/"
+      GF_AUTH_GENERIC_OAUTH_API_URL: "${AUTHENTIK_INTERNAL_URL:-${AUTHENTIK_URL:-}}/application/o/userinfo/"
+      GF_AUTH_SIGNOUT_REDIRECT_URL: "${AUTHENTIK_URL:-}/application/o/${AUTHENTIK_APP_SLUG:-grafana}/end-session/"
+      GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(groups[*], 'Grafana Admins') && 'Admin' || contains(groups[*], 'Grafana Editors') && 'Editor' || 'Viewer'"
+    extra_hosts:
+      # Lets AUTHENTIK_INTERNAL_URL use http://host.docker.internal:<port>.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks: [monitoring, proxy]
+
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    container_name: prometheus
+    restart: unless-stopped
+    labels: *watched
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-10GB}
+    # Loopback only: Grafana reaches it over the monitoring network.
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - prometheus-data:/prometheus
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    networks: [monitoring]
+
+  # Per-container CPU, memory, network and block I/O from the host's cgroups.
+  # Not published: only Prometheus scrapes it.
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.60.6
+    container_name: cadvisor
+    restart: unless-stopped
+    labels: *watched
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --enable_metrics=cpu,diskIO,memory,network,oom_event
+      # Only these container labels become Prometheus labels (container_label_*).
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service,kintsugi.tier,kintsugi.watch
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    # Reading /dev/kmsg (for out-of-memory kill events) needs CAP_SYSLOG;
+    # this avoids running cAdvisor privileged.
+    devices:
+      - /dev/kmsg
+    cap_add:
+      - SYSLOG
+    networks: [monitoring]
+
+  # Host CPU, memory, load, filesystems, disks and network.
+  node-exporter:
+    image: prom/node-exporter:v1.12.1
+    container_name: node-exporter
+    restart: unless-stopped
+    labels: *watched
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:9100/metrics"]
+      interval: 30s
+      timeout: 5s
+    networks: [monitoring]
+
+networks:
+  monitoring:
+    name: kintsugi-monitoring
+  # Shared with Traefik (~/docker-hosts/traefik); only Grafana joins it.
+  proxy:
+    external: true
+
+volumes:
+  grafana-data:
+  prometheus-data:

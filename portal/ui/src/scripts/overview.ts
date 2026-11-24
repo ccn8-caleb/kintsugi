@@ -1,8 +1,23 @@
 // portal/ui/src/scripts/overview.ts — the Control Tower summary page.
-import { fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
+import { fetchMe, fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
+import { fetchDashboard, openDashboardSettings, renderSummaryCards, type Dashboard } from '../lib/dashboard';
 import { showCommandDrawer } from '../lib/drawer';
+import { environmentName } from '../lib/environments';
 import { html, setHtml } from '../lib/html';
-import { alignmentTone, clusterTone, containerLabel, containerTone, daemonLabel, daemonTone, pill } from '../lib/status';
+import {
+  alignmentTone,
+  byContainerUrgency,
+  clusterTone,
+  CONTAINER_ICON_LIMIT,
+  containerLabel,
+  containerSummary,
+  containerTone,
+  daemonLabel,
+  daemonTone,
+  pill,
+  type Tone,
+} from '../lib/status';
+import type { WatchedContainer } from '../lib/api';
 import { buildVscodeFileUri } from '../lib/vscode';
 
 let state: OverviewResponse | null = null;
@@ -13,11 +28,6 @@ function render(): void {
   if (!state) return;
   const data = state;
   const env = getSelectedEnv();
-
-  byId('stat-clusters').textContent = data.summary.clustersHealthy;
-  byId('stat-gitops').textContent = data.summary.gitopsStatus;
-  byId('stat-alerts').textContent = String(data.summary.activeAlerts);
-  byId('stat-spend').textContent = `$${data.summary.monthlySpendUsd}/mo`;
 
   // Clusters
   const clusterTbody = byId('cluster-tbody');
@@ -69,34 +79,25 @@ function render(): void {
         )
   );
 
-  // Watched containers
+  // Watched containers: one icon each, or a summary plus only the ones needing attention.
   const watch = data.dockerWatch;
-  const containers = watch?.containers ?? [];
+  const allContainers = watch?.containers ?? [];
+  const containers = byContainerUrgency(allContainers.filter((c) => matchesEnv(c, env)));
   setHtml(byId('docker-daemon-status'), watch ? pill(daemonLabel(watch), daemonTone(watch.daemon)) : '');
   const grid = byId('watched-containers-grid');
-  setHtml(
-    grid,
-    containers.map(
-      (c) => html`
-        <div class="container-tile">
-          <div class="container-tile-name">${c.name}</div>
-          ${pill(`${c.tier} · ${containerLabel(c)}`, containerTone(c))}
-          <button type="button" class="btn-ceramic" data-logs="${c.name}">Logs CLI</button>
-        </div>
-      `
-    )
-  );
+  const summary = byId('watched-containers-summary');
+  const collapsed = containers.length > CONTAINER_ICON_LIMIT;
+  summary.hidden = !collapsed;
+  summary.textContent = collapsed ? containerSummary(containers) : '';
   if (watch && watch.daemon.state !== 'connected') {
     setHtml(grid, html`<p class="muted">Docker ${watch.daemon.state}: ${watch.daemon.message}</p>`);
-  } else if (containers.length === 0) {
+  } else if (allContainers.length === 0) {
     setHtml(grid, html`<p class="muted">No containers labelled <code>kintsugi.watch=true</code>.</p>`);
+  } else if (containers.length === 0) {
+    setHtml(grid, html`<p class="muted">No watched containers in ${environmentName(env)}.</p>`);
+  } else {
+    setHtml(grid, (collapsed ? containers.filter((c) => containerTone(c) !== 'ok') : containers).map(containerIcon));
   }
-  grid.querySelectorAll<HTMLButtonElement>('button[data-logs]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const c = containers.find((x) => x.name === btn.dataset.logs);
-      if (c) showCommandDrawer({ title: `Tail Logs — ${c.name}`, detail: `${c.image} · ${c.status}`, command: c.logsCommand });
-    });
-  });
 
   // Latest audit entries
   setHtml(
@@ -114,8 +115,54 @@ function render(): void {
   );
 }
 
+/** Overview icon: fill shows the state, the ring shows the healthcheck; links to the container's details. */
+function containerIcon(c: WatchedContainer) {
+  const tone: Tone = containerTone(c);
+  const stopped = c.state === 'exited' || c.state === 'dead';
+  const label = `${c.name}: ${containerLabel(c)}`;
+  return html`
+    <a
+      class="container-icon tone-${tone} health-${c.health ?? 'none'}${stopped ? ' is-stopped' : ''}"
+      href="/containers?container=${encodeURIComponent(c.name)}"
+      title="${label}"
+      aria-label="${label}"
+    >
+      <span class="container-icon-dot" aria-hidden="true">${c.name.charAt(0).toUpperCase()}</span>
+      <span class="container-icon-name" aria-hidden="true">${c.name}</span>
+    </a>
+  `;
+}
+
+// ---- Summary cards (chosen per user; see lib/dashboard.ts) ----
+
+let dashboard: Dashboard | null = null;
+
+async function loadSummary(): Promise<void> {
+  const r = await fetchDashboard();
+  if (!r.ok) {
+    setHtml(byId('summary-cards'), html`<p class="form-error summary-empty">Could not load the summary: ${r.error ?? 'unknown error'}</p>`);
+    return;
+  }
+  dashboard = r.data;
+  renderSummaryCards(byId('summary-cards'), dashboard.cards);
+}
+
+byId('customize-summary-btn').addEventListener('click', async () => {
+  if (!dashboard) return;
+  const updated = await openDashboardSettings(dashboard, await fetchMe());
+  if (updated) {
+    dashboard = updated;
+    renderSummaryCards(byId('summary-cards'), dashboard.cards);
+  }
+});
+
 onViewChange(render);
+loadSummary();
 fetchOverview().then((data) => {
   state = data;
   render();
 });
+// Keep the numbers current while the page is open.
+setInterval(() => {
+  if (document.visibilityState === 'visible') loadSummary();
+}, 60_000);

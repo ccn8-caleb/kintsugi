@@ -4,18 +4,26 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 
 ## Verify what's built
 
-- [ ] **Push `development` and watch the first CI run** (`.github/workflows/ci.yml`). Every job passed when replayed locally, but it has never run on GitHub, and `actionlint` was not run. Fix anything GitHub reports.
-- [ ] **Restart the dev server** (`portal/startup.sh`). This applies migrations `007` and `008` to your dev database: old findings and fake cluster snapshots are removed, `template_snippets` becomes `template_blocks`, and the 15 starter blocks are loaded (both tested on a copy of your database). Then click **Run Audit Scan** on *Audits & Policy*.
+Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and the containers browser test); dev database migrated to `009`.
+
+- [ ] **Before exposing the portal through Traefik** (`kintsugi.concatn8.net`, `--profile container`): sign in as your own admin and **disable `admin@kintsugi.local`** on *Users & Access* (its password and authenticator secret are public in `portal/internal/config/config.go`). The container is already out of dev mode with secrets in the gitignored `portal/.env.container` (created 2026-11-23). Then start Traefik (`~/docker-hosts/traefik`), add DNS for `kintsugi.` and `grafana.concatn8.net` if not covered by a wildcard, and set `GRAFANA_ROOT_URL=https://grafana.concatn8.net` + `GRAFANA_COOKIE_SECURE=true` in `infra/monitoring/.env`.
+- [ ] **Install the VSCode extension 0.2.0** (`tools/vscode-bridge/README.md`): `npm run package` there, then `code --install-extension kintsugi-bridge-0.2.0.vsix` in a terminal of your **Remote-SSH** window. Its review screen and the single-undo write have no automated tests: try it once the Use page has the *Open in VSCode* button.
+- [ ] **Set up the summary cards:** on the Overview, **⚙ Customize** → pick cards, and (as admin) enter the hosting cost: average power draw of all your hosts in watts (a smart plug or UPS readout is easiest), electricity price per kWh, currency, and fixed monthly costs (internet, hardware financing, colo).
+- [ ] **Try the resource cards:** add *Container CPU/memory/network/disk I/O*, *Host storage/memory/load*. Container cards say "Collecting…" for ~15 s after a restart. If your hosts have more than one disk worth watching, set `METRICS_DISK_PATHS` (see `portal/.env.example`). Check the thresholds suit you (storage 80/90%, memory 85/95%, load 1/2 per CPU; constants in `portal/internal/server/dashboard_resources.go`).
 - [ ] **Click through the UI in a browser.** Playwright now opens every page (`npm --prefix portal/ui run test:e2e`, needs the `kintsugi_e2e` database) and the main flows are browser-tested, but a human look is still worth it. Look at:
   - Login: password + code, wrong code, the SSO error message (open `/login?sso_error=not_linked`)
   - *Users & Access*: invite (link modal + copy), change role, disable/enable, reset sign-in, delete, revoke; the confirmation code prompt
   - Invite page: QR code, manual key, finishing setup signs you in
   - *Audits & Policy*: latest scans table with warnings (expand), findings filter (Issues/All/Passing), "Load older entries"
-  - *Platform Containers*: health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
+  - *Platform Containers*: CPU/memory columns (values after ~15 s), the **Details** modal (resources, container facts, labels; updates while open), Grafana links, health/exit pills, the error banner (stop Docker or set `DOCKER_HOST=unix:///nope`), auto-refresh
   - *Sample data* badges on Overview, Clusters, Configs & Secrets, Template Catalog
   - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
   - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
 - [ ] **Authentik SSO:** set it up following `docs/authentication.md`. Check the **Signing Key** setting. Then check what `amr` values your flow sends before setting `OIDC_AUTHENTIK_REQUIRED_AMR=mfa` (a refused sign-in logs the values).
+- [ ] **Monitoring stack** (`infra/monitoring/`, running on this machine since 2026-11-23): sign in at `http://localhost:3300` as `admin`; the password is in `infra/monitoring/.env` (gitignored, generated). Look at the *Kintsugi → Docker containers* and *Docker host* dashboards. Then:
+  - **Grafana sign-in through Authentik:** follow `infra/monitoring/README.md` → *Sign in with Authentik* (not tested yet; the group claim mapping is the part most likely to need adjusting).
+  - Decide how Grafana should be reached (loopback only today; `GRAFANA_BIND=0.0.0.0` or your reverse proxy), and set `GRAFANA_ROOT_URL` to match.
+  - Add `/home` to Kintsugi's `METRICS_DISK_PATHS` (it is a separate disk; Grafana shows it, the portal's storage card only watches `/`).
 - [ ] **`npm --prefix portal/ui audit fix`**: a moderate Astro advisory, for features this site doesn't use. Rebuild and click through afterwards.
 
 ## Decisions waiting on you
@@ -30,14 +38,13 @@ Things that can be done by hand, in roughly this order. Kept up to date at the e
 ## Builder polish (noticed in screenshots, not done)
 
 - The parameter table in the block editor is still tight at half width (it scrolls sideways).
-- Overview: container tiles are cramped (long names wrap mid-word).
 - Composer: blocks can only be reordered with ↑/↓ (no drag-to-reorder within a file yet); no undo.
+- Resource metrics are point-in-time only: no history or sparklines yet (would need a small samples table with retention).
 - Template builder pages load ~4 MB of editor JavaScript (≈1 MB gzipped, cached for a year after the first visit).
 
 ## Backlog (not started)
 
-- Trusted-proxy setting so per-IP login limits work behind a reverse proxy (`X-Forwarded-For` is ignored today).
-- Block reuse of a TOTP code within its 90-second window.
+- **Grafana follow-ups:** a Prometheus `/metrics` endpoint on the portal (container samples, scans, sign-ins); scrape app metrics (Authentik, Gitea, Navidrome, Jellyfin; table in `infra/monitoring/README.md`) and add dashboards; container logs with Loki + Alloy; alerting (disk > 90%, unhealthy containers, OOM kills); the Clusters page links to a `k8s-cluster` dashboard that doesn't exist yet.
 - Typed status constants in Go (finding statuses, alignment states, roles).
 - Kubernetes label check: also check pod template labels of workloads (`spec.template.metadata.labels`).
 - Real fleet alignment: a cluster integration (e.g. read Flux `Kustomization` status with `kubectl`) that uploads snapshots via `/api/v1/cli/report`.
@@ -51,5 +58,5 @@ See `docs/design/template-builder.md` §10 for the phases.
 |---|---|
 | 1. Engine (render + merge, CRUD, review workflow, preview API) | **done**: `portal/internal/templates` (engine + 15 starter blocks), migration `008`, `/api/v1/template-blocks`, `/api/v1/templates`, `/api/v1/templates/preview` |
 | 2. Builder UI | **done**: library + review queue, use page, block editor, composer (drag and drop); 17 Playwright browser tests, also run in CI |
-| 3. Repo write via VSCode extension | next: generation records, extension `apply` with review/diff/undo, `.zip` fallback |
+| 3. Repo write via VSCode extension | **backend done**: generations (migration `011`, permanent records, contents expire after 24 h, *Generate again*), one-time extension token, `.zip` download, audit entries. **Extension done** (`tools/vscode-bridge` 0.2.0: `apply` link, review with diffs, one undoable edit, report back). Next: the Use page buttons (*Open in VSCode*, *Download .zip*, recent generations with *Generate again*) |
 | 4. Extensions (Dockerfile, existing files, schema validation) | not started |

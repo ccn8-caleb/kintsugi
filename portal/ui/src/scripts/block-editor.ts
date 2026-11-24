@@ -1,5 +1,6 @@
 // portal/ui/src/scripts/block-editor.ts — create and edit template blocks.
 import { fetchMe, type Operator } from '../lib/api';
+import { bindVersionAdmin, syncVersionAdmin } from '../lib/catalog-admin';
 import {
   CATEGORIES,
   FORMATS,
@@ -38,7 +39,10 @@ let sampleValues: Record<string, unknown> = {};
 let dirty = false;
 
 const isHCL = () => select('f-format').value === 'hcl';
-const editable = () => !block || block.status === 'draft';
+// Phones: view-only (docs/visual-expectations.md §5.4 rule 6). Reviewing,
+// publishing and deleting stay available; editing needs a wider screen.
+const phone = window.matchMedia('(max-width: 640px)');
+const editable = () => !phone.matches && (!block || block.status === 'draft');
 
 // ---- Form <-> block ------------------------------------------------------------------
 
@@ -133,6 +137,7 @@ function renderHeader(): void {
   ro.textContent = block?.status === 'in_review'
     ? 'This version is waiting for review and can’t be edited.'
     : 'Published versions never change. Use “New version” to edit a copy.';
+  if (phone.matches) ro.textContent = 'Editing blocks needs a wider screen. You can read this version here, and submit, review or publish it.';
 
   const admin = me?.role === 'admin';
   $('save-btn').hidden = !editable();
@@ -140,6 +145,8 @@ function renderHeader(): void {
   $('publish-btn').hidden = !(admin && block?.status === 'in_review');
   $('request-changes-btn').hidden = !(admin && block?.status === 'in_review');
   $('new-version-btn').hidden = !(block && (block.status === 'published' || block.status === 'deprecated'));
+  syncVersionAdmin(block, me);
+  if (block?.hiddenAt) $('block-status').insertAdjacentHTML('beforeend', ' <span class="pill" title="Hidden from the library and pickers">hidden</span>');
   input('f-slug').disabled = Boolean(block);
   document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('#block-form input, #block-form select, #block-form textarea')
     .forEach((el) => {
@@ -309,6 +316,7 @@ async function main(): Promise<void> {
     placement: { mode: 'document' }, requires: [], parametersSchema: { properties: {}, required: [] },
   });
   renderHeader();
+  bindVersionAdmin('block', () => block, (m) => showErrors(m), () => window.location.reload());
   changed();
   dirty = false;
   $<HTMLFieldSetElement>('block-fields').disabled = false; // disabled until loaded, so early typing isn't overwritten

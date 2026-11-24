@@ -1,22 +1,196 @@
 {
   "name": "kintsugi-bridge",
-  "displayName": "Kintsugi Portal Bridge",
-  "description": "Receives CLI execution and workspace scaffolding URIs from the Kintsugi portal.",
-  "version": "0.1.0",
+  "displayName": "Kintsugi",
+  "description": "Browse Kintsugi templates, blocks and policy rules, and write generated files and approved policy changes from the portal into your repository, after you review them.",
+  "version": "0.6.0",
   "publisher": "concatn8",
+  "license": "MIT",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.90.0"
   },
+  "extensionKind": [
+    "workspace"
+  ],
   "activationEvents": [
-    "onUri"
+    "onUri",
+    "onView:kintsugi.catalog",
+    "workspaceContains:.kintsugi/policies",
+    "onLanguage:yaml",
+    "onLanguage:terraform"
   ],
   "main": "./out/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Kintsugi",
+      "properties": {
+        "kintsugi.portalUrl": {
+          "type": "string",
+          "default": "http://localhost:9500",
+          "scope": "machine-overridable",
+          "markdownDescription": "Address of your Kintsugi portal, as seen from the machine your workspace is on (over Remote-SSH, that's the remote host). Generated files are only ever fetched from here, never from an address in a link."
+        },
+        "kintsugi.repoRoot": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Workspace folder to write generated files into: its name or absolute path. Empty: the only open folder, or you're asked."
+        },
+        "kintsugi.checkPolicies": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check open Kubernetes YAML and Terraform files against the repository's policy rules (via the portal, when signed in) on open and save, and show the findings as problems."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kintsugi",
+          "title": "Kintsugi",
+          "icon": "media/kintsugi.svg"
+        }
+      ]
+    },
+    "views": {
+      "kintsugi": [
+        {
+          "id": "kintsugi.catalog",
+          "name": "Portal"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "kintsugi.catalog",
+        "contents": "Sign in to browse your Kintsugi portal's templates, blocks and policy rules.\n[Sign in with an access token](command:kintsugi.signIn)\nCreate a token in the portal under Settings \u2192 Access tokens.",
+        "when": "!kintsugi.signedIn"
+      }
+    ],
+    "commands": [
+      {
+        "command": "kintsugi.signIn",
+        "title": "Sign in",
+        "category": "Kintsugi",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "kintsugi.signOut",
+        "title": "Sign out",
+        "category": "Kintsugi",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "kintsugi.refresh",
+        "title": "Refresh",
+        "category": "Kintsugi",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "kintsugi.insertBlock",
+        "title": "Insert block\u2026",
+        "category": "Kintsugi",
+        "icon": "$(insert)"
+      },
+      {
+        "command": "kintsugi.checkFile",
+        "title": "Check this file against policy rules",
+        "category": "Kintsugi",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "kintsugi.proposeRuleChange",
+        "title": "Propose this rule change for review",
+        "category": "Kintsugi",
+        "icon": "$(git-pull-request-create)"
+      },
+      {
+        "command": "kintsugi.proposeRetire",
+        "title": "Propose retiring this rule",
+        "category": "Kintsugi"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "kintsugi.refresh",
+          "when": "view == kintsugi.catalog && kintsugi.signedIn",
+          "group": "navigation"
+        },
+        {
+          "command": "kintsugi.signOut",
+          "when": "view == kintsugi.catalog && kintsugi.signedIn"
+        },
+        {
+          "command": "kintsugi.signIn",
+          "when": "view == kintsugi.catalog && kintsugi.signedIn"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kintsugi.signOut",
+          "when": "kintsugi.signedIn"
+        },
+        {
+          "command": "kintsugi.refresh",
+          "when": "kintsugi.signedIn"
+        },
+        {
+          "command": "kintsugi.insertBlock",
+          "when": "kintsugi.signedIn && editorIsOpen"
+        },
+        {
+          "command": "kintsugi.checkFile",
+          "when": "kintsugi.signedIn && editorIsOpen"
+        },
+        {
+          "command": "kintsugi.proposeRuleChange",
+          "when": "kintsugi.signedIn && resourcePath =~ /[\\\\/]\\.kintsugi[\\\\/]policies[\\\\/][^\\\\/]+\\.ya?ml$/"
+        },
+        {
+          "command": "kintsugi.proposeRetire",
+          "when": "false"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "kintsugi.insertBlock",
+          "when": "view == kintsugi.catalog && viewItem =~ /^block-(published|deprecated)$/",
+          "group": "inline"
+        },
+        {
+          "command": "kintsugi.proposeRetire",
+          "when": "view == kintsugi.catalog && viewItem == policy-in-repo"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "kintsugi.insertBlock",
+          "when": "kintsugi.signedIn",
+          "group": "kintsugi@1"
+        },
+        {
+          "command": "kintsugi.checkFile",
+          "when": "kintsugi.signedIn && resourceExtname =~ /^\\.(ya?ml|tf)$/",
+          "group": "kintsugi@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "kintsugi.proposeRuleChange",
+          "when": "kintsugi.signedIn && resourcePath =~ /[\\\\/]\\.kintsugi[\\\\/]policies[\\\\/][^\\\\/]+\\.ya?ml$/",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
   "scripts": {
-    "compile": "tsc -p ./"
+    "compile": "tsc -p ./",
+    "test": "tsc -p ./ && node --test \"out/test/*.test.js\"",
+    "package": "npm run compile && npx --yes @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/vscode": "^1.85.0",
+    "@types/vscode": "^1.90.0",
     "typescript": "^5.8.0"
   }
 }

@@ -44,6 +44,9 @@ function matches(text: string, query: string): boolean {
 
 // ---- Templates -----------------------------------------------------------------
 
+const hiddenPill = (v: { hiddenAt?: string }) =>
+  v.hiddenAt ? html` <span class="pill" title="Hidden from the library and pickers">hidden</span>` : '';
+
 function templateRow(versions: Template[]): SafeHtml {
   const published = latestPublished(versions);
   const open = isOperator() ? openVersion(versions) : undefined;
@@ -52,11 +55,12 @@ function templateRow(versions: Template[]): SafeHtml {
   if (published) actions.push(html`<a class="btn-ceramic" href="/templates/use?id=${published.id}">Use</a>`);
   if (open) actions.push(html`<a class="btn-ceramic btn-subtle" href="/templates/edit?id=${open.id}">${open.status === 'draft' ? 'Edit draft' : 'View in review'}</a>`);
   else if (isOperator() && published) actions.push(html`<button type="button" class="btn-ceramic btn-subtle" data-new-version="template:${published.id}">New version</button>`);
+  if (isAdmin() && published) actions.push(html`<a class="btn-ceramic btn-subtle" href="/templates/edit?id=${published.id}" title="Open this version: hide, unhide or delete it">Manage</a>`);
   return html`
     <tr>
       <td><strong>${shown.name}</strong><div class="muted meta">${shown.description || shown.slug}</div></td>
       <td>v${shown.version}${open && published ? html` <span class="muted meta">(v${open.version} ${STATUS_LABEL[open.status]})</span>` : ''}</td>
-      <td>${statusPill(shown.status)}</td>
+      <td>${statusPill(shown.status)}${hiddenPill(shown)}</td>
       <td class="muted">${when(shown.updatedAt)}</td>
       <td><div class="btn-row">${actions}</div></td>
     </tr>
@@ -94,7 +98,7 @@ function blockRow(versions: Block[]): SafeHtml {
       <td>${categoryLabel(shown.category)}</td>
       <td class="muted">${formatLabel(shown.format)}</td>
       <td>v${shown.version}</td>
-      <td>${statusPill(shown.status)}</td>
+      <td>${statusPill(shown.status)}${hiddenPill(shown)}</td>
       <td><div class="btn-row">${actions}</div></td>
     </tr>
   `;
@@ -193,14 +197,18 @@ document.addEventListener('click', async (e) => {
 byId('template-search').addEventListener('input', renderTemplates);
 byId('block-search').addEventListener('input', renderBlocks);
 byId('block-category').addEventListener('change', renderBlocks);
+byId('show-hidden').addEventListener('change', () => load());
 
 async function load(): Promise<void> {
   try {
-    [me, blocks, templates] = await Promise.all([fetchMe(), listBlocks(), listTemplates()]);
+    me = me ?? (await fetchMe());
+    const withHidden = isAdmin() && byId<HTMLInputElement>('show-hidden').checked;
+    [blocks, templates] = await Promise.all([listBlocks(withHidden), listTemplates(withHidden)]);
   } catch (err) {
     showError(`Could not load the library: ${(err as Error).message}`);
     return;
   }
+  byId('show-hidden-wrap').hidden = !isAdmin();
   byId('new-template-btn').hidden = !isOperator();
   byId('new-block-btn').hidden = !isOperator();
   renderReview();

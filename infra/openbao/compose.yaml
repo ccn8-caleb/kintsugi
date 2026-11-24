@@ -1,0 +1,48 @@
+# Kintsugi secret store for development: OpenBao (open-source Vault fork).
+#
+#   cd infra/openbao
+#   go run ./cmd/baosetup -key-only      # creates secrets/unseal.key (needed to start)
+#   docker compose up -d
+#   go run ./cmd/baosetup -seed -portal-env ../../portal/.env.container
+#
+# UI and API: http://127.0.0.1:8200 (OPENBAO_PORT). See README.md.
+name: kintsugi-openbao
+
+services:
+  openbao:
+    image: openbao/openbao:2.7.3
+    container_name: openbao
+    restart: unless-stopped
+    labels:
+      kintsugi.watch: "true"
+      kintsugi.tier: "secrets"
+    # The image entrypoint adds -config=/openbao/config (the mounted file below).
+    command: ["server"]
+    # Loopback only: the portal container reaches it over the portal network.
+    ports:
+      - "127.0.0.1:${OPENBAO_PORT:-8200}:8200"
+    volumes:
+      - openbao-data:/openbao/file
+      - ./config/openbao.hcl:/openbao/config/openbao.hcl:ro
+      - ./secrets/unseal.key:/openbao/unseal.key:ro
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+    healthcheck:
+      # Exit 0 = initialized and unsealed (2 = sealed, 1 = error).
+      test: ["CMD", "bao", "status"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+    networks: [openbao, portal]
+
+networks:
+  openbao:
+    name: kintsugi-openbao
+  # The portal's Compose network (portal/docker-compose.yml), so the portal
+  # container reaches OpenBao at http://openbao:8200. Start the portal stack first.
+  portal:
+    name: portal_default
+    external: true
+
+volumes:
+  openbao-data:

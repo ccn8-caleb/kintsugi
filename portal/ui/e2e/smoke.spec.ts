@@ -29,7 +29,7 @@ const pages = [
   { path: '/audits', ready: '#runs-tbody tr' },
   { path: '/secrets', ready: '#secrets-tbody tr' },
   { path: '/templates', ready: '#blocks-tbody tr' },
-  { path: '/admin', ready: '#users-tbody tr' },
+  { path: '/settings', ready: '#users-tbody tr' },
 ];
 
 for (const { path, ready } of pages) {
@@ -64,4 +64,24 @@ test('theme toggle persists', async ({ page }) => {
   expect(after).not.toBe(before);
   await page.reload();
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(after);
+});
+
+test('footer: copyright range and licence on signed-in and sign-in pages', async ({ page, browser }) => {
+  await signIn(page);
+  await page.goto('/settings#branding'); // a short page: the footer still sits at the bottom of the window
+  const footer = page.locator('.site-footer');
+  await expect(footer).toContainText(`© ${new Date().getFullYear() > 2026 ? `2026–${new Date().getFullYear()}` : '2026'} Concatn8`);
+  await expect(footer.getByRole('link', { name: 'MIT License' })).toHaveAttribute('href', 'https://opensource.org/license/mit');
+  const { bottom, viewport } = await footer.evaluate((el) => ({ bottom: el.getBoundingClientRect().bottom, viewport: window.innerHeight }));
+  expect(viewport - bottom).toBeLessThan(80);
+  await page.screenshot({ path: 'test-results/screens/footer.png' });
+
+  // Later years show a range.
+  const anon = await browser.newPage();
+  await anon.clock.setFixedTime(new Date('2028-03-01T12:00:00Z'));
+  await anon.goto('/login');
+  await expect(anon.locator('.site-footer')).toContainText('© 2026–2028 Concatn8');
+  await expect(anon.locator('.site-footer')).toContainText('available under the MIT License.');
+  await anon.screenshot({ path: 'test-results/screens/login-footer.png' });
+  await anon.close();
 });

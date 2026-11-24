@@ -19,6 +19,7 @@ func (e *testEnv) adminClient() *client {
 
 func confirmCode(t *testing.T, secret string) string {
 	t.Helper()
+	allowCodeReuse(t, secret)
 	code, err := auth.TOTPCode(secret, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -139,14 +140,15 @@ func TestNonAdminsCannotAdminister(t *testing.T) {
 		c.mustLogin(env.createUser(role, testTOTPSecret), testTOTPSecret)
 		expectStatus(t, role+" list users", c.do("GET", "/api/v1/admin/users", nil), http.StatusForbidden)
 		expectStatus(t, role+" invite", c.invite("x-"+auth.RandomToken()[:6]+"@test.local", roleAdmin), http.StatusForbidden)
-		for _, page := range []string{"/admin", "/admin.html"} {
-			r := c.do("GET", page, nil)
-			if r.Status != http.StatusSeeOther || r.Header.Get("Location") != "/" {
-				t.Errorf("%s GET %s: status %d location %q, want redirect to /", role, page, r.Status, r.Header.Get("Location"))
-			}
+		// Settings is open to every role (the Users tab and its API are admin-only).
+		expectStatus(t, role+" settings page", c.do("GET", "/settings", nil), http.StatusOK)
+	}
+	for _, page := range []string{"/admin", "/admin.html"} {
+		r := env.adminClient().do("GET", page, nil)
+		if r.Status != http.StatusMovedPermanently || r.Header.Get("Location") != "/settings#users" {
+			t.Errorf("GET %s: status %d location %q, want redirect to /settings#users", page, r.Status, r.Header.Get("Location"))
 		}
 	}
-	expectStatus(t, "admin page as admin", env.adminClient().do("GET", "/admin", nil), http.StatusOK)
 }
 
 func TestDisableAndEnableUser(t *testing.T) {

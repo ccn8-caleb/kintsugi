@@ -8,26 +8,33 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       <span id="docker-daemon-status"><span class="muted">checking…</span></span>
     </div>
     <p class="muted intro">
-      Read-only runtime telemetry for containers labeled <code>kintsugi.watch=true</code>. Switch between <code>docker logs</code>, <code>docker stats</code>, and <code>docker inspect</code> in the CLI drawer.
+      Containers labelled <code>kintsugi.watch=true</code>, refreshed every 15 seconds. Open one for resources, networks, labels
+      and the <code>docker logs</code> / <code>stats</code> / <code>inspect</code> commands.
     </p>
     <!-- Shown when the portal can't read from Docker, with the reason -->
     <p id="docker-daemon-message" class="form-error" role="status" hidden></p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Container</th>
-            <th>Tier</th>
-            <th>Image</th>
-            <th>Ports</th>
-            <th>Labels</th>
-            <th>State / Health</th>
-            <th>Inspect &amp; CLI</th>
-          </tr>
-        </thead>
-        <tbody id="containers-detail-tbody"></tbody>
-      </table>
+
+    <div class="view-bar">
+      <div class="view-switch" role="radiogroup" aria-label="View">
+        <button type="button" role="radio" data-view="list" aria-checked="true">☰ List</button>
+        <button type="button" role="radio" data-view="tile" aria-checked="false">▦ Tiles</button>
+        <button type="button" role="radio" data-view="network" aria-checked="false">⛓ Network</button>
+      </div>
+      <!-- View-specific options (scripts/containers.ts shows the ones for the current view) -->
+      <label class="view-option" data-for-view="tile" hidden>
+        <span class="muted">Group by</span>
+        <select id="tile-grouping">
+          <option value="group">Compose project</option>
+          <option value="tier">Tier</option>
+        </select>
+      </label>
+      <label class="view-option" data-for-view="network" hidden>
+        <input type="checkbox" id="network-peers" />
+        <span>Show unwatched containers on the same networks</span>
+      </label>
     </div>
+
+    <div id="workload-view" aria-live="polite"></div>
   </section>
 
   <script src="../scripts/containers.ts"></script>

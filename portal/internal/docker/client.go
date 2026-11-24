@@ -49,6 +49,17 @@ type Container struct {
 	Ports          []PortMapping     // published ports, IPv4/IPv6 duplicates merged
 	Labels         map[string]string // all labels
 	ComposeProject string            // com.docker.compose.project label, if any
+	Networks       []string          // attached network names, sorted
+	NetworkMode    string            // HostConfig.NetworkMode, e.g. "bridge", "host", "container:<id>"
+	Mounts         []Mount           //
+}
+
+// Mount is a volume or bind mount (GET /containers/json "Mounts").
+type Mount struct {
+	Type        string `json:"type"` // bind | volume | tmpfs | npipe
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+	RW          bool   `json:"rw"`
 }
 
 type PortMapping struct {
@@ -76,6 +87,11 @@ type Client struct {
 	cached    []Container
 	cachedErr error
 	now       func() time.Time
+
+	infoCache cached[HostInfo]
+	dfCache   cached[DiskUsage]
+	// sampler, if started, provides per-container resource stats.
+	sampler *Sampler
 }
 
 // unsupportedError marks configuration this client can't handle.
@@ -181,6 +197,18 @@ type apiContainer struct {
 		PublicPort  int    `json:"PublicPort"`
 		Type        string `json:"Type"`
 	} `json:"Ports"`
+	HostConfig struct {
+		NetworkMode string `json:"NetworkMode"`
+	} `json:"HostConfig"`
+	NetworkSettings struct {
+		Networks map[string]struct{} `json:"Networks"`
+	} `json:"NetworkSettings"`
+	Mounts []struct {
+		Type        string `json:"Type"`
+		Source      string `json:"Source"`
+		Destination string `json:"Destination"`
+		RW          bool   `json:"RW"`
+	} `json:"Mounts"`
 }
 
 func (c *Client) fetch(ctx context.Context) ([]Container, error) {
@@ -235,6 +263,14 @@ func toContainer(a apiContainer) Container {
 		CreatedAt:      time.Unix(a.Created, 0).UTC(),
 		Labels:         labels,
 		ComposeProject: labels["com.docker.compose.project"],
+		NetworkMode:    a.HostConfig.NetworkMode,
+	}
+	for name := range a.NetworkSettings.Networks {
+		c.Networks = append(c.Networks, name)
+	}
+	sort.Strings(c.Networks)
+	for _, m := range a.Mounts {
+		c.Mounts = append(c.Mounts, Mount{Type: m.Type, Source: m.Source, Destination: m.Destination, RW: m.RW})
 	}
 
 	// Docker lists a published port once per address family (0.0.0.0 and ::).

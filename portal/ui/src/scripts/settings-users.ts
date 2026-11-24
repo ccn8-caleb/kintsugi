@@ -1,4 +1,4 @@
-// portal/ui/src/scripts/admin.ts — user administration (admins only; enforced server-side)
+// Settings → Users & Access: user administration (admins only; enforced server-side).
 import { fetchMe, type Operator } from '../lib/api';
 import { html, setHtml } from '../lib/html';
 import { openConfirmModal, openLinkModal } from '../lib/modal';
@@ -52,10 +52,7 @@ async function load(): Promise<void> {
     window.location.href = '/login';
     return;
   }
-  if (res.status === 403) {
-    window.location.href = '/';
-    return;
-  }
+  if (res.status === 403) return; // the tab is hidden for non-admins
   data = (await res.json()) as UsersResponse;
   render();
 }
@@ -66,7 +63,7 @@ async function load(): Promise<void> {
  * parsed JSON body on success, or null if cancelled/failed.
  */
 async function confirmAndSend(
-  confirm: { title: string; description: string; confirmLabel: string },
+  confirm: { title: string; description: string; confirmLabel: string; danger?: boolean },
   method: string,
   url: string,
   body: Record<string, unknown> = {}
@@ -139,7 +136,7 @@ function render(): void {
                     ${u.disabled ? 'Enable' : 'Disable'}
                   </button>
                   <button type="button" class="btn-ceramic btn-subtle" data-reset="${u.id}">Reset Sign-in</button>
-                  <button type="button" class="btn-ceramic btn-danger" data-delete="${u.id}">Delete</button>
+                  <button type="button" class="btn-ceramic btn-subtle btn-danger" data-delete="${u.id}">Delete</button>
                 </div>
               `}
           </td>
@@ -250,6 +247,7 @@ function bindRowActions(current: UsersResponse): void {
             'Permanently deletes this user. Their audit history is kept. ' +
             'Prefer Disable if they might need access again.',
           confirmLabel: 'Delete Permanently',
+          danger: true,
         },
         'DELETE',
         `/api/v1/admin/users/${encodeURIComponent(user.id)}`
@@ -300,7 +298,10 @@ document.getElementById('invite-form')?.addEventListener('submit', async (e) => 
   await load();
 });
 
-fetchMe().then((m) => {
-  me = m;
-});
-load();
+/** Loads the users tab; called by settings.ts for admins only. */
+export function initUsersTab(): void {
+  fetchMe().then((m) => {
+    me = m;
+  });
+  load();
+}

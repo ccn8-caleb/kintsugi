@@ -5,7 +5,8 @@ package server
 // schema is DROPPED and recreated, so the database name must contain "test".
 //
 //   docker exec kintsugi-postgres createdb -U kintsugi kintsugi_test
-//   KINTSUGI_TEST_DATABASE_URL=postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_test?sslmode=disable go test ./...
+//   set -a; . ./.env; set +a   # POSTGRES_PASSWORD
+//   KINTSUGI_TEST_DATABASE_URL="postgres://kintsugi:$POSTGRES_PASSWORD@localhost:5432/kintsugi_test?sslmode=disable" go test ./...
 
 import (
 	"context"
@@ -121,7 +122,7 @@ func newTestEnv(t *testing.T, mutate ...func(*config.Config)) *testEnv {
 		AdminEmail:         testAdminEmail,
 		CLIToken:           testCLIToken,
 		GrafanaURL:         "http://grafana.test",
-		RepoRoot:           t.TempDir(),
+		RepoRoot:           testRepoWithPolicies(t),
 		CookieSecure:       false, // httptest serves plain HTTP
 		SessionIdleTimeout: testSessionIdle,
 	}
@@ -130,10 +131,13 @@ func newTestEnv(t *testing.T, mutate ...func(*config.Config)) *testEnv {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ui := fstest.MapFS{
-		"index.html":  {Data: []byte("<html>index</html>")},
-		"login.html":  {Data: []byte("<html>login</html>")},
-		"admin.html":  {Data: []byte("<html>admin</html>")},
-		"invite.html": {Data: []byte("<html>invite</html>")},
+		"index.html":           {Data: []byte("<html>index</html>")},
+		"login.html":           {Data: []byte("<html>login</html>")},
+		"settings.html":        {Data: []byte("<html>settings</html>")},
+		"favicon.ico":          {Data: []byte("ico")},
+		"favicon.svg":          {Data: []byte("<svg/>")},
+		"apple-touch-icon.png": {Data: []byte("png")},
+		"invite.html":          {Data: []byte("<html>invite</html>")},
 	}
 	srv, err := New(context.Background(), cfg, store, logger, ui)
 	if err != nil {
@@ -222,8 +226,21 @@ func (c *client) do(method, path string, body any, headers ...string) response {
 	return out
 }
 
+// allowCodeReuse forgets which authenticator codes were used for totpSecret.
+// Codes are single-use (migration 010), and tests sign in and confirm actions
+// many times within one 30-second step; TestTOTPCodesAreSingleUse covers the
+// replay protection itself.
+func allowCodeReuse(t *testing.T, totpSecret string) {
+	t.Helper()
+	if _, err := dbPool.Exec(context.Background(),
+		`UPDATE users SET totp_last_step = NULL WHERE totp_secret = $1`, totpSecret); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (c *client) login(email, totpSecret string) response {
 	c.t.Helper()
+	allowCodeReuse(c.t, totpSecret)
 	code, err := auth.TOTPCode(totpSecret, time.Now())
 	if err != nil {
 		c.t.Fatal(err)

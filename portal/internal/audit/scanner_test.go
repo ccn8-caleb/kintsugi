@@ -16,10 +16,10 @@ import (
 
 // The rules seeded by migration 002, as the portal loads them.
 var seededRules = []Rule{
-	{ID: "tf-required-tags", Scope: ScopeTerraformTag, Environment: "all", Severity: "block", RequiredKeys: []string{"env", "owner", "managed-by"}, Enabled: true},
-	{ID: "k8s-workload-labels", Scope: ScopeK8sLabel, Environment: "all", Severity: "warn", RequiredKeys: []string{"app.kubernetes.io/part-of", "kintsugi.tier"}, Enabled: true},
-	{ID: "docker-watch-labels", Scope: ScopeDockerLabel, Environment: "development", Severity: "info", RequiredKeys: []string{"kintsugi.watch", "kintsugi.tier"}, Enabled: true},
-	{ID: "gitops-revision-alignment", Scope: ScopeFleetAlignment, Environment: "all", Severity: "block", RequiredKeys: []string{"desired_revision", "observed_revision"}, Enabled: true},
+	{ID: "tf-required-tags", Scope: ScopeTerraformTag, Environment: "all", Severity: "block", Require: Keys("env", "owner", "managed-by"), Enabled: true},
+	{ID: "k8s-workload-labels", Scope: ScopeK8sLabel, Environment: "all", Severity: "warn", Require: Keys("app.kubernetes.io/part-of", "kintsugi.tier"), Enabled: true},
+	{ID: "docker-watch-labels", Scope: ScopeDockerLabel, Environment: "development", Severity: "info", Require: Keys("kintsugi.watch", "kintsugi.tier"), Enabled: true},
+	{ID: "gitops-revision-alignment", Scope: ScopeFleetAlignment, Environment: "all", Severity: "block", Require: Keys("desired_revision", "observed_revision"), Enabled: true},
 }
 
 var testContainers = []docker.Container{

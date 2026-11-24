@@ -4,10 +4,12 @@ How people sign in to the Kintsugi portal, and how to connect it to Authentik an
 
 ## How sign-in works
 
-- **Accounts are invitation-only.** An admin creates an invitation on **Users & Access** (`/admin`). The invitee opens the one-time link and either sets a password plus an authenticator app (TOTP), or clicks **Continue with \<provider\>** to link their SSO account.
+- **Accounts are invitation-only.** An admin creates an invitation on **Settings → Users & Access** (`/settings#users`; the old `/admin` URL redirects there). The invitee opens the one-time link and either sets a password plus an authenticator app (TOTP), or clicks **Continue with \<provider\>** to link their SSO account.
 - **SSO accounts are matched by the provider's user ID, never by email.** Signing in with an SSO account that hasn't been linked through an invitation is refused, even if its email matches an existing user.
 - **Roles:** `viewer` (read-only), `operator` (+ run audits, rotate secrets), `admin` (+ manage users).
 - **Break-glass admin:** the admin created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_TOTP_SECRET` signs in with a password and TOTP. Keep it, so an identity provider outage can't lock everyone out.
+- **Authenticator codes are single-use.** A code is accepted for up to 90 seconds (to tolerate clock drift), but only once: signing in again, or confirming an admin action, needs the next code. Reusing one shows "already used; wait for the next code".
+- **Failed attempts lock out** an account after 5 failures and a client address after 20, for 15 minutes. Behind a reverse proxy, set `TRUSTED_PROXIES` to the proxy's address or network (for Traefik on the `proxy` network, its subnet); otherwise every visitor shares the proxy's address and one person's failures lock everyone out.
 
 Several providers can be enabled at once. Each gets its own button on the sign-in page and its own callback URL:
 

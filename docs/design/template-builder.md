@@ -231,18 +231,23 @@ CREATE TABLE templates (
   UNIQUE (slug, version)
 );
 
-CREATE TABLE template_generations (
+CREATE TABLE template_generations (       -- built in migration 011
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   template_id UUID NOT NULL REFERENCES templates(id),  -- the exact published version used
-  parameters JSONB NOT NULL,
-  files JSONB NOT NULL,                 -- [{path, content, sha256}] as rendered
+  parameters JSONB NOT NULL,            -- values after defaults (kept)
+  files JSONB NOT NULL,                 -- manifest [{path, format, sha256, size}] (kept)
+  contents JSONB,                       -- [{path, content}]; NULL once contents_expires_at (24 h) passes
+  contents_expires_at TIMESTAMPTZ NOT NULL,
   created_by TEXT NOT NULL,
-  token_hash TEXT UNIQUE,               -- one-time token the extension uses to fetch (hash only, like invites)
-  token_expires_at TIMESTAMPTZ,
+  token_hash TEXT UNIQUE,               -- one-time token the extension uses (hash only, like invites)
+  token_expires_at TIMESTAMPTZ,         -- 10 min to fetch; the same token then reports "applied"
   fetched_at TIMESTAMPTZ, applied_at TIMESTAMPTZ, applied_summary JSONB,
+  regenerated_from UUID REFERENCES template_generations(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
+
+**Retention:** the record is permanent; only `contents` expire. Rendering is deterministic, so **Generate again** re-renders the same template version with the stored parameters and reports whether the files are identical (by SHA-256).```
 
 **Why `composition` is JSONB rather than join tables:** a published version is immutable and always read and copied as a whole. One validated document keeps versioning atomic, and "edit → new draft" is a row copy. Its shape is checked by the server on every save:
 
@@ -274,7 +279,7 @@ Portal                                   Browser                    VSCode exten
   │  → generation row + one-time token     │                          │
   │ ───────────────────────────────────────▶ open vscode://concatn8.kintsugi-bridge/apply?generation=<id>&token=<t>
   │                                        │ ────────────────────────▶│
-  │ ◀──── GET /api/v1/generations/{id}  (Authorization: token; single use, 10 min) ─────┤
+  │ ◀──── GET /api/v1/generations/{id}/files  (Authorization: Bearer token; single use, 10 min) ┤
   │ ───── {template, version, files[]} ──────────────────────────────────────────────────▶│
   │                                        │                          │ review: new / changed / unchanged,
   │                                        │                          │ diffs (vscode.diff), confirm
@@ -330,10 +335,13 @@ POST   /api/v1/template-blocks/{id}/new-version         copy into a new draft
 (same set for /api/v1/templates)
 
 POST   /api/v1/templates/preview                        {composition|templateId, parameters} → files, errors, policy findings
-POST   /api/v1/templates/{id}/generate                  {parameters} → generation id + vscode:// link + zip URL
-GET    /api/v1/generations/{id}                         extension fetch (one-time token)
-GET    /api/v1/generations/{id}.zip                     download fallback (session)
-POST   /api/v1/generations/{id}/applied                 extension acknowledgement
+POST   /api/v1/templates/{id}/generate                  {values} → generation record + vscode:// link (one-time token) + zip URL + policy
+GET    /api/v1/generations[?all=1]                      own generations (admins: everyone's with all=1)
+GET    /api/v1/generations/{id}                         record (creator or admin)
+GET    /api/v1/generations/{id}/zip                     download fallback (session; 410 once contents expired)
+POST   /api/v1/generations/{id}/regenerate              same version + stored parameters → new generation, {identical, differences}
+GET    /api/v1/generations/{id}/files                   extension fetch (Bearer one-time token, no session)
+POST   /api/v1/generations/{id}/applied                 extension report {written, skipped} (same token)
 ```
 
 ---
@@ -344,7 +352,7 @@ POST   /api/v1/generations/{id}/applied                 extension acknowledgemen
 |---|---|---|
 | **1. Engine** | Migration; render + merge engine for **Kubernetes YAML, workflow YAML and Terraform HCL**; validation and policy check on in-memory files; block and template CRUD with versions and the review workflow; preview API | Most of the risk lives here, so it comes first, with extensive fixture tests (one fixture per placement rule and conflict case) |
 | **2. Builder UI** | Library, block editor, composer (palette, drag and drop, inspector, live preview, policy panel), parameter form, review queue | Monaco integration |
-| **3. Repo write** | Generations, extension `apply` flow with review/diff/undo, `.zip` fallback, audit entries | Extension settings `kintsugi.portalUrl` and `kintsugi.repoRoot` |
+| **3. Repo write** | Generations, extension `apply` flow with review/diff/undo, `.zip` fallback, audit entries | Extension settings `kintsugi.portalUrl` and `kintsugi.repoRoot`. Backend done (migration 011, `/api/v1/generations`); extension `apply` done (`tools/vscode-bridge` 0.2.0); Use page next |
 | **4. Extend** | Dockerfile and key-value formats; merge into existing repo files; Kubernetes schema validation; "newer block version available" for templates; seed library of blocks | |
 
 ---

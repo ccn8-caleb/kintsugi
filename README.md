@@ -27,12 +27,14 @@ The motto for this project is, "We learn from our former failures. Through perse
 
 | Component | Status | What it does today |
 |---|---|---|
-| **Portal** ([`portal/`](./portal)) | ✅ Working | Operator dashboard (Go API + Astro UI). Sign-in with password + authenticator or SSO (Authentik, Microsoft 365); invitation-only accounts with viewer / operator / admin roles; audit log; policy scan of repo manifests and Docker labels; live view of local Docker containers. |
-| **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Checks Kubernetes labels, Terraform tags and Docker labels against the portal's policy rules, locally or in CI, and uploads the results. Exits non-zero on violations. |
+| **Portal** ([`portal/`](./portal)) | ✅ Working | Operator dashboard (Go API + Astro UI). Sign-in with password + authenticator or SSO (Authentik, Microsoft 365); invitation-only accounts with viewer / operator / admin roles; audit log; policy scan of repo manifests and Docker labels; live view of local Docker containers; customizable summary cards with real metrics (containers, host capacity and disk, policy, scans, users, templates, estimated hosting cost); template builder. |
+| **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Checks Kubernetes labels, Terraform tags and Docker labels against the repository's policy rules (`.kintsugi/policies/`), locally or in CI, and uploads the results. Exits non-zero on violations. |
 | **VSCode bridge** ([`tools/vscode-bridge/`](./tools/vscode-bridge)) | ✅ Working | Lets the portal open repo files and run CLI commands in VSCode (each command asks for confirmation). |
 | **Cluster, config and secret panels** | 🟡 Sample data | Shown in the portal with a *Sample data* badge until the cluster, config and secret-store integrations exist. Secret rotation is recorded in the audit log only. |
-| **Template builder** | ⏳ Planned | In-app editor (VSCode-like) with drag-and-drop building blocks for Terraform, Kubernetes, CI/CD and configuration files. Templates will be stored in the existing `template_snippets` table; today's *Template Catalog* page is a placeholder of links. |
-| **Cloud foundation** (`infra/`, Terraform) | ⏳ Planned | — |
+| **Template builder** | 🟡 Partly working | In-app editor with drag-and-drop building blocks for Terraform, Kubernetes, GitHub Actions and configuration files; operators draft, admins publish; parameter forms with live preview and policy check. Writing generated files into your repo (via the VSCode bridge) is not built yet. |
+| **Monitoring** ([`infra/monitoring/`](./infra/monitoring)) | ✅ Working | Grafana + Prometheus + cAdvisor + node-exporter for the Docker host: provisioned dashboards for every container and the host. Authentik sign-in is configured but not yet tested. |
+| **Secret store for development** ([`infra/openbao/`](./infra/openbao)) | ✅ Working | OpenBao (open-source Vault fork) with auto-unseal, a metadata-only portal policy and seed data, for the Configs & Secrets page. AWS SSM is supported for real deployments. |
+| **Cloud foundation** (`infra/`, Terraform; besides `infra/monitoring` and `infra/openbao`) | ⏳ Planned | — |
 | **Cluster state** (`gitops/`, Flux) | ⏳ Planned | — |
 | **FinOps** (cost estimation, off-hours scaling) | ⏳ Planned | — |
 
@@ -42,7 +44,7 @@ Run the portal locally (needs Docker, Go and Node):
 
 ```sh
 cd portal
-./startup.sh          # starts Postgres, builds the UI, runs the server in dev mode
+npm run dev           # starts Postgres, builds the UI, runs the server in dev mode (localhost only)
 ```
 
 Open <http://localhost:9500> and sign in as `admin@kintsugi.local` / `kintsugi-dev` with code `000000`. Details, configuration and tests: [`portal/README.md`](./portal/README.md). Sign-in and SSO setup: [`docs/authentication.md`](./docs/authentication.md).

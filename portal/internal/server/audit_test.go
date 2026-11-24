@@ -105,12 +105,12 @@ func TestCLIReportValidation(t *testing.T) {
 	cli := env.client()
 	source := "invalid-" + auth.RandomToken()[:8]
 	cases := map[string]map[string]any{
-		"unknown rule":   cliReport(source, "dev", 0, finding("no-such-rule", "x", "pass")),
-		"bad status":     cliReport(source, "dev", 0, finding("tf-required-tags", "x", "maybe")),
-		"missing name":   cliReport(source, "dev", 0, finding("tf-required-tags", "", "pass")),
-		"no command":     {"source": source, "findings": []any{}},
-		"bad snapshot":   {"command": "c", "source": source, "fleetSnapshots": []any{map[string]any{"clusterName": "c", "alignmentState": "great"}}},
-		"malformed JSON": nil,
+		"invalid rule id": cliReport(source, "dev", 0, finding("Not A Rule!", "x", "pass")),
+		"bad status":      cliReport(source, "dev", 0, finding("tf-required-tags", "x", "maybe")),
+		"missing name":    cliReport(source, "dev", 0, finding("tf-required-tags", "", "pass")),
+		"no command":      {"source": source, "findings": []any{}},
+		"bad snapshot":    {"command": "c", "source": source, "fleetSnapshots": []any{map[string]any{"clusterName": "c", "alignmentState": "great"}}},
+		"malformed JSON":  nil,
 	}
 	for name, report := range cases {
 		var r response
@@ -242,13 +242,16 @@ func TestPortalScanAndContainers(t *testing.T) {
 		t.Errorf("report = %v", report)
 	}
 
-	c := op.do("GET", "/api/v1/containers", nil)
-	expectStatus(t, "containers", c, http.StatusOK)
-	daemon, _ := c.Body["daemon"].(map[string]any)
-	if daemon["state"] == "" || c.Body["containers"] == nil {
-		t.Errorf("containers response = %s", c.Raw)
+	c := op.do("GET", "/api/v1/workloads", nil)
+	expectStatus(t, "workloads", c, http.StatusOK)
+	sources, _ := c.Body["sources"].([]any)
+	if len(sources) == 0 || c.Body["workloads"] == nil {
+		t.Errorf("workloads response = %s", c.Raw)
 	}
-	expectStatus(t, "containers unauthenticated", env.client().do("GET", "/api/v1/containers", nil), http.StatusUnauthorized)
+	if got := c.Body["grafanaDashboardUrl"]; got != "http://grafana.test/d/kintsugi-containers" {
+		t.Errorf("grafanaDashboardUrl = %v", got)
+	}
+	expectStatus(t, "workloads unauthenticated", env.client().do("GET", "/api/v1/workloads", nil), http.StatusUnauthorized)
 
 	ov := op.do("GET", "/api/v1/overview", nil)
 	if errs, _ := ov.Body["errors"].([]any); len(errs) != 0 {

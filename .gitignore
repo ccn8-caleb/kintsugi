@@ -10,6 +10,7 @@ portal/portal
 .env
 .env.*
 !.env.example
+!.env.container.example
 
 # Terraform local cache and state files
 .terraform/
@@ -23,3 +24,9 @@ tools/vscode-bridge/out/
 # Playwright output
 portal/ui/test-results/
 portal/ui/playwright-report/
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Development OpenBao: unseal key, root token, portal token (infra/openbao/cmd/baosetup)
+infra/openbao/secrets/

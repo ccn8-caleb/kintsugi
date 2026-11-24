@@ -69,6 +69,9 @@ type Options struct {
 	// for (defaults: "gitops"; "infra" and "terraform"). "." scans everything.
 	K8sRoot        string
 	TerraformRoots []string
+	// RuleProblems are rule files that could not be loaded (see LoadPolicies);
+	// they are reported as warnings.
+	RuleProblems []string
 }
 
 // scanner accumulates findings and warnings for one scan.
@@ -87,6 +90,7 @@ func RunScan(ctx context.Context, opts Options) ReportPayload {
 	start := time.Now()
 	s := &scanner{fsys: opts.FS, env: opts.Environment, hcl: hclparse.NewParser(),
 		findings: []db.PolicyFindingInput{}, warnings: []string{}} // [] rather than null in JSON
+	s.warnings = append(s.warnings, opts.RuleProblems...)
 	k8sRoot, tfRoots := opts.K8sRoot, opts.TerraformRoots
 	if k8sRoot == "" {
 		k8sRoot = "gitops"
@@ -173,16 +177,13 @@ func (s *scanner) checkDocker(ctx context.Context, opts Options, rules []Rule) {
 			continue
 		}
 		s.containersChecked++
-		have := map[string]bool{}
-		for k, v := range c.Labels {
-			if v != "" {
-				have[k] = true
-			}
-		}
 		for _, rule := range rules {
-			missing := missingKeys(rule.RequiredKeys, have)
+			if !rule.matches("container", c.Name, c.ComposeProject) {
+				continue
+			}
+			res := rule.check(labelValues(c.Labels))
 			status := StatusPass
-			if len(missing) > 0 {
+			if len(res.Missing) > 0 || len(res.Invalid) > 0 {
 				status = failStatus(rule)
 			}
 			s.add(db.PolicyFindingInput{
@@ -190,8 +191,8 @@ func (s *scanner) checkDocker(ctx context.Context, opts Options, rules []Rule) {
 				ResourceKind: "docker_container",
 				ResourceName: c.Name,
 				Status:       status,
-				MissingKeys:  missing,
-				Details:      map[string]any{"image": c.Image, "state": c.State, "composeProject": c.ComposeProject},
+				MissingKeys:  res.Missing,
+				Details:      res.details(rule, map[string]any{"image": c.Image, "state": c.State, "composeProject": c.ComposeProject}),
 			})
 		}
 	}

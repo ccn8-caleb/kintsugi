@@ -1,6 +1,7 @@
 ---
 import BaseHead from '../components/BaseHead.astro';
 import KintsugiLogo from '../components/KintsugiLogo.astro';
+import SiteFooter from '../components/SiteFooter.astro';
 ---
 <!doctype html>
 <html lang="en">
@@ -14,6 +15,9 @@ import KintsugiLogo from '../components/KintsugiLogo.astro';
           <KintsugiLogo size={32} showWordmark={true} badgeText="2FA Enforced" />
           <button id="theme-toggle" type="button" class="btn-ceramic">☀ Light</button>
         </div>
+
+        <!-- Settings → Branding sign-in message (scripts/login.ts) -->
+        <p id="login-message" class="login-message" hidden></p>
 
         <p class="muted intro">
           Authenticate with your operator credentials and a 6-digit TOTP authenticator code.
@@ -54,6 +58,7 @@ import KintsugiLogo from '../components/KintsugiLogo.astro';
           Local dev TOTP seed: <code>JBSWY3DPEHPK3PXP</code> (or <code>000000</code> with <code>DEV_BYPASS_2FA=true</code>).
         </p>
       </div>
+      <SiteFooter />
     </main>
 
     <script src="../scripts/login.ts"></script>

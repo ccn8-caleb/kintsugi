@@ -31,12 +31,31 @@ export interface WatchedContainer {
   /** Set for exited containers. */
   exitCode?: number;
   composeProject?: string;
+  /** Environment slug from Settings: kintsugi.env label, Compose mapping, or host default ("" = none). */
+  environment: string;
   createdAt?: string;
   ports?: PortMapping[];
   labels?: Record<string, string>;
   logsCommand: string;
   inspectCommand?: string;
   statsCommand?: string;
+  /** Latest resource sample; absent until the sampler has seen the container running. */
+  stats?: ContainerStats;
+}
+
+export interface ContainerStats {
+  /** 100 = one full CPU core, like `docker stats`. */
+  cpuPercent: number;
+  memoryBytes: number;
+  memoryLimitBytes: number;
+  netRxPerSec: number;
+  netTxPerSec: number;
+  diskReadPerSec: number;
+  diskWritePerSec: number;
+  pids: number;
+  sampledAt: string;
+  /** True on the first sample: CPU and rates need two samples. */
+  partial: boolean;
 }
 
 export interface DaemonStatus {
@@ -86,37 +105,17 @@ export interface AuditEntry {
   createdAt: string;
 }
 
-export interface ConfigItem {
-  key: string;
-  environment: string;
-  value: string;
-}
-
-export interface SecretMeta {
-  key: string;
-  vaultPath: string;
-  esoStatus: string;
-}
-
 export interface OverviewResponse {
   operator?: Operator;
   grafanaBaseUrl: string;
-  summary: {
-    clustersHealthy: string;
-    gitopsStatus: string;
-    activeAlerts: number;
-    monthlySpendUsd: number;
-  };
   clusters: Cluster[];
-  configs: ConfigItem[];
-  secrets: SecretMeta[];
   auditLogs?: AuditEntry[];
   dockerWatch?: DockerWatchReport;
   compliance?: { counts: ComplianceCounts };
   /** Parts of the response that failed to load (e.g. "auditLogs"). */
   errors?: string[];
   fleetSnapshots?: FleetSnapshot[];
-  /** Response fields that are placeholders, e.g. ["clusters", "summary.gitopsStatus"]. */
+  /** Response fields that are placeholders, e.g. ["clusters"]. */
   sampleData?: string[];
 }
 
@@ -144,14 +143,25 @@ export interface AuditRun {
   createdAt: string;
 }
 
+/** A rule from the repository (.kintsugi/policies/<id>.yaml). */
 export interface PolicyRule {
   id: string;
-  scope: string;
+  description: string;
+  scope: 'terraform_tag' | 'k8s_label' | 'docker_label' | 'fleet_alignment';
   environment: string;
   severity: 'info' | 'warn' | 'block';
-  description: string;
-  requiredKeys: string[];
   enabled: boolean;
+  match: { kinds?: string[]; names?: string[]; namespaces?: string[] };
+  require: { key: string; oneOf?: string[]; pattern?: string }[];
+  revision?: string;
+  file?: string;
+}
+
+/** A key whose value breaks a rule's constraint (finding details.invalid). */
+export interface InvalidValue {
+  key: string;
+  value: string;
+  expected: string;
 }
 
 /** Current compliance state: the latest run per source and environment. */
@@ -160,6 +170,8 @@ export interface AuditFindingsResponse {
   counts: ComplianceCounts;
   findings: PolicyFinding[];
   rules: PolicyRule[];
+  /** Rule files that could not be loaded, and why. */
+  ruleProblems: string[];
 }
 
 export interface AuditLogPage {
@@ -229,11 +241,12 @@ export function fetchAuditLog(env: string, before?: string | null, limit = 50): 
   return getJSON<AuditLogPage>(`/api/v1/audit/log?${params}`);
 }
 
-export function fetchContainers(): Promise<DockerWatchReport | null> {
-  return getJSON<DockerWatchReport>('/api/v1/containers');
+/** grafanaContainerLink opens the container dashboard filtered to one container. */
+export function grafanaContainerLink(dashboardUrl: string, containerName: string): string {
+  return `${dashboardUrl}?${new URLSearchParams({ 'var-container': containerName })}`;
 }
 
-/** The environment chosen in the header filter ("all" or an environment name). */
+/** The environment chosen in the header filter ("all" or an environment slug). */
 export function getSelectedEnv(): string {
   return (document.getElementById('env-filter') as HTMLSelectElement | null)?.value ?? 'all';
 }
@@ -252,13 +265,14 @@ export function onViewChange(render: () => void): void {
   window.addEventListener('kintsugi:repo-settings-changed', render);
 }
 
-export function formatPorts(ports?: PortMapping[]): string {
-  if (!ports || ports.length === 0) return 'no exposed ports';
-  return ports
-    .map((p) =>
-      p.publicPort
-        ? `${p.ip ? `${p.ip}:` : ''}${p.publicPort}→${p.privatePort}/${p.type}`
-        : `${p.privatePort}/${p.type}`
-    )
-    .join(', ');
+/** formatBytes renders a byte count with binary units (1.5 GiB). */
+export function formatBytes(n: number): string {
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let v = Math.max(0, n);
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${i === 0 || v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }

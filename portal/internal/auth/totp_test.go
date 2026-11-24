@@ -50,3 +50,21 @@ func TestVerifyTOTP(t *testing.T) {
 		t.Error("invalid secret accepted")
 	}
 }
+
+func TestMatchTOTPReturnsTheMatchedStep(t *testing.T) {
+	key := []byte("12345678901234567890")
+	secret := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(key)
+	now := time.Unix(1111111111, 0)
+	step := now.Unix() / totpPeriod
+
+	if got, ok := MatchTOTP(secret, totpCode(key, step), now); !ok || got != step {
+		t.Errorf("current code: step %d ok %v, want %d", got, ok, step)
+	}
+	// The code of the previous step is still accepted, and reports that step.
+	if got, ok := MatchTOTP(secret, totpCode(key, step-1), now); !ok || got != step-1 {
+		t.Errorf("previous code: step %d ok %v, want %d", got, ok, step-1)
+	}
+	if _, ok := MatchTOTP(secret, totpCode(key, step+2), now); ok {
+		t.Error("code two steps ahead accepted")
+	}
+}

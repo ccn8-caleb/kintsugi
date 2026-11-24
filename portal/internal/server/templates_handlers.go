@@ -159,8 +159,9 @@ func (s *Server) handleListBlocks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []db.TemplateBlock{}
+	withHidden := listHidden(r)
 	for _, b := range rows {
-		if visible(r, b.Status) {
+		if visible(r, b.Status) && (b.HiddenAt == nil || withHidden) {
 			out = append(out, b)
 		}
 	}
@@ -176,7 +177,15 @@ func (s *Server) handleGetBlock(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "block", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, b)
+	usage, err := s.store.CatalogUsage(r.Context(), "block", b.ID)
+	if err != nil {
+		s.serverError(w, "count block usage", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		db.TemplateBlock
+		Usage db.CatalogUsage `json:"usage"`
+	}{b, usage})
 }
 
 func (s *Server) handleCreateBlock(w http.ResponseWriter, r *http.Request) {
@@ -314,8 +323,9 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []db.Template{}
+	withHidden := listHidden(r)
 	for _, t := range rows {
-		if visible(r, t.Status) {
+		if visible(r, t.Status) && (t.HiddenAt == nil || withHidden) {
 			out = append(out, t)
 		}
 	}
@@ -331,7 +341,15 @@ func (s *Server) handleGetTemplate(w http.ResponseWriter, r *http.Request) {
 		s.writeCatalogError(w, "template", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, t)
+	usage, err := s.store.CatalogUsage(r.Context(), "template", t.ID)
+	if err != nil {
+		s.serverError(w, "count template usage", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		db.Template
+		Usage db.CatalogUsage `json:"usage"`
+	}{t, usage})
 }
 
 func (s *Server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
@@ -587,35 +605,82 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 
 	resp := map[string]any{"files": res.Files, "problems": res.Problems, "values": res.Values}
 	if res.OK() {
-		rules, err := s.policyRules(r.Context())
+		policy, err := s.policyCheck(r.Context(), res)
 		if err != nil {
 			s.serverError(w, "load policy rules", err)
 			return
 		}
-		// Check by format: generated files can have any path.
-		k8s, tf := map[string]string{}, map[string]string{}
-		for _, f := range res.Files {
-			switch f.Format {
-			case templates.FormatK8sYAML:
-				k8s[f.Path] = f.Content
-			case templates.FormatHCL:
-				tf[f.Path] = f.Content
-			}
-		}
-		report := audit.ScanFiles(r.Context(), k8s, tf, previewEnvironment(res.Values), rules)
-		resp["policy"] = map[string]any{"exitCode": report.ExitCode, "findings": report.Findings, "warnings": report.Warnings}
+		resp["policy"] = policy
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// previewEnvironment picks which environment's rules apply: a template
-// parameter named "env" if it holds a known environment, else development.
-func previewEnvironment(values map[string]any) string {
-	if env, ok := values["env"].(string); ok {
-		switch env {
-		case "development", "staging", "production":
-			return env
+// policyCheck runs the audit policy rules over rendered files, as the UI shows
+// them next to a preview or generation.
+func (s *Server) policyCheck(ctx context.Context, res templates.Result) (map[string]any, error) {
+	rules := s.policyRules().Rules
+	// Check by format: generated files can have any path.
+	k8s, tf := map[string]string{}, map[string]string{}
+	for _, f := range res.Files {
+		switch f.Format {
+		case templates.FormatK8sYAML:
+			k8s[f.Path] = f.Content
+		case templates.FormatHCL:
+			tf[f.Path] = f.Content
 		}
 	}
+	envs, err := s.environments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	report := audit.ScanFiles(ctx, k8s, tf, previewEnvironment(res.Values, envs), rules)
+	return map[string]any{"exitCode": report.ExitCode, "findings": report.Findings, "warnings": report.Warnings}, nil
+}
+
+// previewEnvironment picks which environment's rules apply: a template
+// parameter named "env" if it names a configured environment, else the first one.
+func previewEnvironment(values map[string]any, envs EnvironmentSettings) string {
+	if env, ok := values["env"].(string); ok && envs.has(env) {
+		return env
+	}
+	if len(envs.Environments) > 0 {
+		return envs.Environments[0].Slug
+	}
 	return "development"
+}
+
+// handleRenderBlock renders one block with the given values, for inserting
+// it into a file in an editor (VSCode extension). It also says where the
+// block normally goes, so the editor can tell the user.
+func (s *Server) handleRenderBlock(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Values map[string]any `json:"values"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	row, err := s.store.GetTemplateBlock(r.Context(), r.PathValue("id"))
+	if err == nil && !visible(r, row.Status) {
+		err = db.ErrNotFound
+	}
+	if err != nil {
+		s.writeCatalogError(w, "block", err)
+		return
+	}
+	b, err := engineBlock(row)
+	if err != nil {
+		s.serverError(w, "decode block", err)
+		return
+	}
+	text, values, problems, err := templates.RenderBlock(b, req.Values)
+	if len(problems) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "some parameters are not valid", "parameters": problems})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "the block did not render: " + err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"text": text, "values": values, "format": b.Format, "placement": b.Placement})
 }

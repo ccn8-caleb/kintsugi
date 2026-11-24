@@ -7,22 +7,28 @@ The operator portal: a Go server that serves a JSON API and the Astro UI (embedd
 Requirements: Docker (with Compose), Go 1.26+, Node 22+.
 
 ```sh
-./startup.sh
+cp .env.example .env    # once: set POSTGRES_PASSWORD (see below)
+npm run dev
 ```
 
-This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`.
+Compose takes the local database's password from `portal/.env` (gitignored), never from `docker-compose.yml`. `npm run dev` and the browser tests read it from there too (dev mode builds its default `DATABASE_URL` from `POSTGRES_PASSWORD`), so it is set in one place. Generate one with `openssl rand -hex 24`. The password is fixed when the database volume is first created (see the note in `.env.example` to change it later).
 
-The same steps by hand:
+This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`. The steps are also separate scripts in [`package.json`](./package.json) (no dependencies to install):
 
-```sh
-docker compose up -d --wait postgres
-npm --prefix ui ci && npm --prefix ui run build    # the server embeds ui/dist
-KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server
-```
+| Script | Does |
+| --- | --- |
+| `npm run db` | `docker compose up -d --wait postgres` |
+| `npm run ui:build` | installs the UI's packages if needed, then builds `ui/dist` (the server embeds it) |
+| `npm run server:dev` | `KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server` |
 
 For UI work with hot reload, keep the server running and start `npm --prefix ui run dev` (port 4321, proxies `/api` to the server).
 
-**Dev mode** fills in well-known local defaults for every secret and makes cookies work over plain HTTP. `DEV_BYPASS_2FA` accepts `000000` as an authenticator code. Never enable either outside your machine. Without dev mode, the server refuses to start until the required settings are provided.
+**Dev mode** fills in well-known local defaults for every secret and makes cookies work over plain HTTP. `DEV_BYPASS_2FA` accepts `000000` as an authenticator code. Both are **localhost only**:
+
+- In dev mode the server listens on 127.0.0.1 and ::1 only and refuses a non-loopback `LISTEN_ADDR`, so the LAN and your tailnet can't reach it. Port forwarding to localhost (VSCode, `ssh -L`) still works.
+- The `000000` code is only accepted on connections from loopback, so it doesn't apply through a proxy container either.
+
+Without dev mode, the server listens on every interface (or `LISTEN_ADDR`) and refuses to start until the required settings are provided.
 
 ## Configuration
 
@@ -42,7 +48,7 @@ Sign-in, roles, and Authentik / Microsoft 365 setup: [`../docs/authentication.md
 # One-time: a separate database for integration tests (its schema is wiped on every run)
 docker exec kintsugi-postgres createdb -U kintsugi kintsugi_test
 
-KINTSUGI_TEST_DATABASE_URL='postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_test?sslmode=disable' \
+KINTSUGI_TEST_DATABASE_URL="postgres://kintsugi:$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)@localhost:5432/kintsugi_test?sslmode=disable" \
   go test ./...
 
 npm --prefix ui test         # front-end unit tests (Vitest)
@@ -95,11 +101,19 @@ From the repository root:
 docker build -f portal/Dockerfile -t kintsugi-portal .
 ```
 
-The image is a distroless, non-root static binary listening on port 9500. `docker compose --profile container up` runs it against the local Postgres in dev mode.
+The image is a distroless, non-root static binary listening on port 9500.
+
+`docker compose --profile container up -d --build` runs it against the local Postgres, **not** in dev mode (no well-known credentials, no 2FA bypass, HTTPS-only cookies):
+
+1. `cp .env.container.example .env.container` and fill it in (`.env.container` is gitignored; only the container reads it, not `npm run dev`). If `ADMIN_EMAIL` is an existing admin, no account is created.
+2. Give it the Docker socket's group, or it can't read containers ("permission denied on the Docker socket"): `echo "DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock)" >> .env`. Compose reads `portal/.env` (gitignored) for this and for `POSTGRES_PASSWORD`, which also goes into the container's `DATABASE_URL`; the server doesn't read that file.
+3. It joins the external `proxy` network and carries Traefik labels for `https://kintsugi.concatn8.net`; port 9500 is published on 127.0.0.1 only.
+
+It shares the `kintsugi_portal` database with `npm run dev`, which uses the same port, so run one or the other. `npm run dev` stays in dev mode, but only on localhost (see *Run it locally*).
 
 ## Audits
 
-Policy rules live in the `policy_rules` table (seeded by migration `002`): they are the only definition of what is checked. The portal's **Run Audit Scan** and the `kintsugi-audit` CLI evaluate the same rules:
+Policy rules live in the repository, one file per rule: [`.kintsugi/policies/<id>.yaml`](../.kintsugi/policies) (format and JSON Schema: [`policy-studio.md`](../docs/design/policy-studio.md), `schema.json`). The portal's **Run Audit Scan** reads them from its checkout (`KINTSUGI_REPO_ROOT`), and the `kintsugi-audit` CLI from the checkout it runs in, so both evaluate exactly the same rules. A rule requires keys (labels or tags), optionally with allowed values (`oneOf`, `pattern`), and can be narrowed with `match` (kinds/resource types, names, namespaces or Compose projects). A file that fails to load is skipped and listed as a warning; `go test ./internal/audit` fails if the repository's own rules don't load.
 
 | Scope | Checks | How |
 |---|---|---|
@@ -107,7 +121,7 @@ Policy rules live in the `policy_rules` table (seeded by migration `002`): they 
 | `terraform_tag` | `tags` (`labels` for Google) of every resource under `infra/` or `terraform/` | HCL is parsed; tags may be literal, `local.*`, `merge(...)` or provider `default_tags`. Tags from variables or other functions can't be checked statically and are reported as drift, as are resources that set no tags (their type may not support tags) |
 | `docker_label` | labels of local containers that carry any `kintsugi.*` label or belong to `AUDIT_COMPOSE_PROJECTS` | Docker Engine API |
 
-A rule's **severity** decides the result for a failing resource: `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
+A rule's **severity** decides the result for a failing resource (a missing key, or a value that isn't allowed): `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. A Terraform tag value that comes from a variable can't be checked against allowed values and is reported as drift. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
 
 Each scan is stored as a **run**. The *current* findings are those of the latest run per source (`portal-scan`, `go-cli`) and environment, so fixed or deleted resources disappear on the next scan. Old runs are pruned after `AUDIT_RETENTION_DAYS`.
 
@@ -117,13 +131,29 @@ Each scan is stored as a **run**. The *current* findings are those of the latest
 go run ./cmd/kintsugi-audit -env development            # scan, print problems, upload to the portal
 go run ./cmd/kintsugi-audit -json                       # print the full report
 go run ./cmd/kintsugi-audit -no-docker                  # skip container checks (e.g. in CI)
-# -repo <path>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
+# -repo <path>  -policies <dir>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
 ```
 
-The CLI fetches the rules from the portal, so it needs the portal to be reachable. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
+The CLI reads rules from `<repo>/.kintsugi/policies` (override with `-policies`); it needs the portal only to upload the report. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
 
 ## Containers
 
 The portal reads containers from the Docker Engine API (`DOCKER_HOST`: a unix socket or plain `tcp://`; results are cached for 3 seconds). Containers labelled `kintsugi.watch=true` appear on **Platform Containers** with their health check result and exit code; the page explains when Docker can't be reached.
 
-Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy (allowing only `GET /containers/json`) in front and point `DOCKER_HOST` at it.
+Every 15 seconds the portal samples CPU, memory (without page cache, like `docker stats`), network and block I/O of each running watched container (at most 4 requests at once). The **Resources** column shows the latest sample; CPU and rates appear from the second sample on (100% CPU = one core).
+
+Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy in front and point `DOCKER_HOST` at it. The proxy must allow `GET` on `/containers/json`, `/containers/{id}/stats`, `/info` and `/system/df` (for example, Tecnativa's docker-socket-proxy with `CONTAINERS=1 INFO=1 SYSTEM=1`).
+
+## Dashboard cards
+
+Each user picks up to 12 summary cards on the Overview (**Customize**). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
+
+| Card | Source |
+| --- | --- |
+| Container CPU / memory / network / disk I/O | the 15-second container samples above; totals across watched containers plus the busiest one |
+| Host capacity, Docker disk usage | Docker `/info` (cached 30 s) and `/system/df` (cached 2 min) |
+| Host storage | `statfs` on each path in `METRICS_DISK_PATHS` (default `/`); warn at 80%, fail at 90% |
+| Host memory | `MemAvailable` from `$HOST_PROC_PATH/meminfo`; warn at 85%, fail at 95% |
+| Host load | 5-minute load average from `$HOST_PROC_PATH/loadavg`; warn above 1 per CPU, fail above 2 |
+
+Inside a container, `/` is the disk holding Docker's data and `/proc` already shows host-wide memory and load. To watch other host disks, mount them read-only and list them (see `.env.example`); avoid mounting the host's whole root filesystem.

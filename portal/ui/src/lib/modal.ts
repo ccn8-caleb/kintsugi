@@ -1,3 +1,4 @@
+import { setHtml, type SafeHtml } from './html';
 import {
   buildVscodeFileUri,
   getHostOS,
@@ -6,7 +7,7 @@ import {
   type HostOS,
 } from './vscode';
 
-function getModalElements() {
+export function getModalElements() {
   const dialog = document.getElementById('kintsugi-modal') as HTMLDialogElement | null;
   const form = document.getElementById('modal-form') as HTMLFormElement | null;
   const titleEl = document.getElementById('modal-title');
@@ -123,75 +124,6 @@ export function openRepoSettingsModal(): Promise<boolean> {
 }
 
 /**
- * Opens a masked, write-only secret rotation modal and wipes the input from DOM on close.
- */
-export function openSecretRotateModal(secretKey: string, vaultPath: string): Promise<string | null> {
-  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
-
-  titleEl.textContent = `Rotate Secret — ${secretKey}`;
-  descEl.textContent = `Target: ${vaultPath}. Write-only submission; value is wiped from memory immediately after dispatch.`;
-  submitBtn.textContent = 'Rotate Secret';
-
-  fieldsEl.innerHTML = `
-    <label class="field">
-      <span class="muted">New Secret Value</span>
-      <div class="inline-row">
-        <input
-          type="password"
-          id="modal-secret-value"
-          autocomplete="new-password"
-          spellcheck="false"
-          placeholder="Enter new credential value..."
-          class="mono grow"
-          required
-        />
-        <button type="button" id="modal-toggle-secret" class="btn-ceramic btn-subtle">Show</button>
-      </div>
-    </label>
-  `;
-
-  const secretInput = document.getElementById('modal-secret-value') as HTMLInputElement;
-  const toggleBtn = document.getElementById('modal-toggle-secret') as HTMLButtonElement;
-
-  toggleBtn.addEventListener('click', () => {
-    const isHidden = secretInput.type === 'password';
-    secretInput.type = isHidden ? 'text' : 'password';
-    toggleBtn.textContent = isHidden ? 'Hide' : 'Show';
-  });
-
-  return new Promise((resolve) => {
-    const cleanup = (value: string | null) => {
-      // Zero out input and remove nodes so secret never persists in DOM
-      secretInput.value = '';
-      fieldsEl.innerHTML = '';
-      form.onsubmit = null;
-      cancelBtn.onclick = null;
-      closeXBtn.onclick = null;
-      dialog.oncancel = null;
-      if (dialog.open) dialog.close();
-      resolve(value);
-    };
-
-    cancelBtn.onclick = () => cleanup(null);
-    closeXBtn.onclick = () => cleanup(null);
-    dialog.oncancel = (e) => {
-      e.preventDefault();
-      cleanup(null);
-    };
-
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      const val = secretInput.value;
-      if (!val) return;
-      cleanup(val);
-    };
-
-    dialog.showModal();
-    secretInput.focus();
-  });
-}
-
-/**
  * Asks the user to confirm a sensitive action. When requireCode is true the
  * user must enter a current authenticator code. Resolves to the code ('' when
  * no code is required), or null if cancelled.
@@ -201,12 +133,16 @@ export function openConfirmModal(opts: {
   description: string;
   confirmLabel: string;
   requireCode: boolean;
+  /** Irreversible action: the submit button is styled as destructive. */
+  danger?: boolean;
 }): Promise<string | null> {
   const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
 
   titleEl.textContent = opts.title;
   descEl.textContent = opts.description;
   submitBtn.textContent = opts.confirmLabel;
+  submitBtn.classList.toggle('btn-subtle', Boolean(opts.danger));
+  submitBtn.classList.toggle('btn-danger', Boolean(opts.danger));
   fieldsEl.innerHTML = opts.requireCode
     ? `
       <label class="field">
@@ -221,6 +157,7 @@ export function openConfirmModal(opts: {
   return new Promise((resolve) => {
     const cleanup = (value: string | null) => {
       fieldsEl.innerHTML = '';
+      submitBtn.classList.remove('btn-subtle', 'btn-danger');
       form.onsubmit = null;
       cancelBtn.onclick = null;
       closeXBtn.onclick = null;
@@ -243,6 +180,66 @@ export function openConfirmModal(opts: {
     dialog.showModal();
     (codeInput ?? submitBtn).focus();
   });
+}
+
+export interface InfoModal {
+  /** Replaces the body, e.g. when fresh data arrives while the modal is open. */
+  update(body: SafeHtml): void;
+  close(): void;
+  /** Resolves once the modal is closed (by the user or close()). */
+  closed: Promise<void>;
+}
+
+/**
+ * Shows read-only content in the wide modal with a single Close button.
+ * The body is escaped HTML from the html`` template tag.
+ */
+export function openInfoModal(opts: { title: string; description: string; body: SafeHtml }): InfoModal {
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+
+  titleEl.textContent = opts.title;
+  descEl.textContent = opts.description;
+  submitBtn.textContent = 'Close';
+  cancelBtn.style.display = 'none';
+  form.classList.add('wide');
+  setHtml(fieldsEl, opts.body);
+
+  let resolveClosed!: () => void;
+  const closed = new Promise<void>((resolve) => (resolveClosed = resolve));
+  let open = true;
+  const close = () => {
+    if (!open) return;
+    open = false;
+    fieldsEl.innerHTML = '';
+    cancelBtn.style.display = '';
+    form.classList.remove('wide');
+    form.onsubmit = null;
+    closeXBtn.onclick = null;
+    dialog.oncancel = null;
+    if (dialog.open) dialog.close();
+    resolveClosed();
+  };
+  closeXBtn.onclick = close;
+  dialog.oncancel = (e) => {
+    e.preventDefault();
+    close();
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    close();
+  };
+
+  dialog.showModal();
+  // Focus the top close button so long content opens scrolled to the top.
+  form.scrollTop = 0;
+  closeXBtn.focus();
+  return {
+    update: (body) => {
+      if (open) setHtml(fieldsEl, body);
+    },
+    close,
+    closed,
+  };
 }
 
 /** Shows a one-time link (e.g. an invitation) with a copy button. */

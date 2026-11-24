@@ -63,6 +63,20 @@ func scanUserSummary(row pgx.Row) (UserSummary, error) {
 	return u, err
 }
 
+// ClaimTOTPStep records that the user's authenticator code for time step
+// (Unix time / 30 s) has been used. It reports false if that step, or a later
+// one, was already used: the code is a replay. The check and the update are a
+// single statement, so two concurrent sign-ins with one code can't both win.
+func (s *Store) ClaimTOTPStep(ctx context.Context, userID string, step int64) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE users SET totp_last_step = $2
+		WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)`, userID, step)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (s *Store) ListUsers(ctx context.Context) ([]UserSummary, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+userSummaryColumns+` FROM users u ORDER BY lower(u.email)`)
 	if err != nil {
@@ -261,7 +275,7 @@ func (s *Store) AcceptInviteByHash(ctx context.Context, tokenHash string, creds 
 			user.ID = *inv.UserID
 			if local {
 				err = execOneTx(ctx, tx, `
-					UPDATE users SET password_hash = $2, totp_secret = $3, totp_enabled = TRUE
+					UPDATE users SET password_hash = $2, totp_secret = $3, totp_enabled = TRUE, totp_last_step = NULL
 					WHERE id = $1`, user.ID, *pwHash, *totpSecret)
 			}
 		}
@@ -309,7 +323,7 @@ func (s *Store) AcceptInviteByHash(ctx context.Context, tokenHash string, creds 
 func (s *Store) ResetCredentials(ctx context.Context, userID string) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		if err := execOneTx(ctx, tx, `
-			UPDATE users SET password_hash = NULL, totp_secret = NULL, totp_enabled = FALSE
+			UPDATE users SET password_hash = NULL, totp_secret = NULL, totp_enabled = FALSE, totp_last_step = NULL
 			WHERE id = $1`, userID); err != nil {
 			return err
 		}

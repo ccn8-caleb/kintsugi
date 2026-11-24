@@ -3,6 +3,8 @@ package config
 import (
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +13,9 @@ import (
 var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
-	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS",
-	"OIDC_ISSUER_URL", "OIDC_PROVIDERS",
+	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES",
+	"OIDC_ISSUER_URL", "OIDC_PROVIDERS", "GRAFANA_ROOT_URL", "GRAFANA_URL",
+	"SECRETS_BACKEND", "SECRETS_PREFIX", "SECRETS_MAX_AGE_DAYS", "SSM_ENDPOINT", "OPENBAO_ADDR", "OPENBAO_TOKEN", "OPENBAO_TOKEN_FILE", "OPENBAO_MOUNT", "OPENBAO_NAMESPACE",
 }
 
 // oidcVars returns the per-provider settings for id with valid defaults.
@@ -101,6 +104,12 @@ func TestProductionDefaults(t *testing.T) {
 	if len(cfg.OIDCProviders) != 0 {
 		t.Error("OIDC enabled without OIDC_PROVIDERS")
 	}
+	if len(cfg.MetricsDiskPaths) != 1 || cfg.MetricsDiskPaths[0] != "/" || cfg.HostProcPath != "/proc" {
+		t.Errorf("metrics defaults: disks %v, proc %q", cfg.MetricsDiskPaths, cfg.HostProcPath)
+	}
+	if len(cfg.ListenAddrs) != 1 || cfg.ListenAddrs[0] != "" {
+		t.Errorf("ListenAddrs = %q, want every interface outside dev mode", cfg.ListenAddrs)
+	}
 	if cfg.AuditRetention != 90*24*time.Hour || len(cfg.AuditComposeProjects) != 0 {
 		t.Errorf("audit defaults: retention %v, projects %v", cfg.AuditRetention, cfg.AuditComposeProjects)
 	}
@@ -115,14 +124,52 @@ func TestDevModeDefaults(t *testing.T) {
 	if cfg.CookieSecure || !cfg.Bypass2FA || cfg.AdminPassword == "" || cfg.PublicURL != "http://localhost:9500" {
 		t.Errorf("unexpected dev config: %+v", cfg)
 	}
+	if strings.Join(cfg.ListenAddrs, ",") != "127.0.0.1,::1" {
+		t.Errorf("dev mode ListenAddrs = %q, want loopback only", cfg.ListenAddrs)
+	}
+}
+
+func TestListenAddr(t *testing.T) {
+	dev := func(addr string) map[string]string {
+		return map[string]string{"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": addr}
+	}
+	valid := map[string]struct {
+		vars map[string]string
+		want string
+	}{
+		"dev, IPv4 loopback":   {dev("127.0.0.1"), "127.0.0.1"},
+		"dev, localhost":       {dev("localhost"), "127.0.0.1,::1"},
+		"prod, all interfaces": {prodEnv(map[string]string{"LISTEN_ADDR": "0.0.0.0"}), "0.0.0.0"},
+		"prod, two addresses":  {prodEnv(map[string]string{"LISTEN_ADDR": "127.0.0.1, 100.64.0.7"}), "127.0.0.1,100.64.0.7"},
+	}
+	for name, c := range valid {
+		t.Run(name, func(t *testing.T) {
+			setEnv(t, c.vars)
+			cfg, err := load(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(cfg.ListenAddrs, ","); got != c.want {
+				t.Errorf("ListenAddrs = %q, want %q", got, c.want)
+			}
+		})
+	}
 }
 
 func TestInvalidSettings(t *testing.T) {
 	cases := map[string]map[string]string{
 		"bypass without dev mode":     prodEnv(map[string]string{"DEV_BYPASS_2FA": "true"}),
+		"dev mode on all interfaces":  {"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": "0.0.0.0"},
+		"dev mode on a tailnet IP":    {"KINTSUGI_DEV_MODE": "true", "LISTEN_ADDR": "127.0.0.1,100.64.0.7"},
+		"LISTEN_ADDR not an IP":       prodEnv(map[string]string{"LISTEN_ADDR": "portal.example.com"}),
+		"trust every IPv4 address":    prodEnv(map[string]string{"TRUSTED_PROXIES": "0.0.0.0/0"}),
+		"trust every IPv6 address":    prodEnv(map[string]string{"TRUSTED_PROXIES": "10.0.1.0/24,::/0"}),
+		"proxy not an IP":             prodEnv(map[string]string{"TRUSTED_PROXIES": "traefik"}),
+		"proxy bad prefix":            prodEnv(map[string]string{"TRUSTED_PROXIES": "10.0.1.0/33"}),
 		"bad COOKIE_SECURE":           prodEnv(map[string]string{"COOKIE_SECURE": "maybe"}),
 		"bad idle timeout":            prodEnv(map[string]string{"SESSION_IDLE_TIMEOUT": "-5m"}),
 		"bad retention":               prodEnv(map[string]string{"AUDIT_RETENTION_DAYS": "0"}),
+		"relative disk path":          prodEnv(map[string]string{"METRICS_DISK_PATHS": "/,data"}),
 		"relative PUBLIC_URL":         prodEnv(map[string]string{"PUBLIC_URL": "portal.example.com"}),
 		"legacy single-provider vars": prodEnv(map[string]string{"OIDC_ISSUER_URL": "https://idp.example"}),
 		"provider without settings":   prodEnv(map[string]string{"OIDC_PROVIDERS": "authentik"}),
@@ -178,5 +225,74 @@ func TestOIDCProviders(t *testing.T) {
 	if m.ID != "microsoft" || m.DisplayName != "Microsoft 365" || m.SubjectClaim != "oid" || m.RequiredAMR != "" ||
 		m.ClientID != "client-microsoft" {
 		t.Errorf("microsoft: %+v", m)
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	setEnv(t, prodEnv(map[string]string{"TRUSTED_PROXIES": " 10.0.1.7/24, 192.168.1.5 ,::ffff:172.18.0.2, ::1"}))
+	cfg, err := load(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range cfg.TrustedProxies {
+		got = append(got, p.String())
+	}
+	if want := "10.0.1.0/24,192.168.1.5/32,172.18.0.2/32,::1/128"; strings.Join(got, ",") != want {
+		t.Errorf("TrustedProxies = %v, want %s", got, want)
+	}
+
+	setEnv(t, prodEnv(nil))
+	if cfg, _ := load(t); len(cfg.TrustedProxies) != 0 {
+		t.Errorf("TrustedProxies default = %v, want none", cfg.TrustedProxies)
+	}
+}
+
+func TestSecretsStoreSettings(t *testing.T) {
+	blank := map[string]string{"SECRETS_BACKEND": "", "SECRETS_PREFIX": "", "SECRETS_MAX_AGE_DAYS": "", "SSM_ENDPOINT": "",
+		"OPENBAO_ADDR": "", "OPENBAO_TOKEN": "", "OPENBAO_TOKEN_FILE": "", "OPENBAO_MOUNT": "", "OPENBAO_NAMESPACE": ""}
+	load := func(extra map[string]string) (Config, error) {
+		setEnv(t, prodEnv(merge(blank, extra)))
+		return Load(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}
+	cfg, err := load(nil)
+	if err != nil || cfg.SecretsBackend != "" || cfg.SecretsMaxAgeDays != 90 || cfg.OpenBaoMount != "secret" {
+		t.Fatalf("defaults: %+v %v", cfg, err)
+	}
+	cfg, err = load(map[string]string{"SECRETS_BACKEND": "AWS-SSM", "SECRETS_PREFIX": "/kintsugi/", "SECRETS_MAX_AGE_DAYS": "30"})
+	if err != nil || cfg.SecretsBackend != "aws-ssm" || cfg.SecretsMaxAgeDays != 30 {
+		t.Errorf("ssm: %+v %v", cfg, err)
+	}
+	if _, err := load(map[string]string{"SECRETS_BACKEND": "openbao"}); err == nil || !strings.Contains(err.Error(), "OPENBAO_ADDR") {
+		t.Errorf("openbao without address: %v", err)
+	}
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	_ = os.WriteFile(tokenFile, []byte("s.fromfile\n"), 0o600)
+	cfg, err = load(map[string]string{"SECRETS_BACKEND": "vault", "OPENBAO_ADDR": "https://bao.example", "OPENBAO_TOKEN_FILE": tokenFile})
+	if err != nil || cfg.SecretsBackend != "openbao" || cfg.OpenBaoToken != "s.fromfile" {
+		t.Errorf("openbao from file: %+v %v", cfg, err)
+	}
+	for _, bad := range []map[string]string{{"SECRETS_BACKEND": "gcp"}, {"SECRETS_MAX_AGE_DAYS": "0"}, {"SECRETS_MAX_AGE_DAYS": "x"}} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}
+
+func TestGrafanaURLName(t *testing.T) {
+	cases := []struct {
+		vars map[string]string
+		want string
+	}{
+		{nil, "http://localhost:3300"},
+		{map[string]string{"GRAFANA_URL": "http://old:3000"}, "http://old:3000"},
+		{map[string]string{"GRAFANA_ROOT_URL": "https://grafana.example", "GRAFANA_URL": "http://old:3000"}, "https://grafana.example"},
+	}
+	for _, c := range cases {
+		setEnv(t, prodEnv(c.vars))
+		cfg, err := load(t)
+		if err != nil || cfg.GrafanaURL != c.want {
+			t.Errorf("%v: %q %v, want %q", c.vars, cfg.GrafanaURL, err, c.want)
+		}
 	}
 }

@@ -36,7 +36,14 @@ export function containerLabel(c: Pick<WatchedContainer, 'state' | 'health' | 'e
   return c.health ? `${c.state} · ${c.health}` : c.state;
 }
 
-export const daemonTone = (d: DaemonStatus): Tone => (d.state === 'connected' ? 'ok' : 'fail');
+/** One-word condition for tight spaces (Overview tiles): the health result if any, else the state. */
+export function containerShortLabel(c: Pick<WatchedContainer, 'state' | 'health' | 'exitCode'>): string {
+  if (c.state === 'exited' && c.exitCode !== undefined) return `exited (${c.exitCode})`;
+  if (c.state === 'running' && c.health) return c.health;
+  return c.state;
+}
+
+export const daemonTone = (d: Pick<DaemonStatus, 'state'> | { state: string }): Tone => (d.state === 'connected' ? 'ok' : 'fail');
 
 /** Badge text for the Docker daemon, e.g. "3 watched of 12" or "unreachable". */
 export function daemonLabel(r: { daemon: DaemonStatus; totalScanned: number; containers: unknown[] }): string {
@@ -60,4 +67,31 @@ export function auditActionTone(action: string): Tone {
   if (action.endsWith('.failed')) return 'fail';
   if (action.endsWith('.passed')) return 'ok';
   return 'neutral';
+}
+
+const TONE_RANK: Record<Tone, number> = { fail: 0, warn: 1, neutral: 2, ok: 3 };
+
+/** Containers needing attention first (failing, then warning, then stopped), otherwise in their given order. */
+export function byContainerUrgency<T extends Pick<WatchedContainer, 'state' | 'health' | 'exitCode'>>(containers: readonly T[]): T[] {
+  return [...containers].sort((a, b) => TONE_RANK[containerTone(a)] - TONE_RANK[containerTone(b)]);
+}
+
+/** Overview panel: above this many watched containers, show a summary instead of one icon each. */
+export const CONTAINER_ICON_LIMIT = 20;
+
+/**
+ * One-line fleet summary, e.g. "18 running · 1 unhealthy · 2 stopped". Unhealthy containers
+ * are also counted as running; zero counts are left out.
+ */
+export function containerSummary(containers: Pick<WatchedContainer, 'state' | 'health'>[]): string {
+  let running = 0, unhealthy = 0, stopped = 0, other = 0;
+  for (const c of containers) {
+    if (c.state === 'running') {
+      running++;
+      if (c.health === 'unhealthy') unhealthy++;
+    } else if (c.state === 'exited' || c.state === 'dead') stopped++;
+    else other++;
+  }
+  const parts: [number, string][] = [[running, 'running'], [unhealthy, 'unhealthy'], [stopped, 'stopped'], [other, 'other']];
+  return parts.filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ') || 'none';
 }

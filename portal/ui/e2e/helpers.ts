@@ -12,8 +12,9 @@ export async function signIn(page: Page, who = ADMIN): Promise<void> {
 /**
  * Collects JavaScript errors, console errors and failed requests on a page;
  * call the returned function at the end of a test to assert there were none.
+ * allow lists expected ones (e.g. a 409 the test provokes on purpose).
  */
-export function watchForErrors(page: Page): () => void {
+export function watchForErrors(page: Page, allow: RegExp[] = []): () => void {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(`page error: ${err.message}`));
   page.on('console', (msg) => {
@@ -24,5 +25,8 @@ export function watchForErrors(page: Page): () => void {
     // Google Fonts may be blocked offline; it isn't part of the portal.
     if (res.status() >= 400 && !url.hostname.includes('fonts.g')) errors.push(`HTTP ${res.status()} ${url.pathname}`);
   });
-  return () => expect(errors, errors.join('\n')).toEqual([]);
+  return () => {
+    const unexpected = errors.filter((e) => !allow.some((re) => re.test(e)));
+    expect(unexpected, unexpected.join('\n')).toEqual([]);
+  };
 }

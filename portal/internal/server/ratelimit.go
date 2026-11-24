@@ -3,7 +3,9 @@ package server
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -118,14 +120,58 @@ func (g *loginGuard) sweep() {
 	g.byIP.sweep()
 }
 
-// clientIP returns the TCP peer address. X-Forwarded-For is deliberately
-// ignored: it is client-controlled unless a trusted proxy sets it.
-func clientIP(r *http.Request) string {
+// peerIP returns the TCP peer address, whatever the request headers say.
+func peerIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// clientIP returns the address used for login limits. Without trusted proxies
+// it is the TCP peer. When the peer is a trusted proxy (TRUSTED_PROXIES),
+// X-Forwarded-For is read from the right: each proxy appends the address it
+// received the request from, so the first address that is not a trusted proxy
+// is the client. Entries further left are client-supplied and never used, so
+// a client can't pick its own address by sending the header itself.
+func (s *Server) clientIP(r *http.Request) string {
+	peer := peerIP(r)
+	if len(s.cfg.TrustedProxies) == 0 {
+		return peer
+	}
+	addr, err := netip.ParseAddr(peer)
+	if err != nil || !s.trustedProxy(addr) {
+		return peer
+	}
+	var hops []string
+	for _, v := range r.Header.Values("X-Forwarded-For") {
+		for _, h := range strings.Split(v, ",") {
+			hops = append(hops, strings.TrimSpace(h))
+		}
+	}
+	for i := len(hops) - 1; i >= 0; i-- {
+		hop, err := netip.ParseAddr(hops[i])
+		if err != nil {
+			break // malformed: don't guess, fall back to the nearest known address
+		}
+		hop = hop.Unmap()
+		if !s.trustedProxy(hop) {
+			return hop.String()
+		}
+		addr = hop
+	}
+	return addr.String()
+}
+
+func (s *Server) trustedProxy(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	for _, p := range s.cfg.TrustedProxies {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func writeTooManyAttempts(w http.ResponseWriter, wait time.Duration) {

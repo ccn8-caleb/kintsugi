@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -82,11 +83,16 @@ func fakeDaemon(t *testing.T, body string) (sock string, hits *atomic.Int32) {
 	hits = &atomic.Int32{}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		if r.URL.Path != "/containers/json" || r.URL.Query().Get("all") != "true" {
+		switch {
+		case r.URL.Path == "/containers/json" && r.URL.Query().Get("all") == "true":
+			fmt.Fprint(w, body)
+		case r.URL.Path == "/info":
+			fmt.Fprint(w, `{"NCPU":8,"MemTotal":17179869184,"Containers":5,"ContainersRunning":3,"ContainersStopped":2,"Images":12,"ServerVersion":"29.0.1"}`)
+		case r.URL.Path == "/system/df":
+			fmt.Fprint(w, `{"LayersSize":1000,"Containers":[{"SizeRw":10},{"SizeRw":5}],"Volumes":[{"UsageData":{"Size":200}},{"UsageData":{"Size":-1}}],"BuildCache":[{"Size":7}]}`)
+		default:
 			http.NotFound(w, r)
-			return
 		}
-		fmt.Fprint(w, body)
 	})}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
@@ -183,4 +189,56 @@ func deref(p *int) any {
 		return nil
 	}
 	return *p
+}
+
+func TestHostInfoAndDiskUsage(t *testing.T) {
+	sock, hits := fakeDaemon(t, "[]")
+	t.Setenv("DOCKER_HOST", "unix://"+sock)
+	c := NewClientFromEnv()
+	info, err := c.Info(context.Background())
+	if err != nil || info.CPUs != 8 || info.MemoryBytes != 16<<30 || info.ContainersRunning != 3 {
+		t.Fatalf("info = %+v, %v", info, err)
+	}
+	df, err := c.DiskUsage(context.Background())
+	if err != nil || df.Total() != 1000+15+200+7 {
+		t.Fatalf("disk usage = %+v (total %d), %v", df, df.Total(), err)
+	}
+	c.Info(context.Background())
+	c.DiskUsage(context.Background())
+	if hits.Load() != 2 {
+		t.Errorf("daemon queried %d times; info and df should be cached", hits.Load())
+	}
+}
+
+func TestToContainerNetworksAndMounts(t *testing.T) {
+	var a apiContainer
+	raw := `{"Id":"0123456789abcdef","Names":["/traefik"],"HostConfig":{"NetworkMode":"proxy"},
+		"NetworkSettings":{"Networks":{"proxy":{},"monitoring":{}}},
+		"Mounts":[{"Type":"bind","Source":"/var/run/docker.sock","Destination":"/var/run/docker.sock","RW":false}]}`
+	if err := json.Unmarshal([]byte(raw), &a); err != nil {
+		t.Fatal(err)
+	}
+	c := toContainer(a)
+	if c.NetworkMode != "proxy" || len(c.Networks) != 2 || c.Networks[0] != "monitoring" {
+		t.Errorf("networks = %v, mode %q", c.Networks, c.NetworkMode)
+	}
+	if len(c.Mounts) != 1 || c.Mounts[0].Source != "/var/run/docker.sock" || c.Mounts[0].RW {
+		t.Errorf("mounts = %+v", c.Mounts)
+	}
+}
+
+func TestEnvNamesDropValues(t *testing.T) {
+	var inspect struct {
+		Config struct {
+			Env EnvNames `json:"Env"`
+		} `json:"Config"`
+	}
+	raw := `{"Config":{"Env":["PATH=/usr/bin","DB_PASSWORD=hunter2","EMPTY=","FLAG"]}}`
+	if err := json.Unmarshal([]byte(raw), &inspect); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(inspect.Config.Env, ",")
+	if got != "PATH,DB_PASSWORD,EMPTY,FLAG" || strings.Contains(got, "hunter2") {
+		t.Errorf("names = %q", got)
+	}
 }
