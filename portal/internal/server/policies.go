@@ -58,6 +58,19 @@ func (s *Server) changeRule(ctx context.Context, raw []byte) (audit.Rule, []stri
 	return r, problems
 }
 
+// definitionFromYAML parses a rule file (as edited in VSCode) into the JSON
+// definition the change endpoints store, using the same strict parser as scans.
+func definitionFromYAML(path, raw string) (json.RawMessage, []string) {
+	name := path[strings.LastIndex(path, "/")+1:]
+	rule, problems := audit.ParseRule(name, []byte(raw))
+	if len(problems) > 0 {
+		return nil, problems
+	}
+	rule.Revision, rule.File = "", ""
+	def, _ := json.Marshal(rule)
+	return def, nil
+}
+
 // proposedRevision is the revision of the file a change would write.
 func proposedRevision(c db.PolicyChange) string {
 	if c.Action == "delete" {
@@ -148,10 +161,21 @@ func (s *Server) handleCreatePolicyChange(w http.ResponseWriter, r *http.Request
 		Action     string          `json:"action"`
 		RuleID     string          `json:"ruleId"`
 		Definition json.RawMessage `json:"definition"`
+		// Or the rule file itself (from an editor): path + yaml.
+		Path string `json:"path"`
+		YAML string `json:"yaml"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
+	}
+	if req.YAML != "" {
+		def, problems := definitionFromYAML(req.Path, req.YAML)
+		if len(problems) > 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the rule file is not valid", "problems": problems})
+			return
+		}
+		req.Definition = def
 	}
 	var def []byte
 	switch req.Action {
@@ -213,12 +237,22 @@ func (s *Server) handleUpdatePolicyChange(w http.ResponseWriter, r *http.Request
 	}
 	var req struct {
 		Definition json.RawMessage `json:"definition"`
+		Path       string          `json:"path"`
+		YAML       string          `json:"yaml"`
 		// Rebase bases the change on the repository's current version of the rule.
 		Rebase bool `json:"rebase"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
+	}
+	if req.YAML != "" {
+		def, problems := definitionFromYAML(req.Path, req.YAML)
+		if len(problems) > 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the rule file is not valid", "problems": problems})
+			return
+		}
+		req.Definition = def
 	}
 	def := []byte(c.Definition)
 	if c.Action == "upsert" && len(req.Definition) > 0 {

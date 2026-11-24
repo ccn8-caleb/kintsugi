@@ -251,3 +251,33 @@ func TestPolicyCheckFile(t *testing.T) {
 	}
 	expectStatus(t, "bad path", viewer.do("POST", "/api/v1/policies/check", map[string]any{"path": "../etc/passwd", "content": ""}), http.StatusBadRequest)
 }
+
+func TestPolicyChangeFromYAML(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	_, _ = env.pool.Exec(ctx, `DELETE FROM policy_rule_changes`)
+	t.Cleanup(func() { _, _ = env.pool.Exec(ctx, `DELETE FROM policy_rule_changes`) })
+	op := roleClient(t, env, roleOperator)
+	file := filepath.Join(env.cfg.RepoRoot, audit.PoliciesDir, "tf-required-tags.yaml")
+	orig, _ := os.ReadFile(file)
+	edited := strings.Replace(string(orig), "  - key: managed-by", "  - key: managed-by\n  - key: cost-centre\n    pattern: '^[0-9]{4}$'", 1)
+
+	r := op.do("POST", "/api/v1/policy-changes", map[string]any{"action": "upsert", "path": ".kintsugi/policies/tf-required-tags.yaml", "yaml": edited})
+	expectStatus(t, "create from yaml", r, http.StatusCreated)
+	if !strings.Contains(r.Raw, `"pattern":"^[0-9]{4}$"`) || r.Body["ruleId"] != "tf-required-tags" {
+		t.Errorf("change = %s", r.Raw)
+	}
+	id := r.Body["id"].(string)
+	// A typo in a field name is refused with the parser's reason, not ignored.
+	bad := strings.Replace(edited, "severity:", "severty:", 1)
+	r = op.do("PUT", "/api/v1/policy-changes/"+id, map[string]any{"path": ".kintsugi/policies/tf-required-tags.yaml", "yaml": bad})
+	expectStatus(t, "typo", r, http.StatusBadRequest)
+	if !strings.Contains(r.Raw, "severty") {
+		t.Errorf("problems = %s", r.Raw)
+	}
+	expectStatus(t, "update from yaml", op.do("PUT", "/api/v1/policy-changes/"+id,
+		map[string]any{"path": ".kintsugi/policies/tf-required-tags.yaml", "yaml": strings.Replace(edited, "severity: block", "severity: warn", 1)}), http.StatusOK)
+	// The file name must match the id inside it.
+	expectStatus(t, "renamed file", op.do("POST", "/api/v1/policy-changes",
+		map[string]any{"action": "upsert", "path": ".kintsugi/policies/other.yaml", "yaml": edited}), http.StatusBadRequest)
+}
