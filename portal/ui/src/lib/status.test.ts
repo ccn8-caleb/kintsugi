@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FleetSnapshot } from './api';
-import { alignmentTone, auditActionTone, clusterTone, containerLabel, containerShortLabel, containerSummary, containerTone, findingTone, pill } from './status';
+import { alignmentTone, auditActionTone, clusterTone, containerLabel, byContainerUrgency, containerShortLabel, containerSummary, containerTone, findingTone, pill } from './status';
 
 const snapshot = (over: Partial<FleetSnapshot>): FleetSnapshot => ({
   id: '1',
@@ -79,5 +79,20 @@ describe('containerSummary', () => {
     ).toBe('3 running · 1 unhealthy · 2 stopped · 1 other');
     expect(containerSummary([{ state: 'running' }])).toBe('1 running');
     expect(containerSummary([])).toBe('none');
+  });
+});
+
+describe('byContainerUrgency', () => {
+  it('puts failing, then warning, then stopped before healthy, keeping order within a group', () => {
+    const list = [
+      { name: 'a', state: 'running', health: 'healthy' as const },
+      { name: 'b', state: 'exited', exitCode: 0 },
+      { name: 'c', state: 'running', health: 'starting' as const },
+      { name: 'd', state: 'running' },
+      { name: 'e', state: 'exited', exitCode: 137 },
+      { name: 'f', state: 'running', health: 'unhealthy' as const },
+    ];
+    expect(byContainerUrgency(list).map((c) => c.name)).toEqual(['e', 'f', 'c', 'b', 'a', 'd']);
+    expect(list[0].name).toBe('a'); // input untouched
   });
 });
