@@ -2,10 +2,8 @@ package server
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
-	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
 )
 
 // handleOverview returns the overview page's panels (summary cards come from /api/v1/dashboard). Real data: operator, recent
@@ -55,21 +53,6 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 // grafanaContainersDashboard is the path of the per-container dashboard. The
 // uid is fixed in infra/monitoring/dashboards/containers.go (ContainersUID).
 const grafanaContainersDashboard = "/d/kintsugi-containers"
-
-type containersResponse struct {
-	docker.WatchReport
-	// GrafanaDashboardURL is the container dashboard; the UI adds
-	// ?var-container=<name> to open it for one container.
-	GrafanaDashboardURL string `json:"grafanaDashboardUrl"`
-}
-
-// handleContainers returns the containers labelled kintsugi.watch=true and the daemon status.
-func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, containersResponse{
-		WatchReport:         s.watch(r.Context()),
-		GrafanaDashboardURL: strings.TrimRight(s.cfg.GrafanaURL, "/") + grafanaContainersDashboard,
-	})
-}
 
 // handleMe returns the signed-in user, for the page header on every page.
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {

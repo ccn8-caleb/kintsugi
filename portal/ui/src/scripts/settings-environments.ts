@@ -1,8 +1,8 @@
 // Settings → Environments: the list (order, names, colours), how watched
 // containers are assigned, and moving data off an environment being removed.
-import { fetchContainers } from '../lib/api';
 import { fetchEnvironments, type Environment, type EnvironmentSettings } from '../lib/environments';
 import { html, setHtml } from '../lib/html';
+import { fetchWorkloads } from '../lib/workloads';
 
 interface Row extends Environment {
   /** Saved before: its slug is permanent. */
@@ -273,7 +273,7 @@ export async function initEnvironmentsTab(isAdmin: boolean): Promise<void> {
   render();
 
   // Suggest Compose projects that have watched containers.
-  const report = await fetchContainers().catch(() => null);
-  const projects = [...new Set((report?.containers ?? []).map((c) => c.composeProject).filter(Boolean))].sort();
+  const report = await fetchWorkloads().catch(() => null);
+  const projects = [...new Set([...(report?.workloads ?? []), ...(report?.peers ?? [])].map((w) => w.group).filter(Boolean))].sort();
   setHtml($('env-compose-projects'), projects.map((p) => html`<option value="${p}"></option>`));
 }

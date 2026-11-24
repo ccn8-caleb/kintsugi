@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatPorts, grafanaContainerLink, matchesEnv } from './api';
+import { formatBytes, grafanaContainerLink, matchesEnv } from './api';
+import { formatWorkloadPorts } from './workloads';
 
 describe('matchesEnv', () => {
   it('matches everything for "all"', () => {
@@ -17,17 +18,16 @@ describe('matchesEnv', () => {
   });
 });
 
-describe('formatPorts', () => {
+describe('formatWorkloadPorts', () => {
   it('describes missing ports', () => {
-    expect(formatPorts(undefined)).toBe('no exposed ports');
-    expect(formatPorts([])).toBe('no exposed ports');
+    expect(formatWorkloadPorts([])).toBe('no exposed ports');
   });
 
   it('formats published and internal ports', () => {
     expect(
-      formatPorts([
-        { ip: '0.0.0.0', publicPort: 5432, privatePort: 5432, type: 'tcp' },
-        { privatePort: 9000, type: 'tcp' },
+      formatWorkloadPorts([
+        { hostIp: '0.0.0.0', hostPort: 5432, port: 5432, protocol: 'tcp' },
+        { port: 9000, protocol: 'tcp' },
       ])
     ).toBe('0.0.0.0:5432→5432/tcp, 9000/tcp');
   });

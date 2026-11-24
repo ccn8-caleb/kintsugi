@@ -242,16 +242,16 @@ func TestPortalScanAndContainers(t *testing.T) {
 		t.Errorf("report = %v", report)
 	}
 
-	c := op.do("GET", "/api/v1/containers", nil)
-	expectStatus(t, "containers", c, http.StatusOK)
-	daemon, _ := c.Body["daemon"].(map[string]any)
-	if daemon["state"] == "" || c.Body["containers"] == nil {
-		t.Errorf("containers response = %s", c.Raw)
+	c := op.do("GET", "/api/v1/workloads", nil)
+	expectStatus(t, "workloads", c, http.StatusOK)
+	sources, _ := c.Body["sources"].([]any)
+	if len(sources) == 0 || c.Body["workloads"] == nil {
+		t.Errorf("workloads response = %s", c.Raw)
 	}
 	if got := c.Body["grafanaDashboardUrl"]; got != "http://grafana.test/d/kintsugi-containers" {
 		t.Errorf("grafanaDashboardUrl = %v", got)
 	}
-	expectStatus(t, "containers unauthenticated", env.client().do("GET", "/api/v1/containers", nil), http.StatusUnauthorized)
+	expectStatus(t, "workloads unauthenticated", env.client().do("GET", "/api/v1/workloads", nil), http.StatusUnauthorized)
 
 	ov := op.do("GET", "/api/v1/overview", nil)
 	if errs, _ := ov.Body["errors"].([]any); len(errs) != 0 {

@@ -1,91 +1,47 @@
-// portal/ui/src/scripts/containers.ts — Docker containers labelled kintsugi.watch=true.
-// The table shows a summary per container; Details opens everything else in a modal.
-import {
-  fetchContainers,
-  formatBytes,
-  formatPorts,
-  getSelectedEnv,
-  grafanaContainerLink,
-  matchesEnv,
-  onViewChange,
-  type ContainersReport,
-  type WatchedContainer,
-} from '../lib/api';
-import { environmentName, envTag } from '../lib/environments';
+// portal/ui/src/scripts/containers.ts — Platform Containers: watched workloads in
+// a list, tile or network view (per-user choice), each opening the same Details modal.
+import { formatBytes, getSelectedEnv, matchesEnv, onViewChange } from '../lib/api';
 import { showCommandDrawer } from '../lib/drawer';
+import { environmentName, envTag } from '../lib/environments';
 import { html, setHtml, type SafeHtml } from '../lib/html';
 import { openInfoModal, type InfoModal } from '../lib/modal';
-import { containerLabel, containerTone, daemonLabel, daemonTone, pill } from '../lib/status';
+import { containerLabel, containerTone, daemonTone, pill } from '../lib/status';
+import {
+  fetchWorkloads,
+  formatWorkloadPorts,
+  PRIVILEGE_LABEL,
+  saveContainerView,
+  type ContainerView,
+  type Workload,
+  type WorkloadsReport,
+} from '../lib/workloads';
+import { grafanaLink, muted, renderList } from './views/list';
+import { renderTiles, saveGrouping, savedGrouping, type TileGrouping } from './views/tile';
 
 const REFRESH_MS = 15_000;
+const AVAILABLE_VIEWS: ContainerView[] = ['list', 'tile'];
 
-let report: ContainersReport | null = null;
+let report: WorkloadsReport | null = null;
+let view: ContainerView = 'list';
+let grouping: TileGrouping = savedGrouping();
 /** The details modal, while open, so refreshes can update it. */
-let details: { name: string; modal: InfoModal } | null = null;
+let details: { id: string; modal: InfoModal } | null = null;
 
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const pct = (ratio: number) => (ratio > 0 && ratio < 0.01 ? '<1%' : `${Math.round(ratio * 100)}%`);
 const rate = (bytesPerSec: number) => `${formatBytes(bytesPerSec)}/s`;
-const muted = (text: string) => html`<span class="muted">${text}</span>`;
 
-function openContainerCommands(c: WatchedContainer): void {
-  const modes = {
-    logs: c.logsCommand,
-    stats: c.statsCommand ?? `docker stats --no-stream ${c.name}`,
-    inspect: c.inspectCommand ?? `docker inspect ${c.name}`,
-  };
+function findWorkload(id: string): Workload | undefined {
+  return report?.workloads.find((w) => w.id === id) ?? report?.peers.find((w) => w.id === id);
+}
+
+function openCommands(w: Workload): void {
   showCommandDrawer({
-    title: `Container — ${c.name} (${c.id})`,
-    detail: `Image: ${c.image} · Ports: ${formatPorts(c.ports)}`,
-    command: modes.logs,
-    modes,
+    title: `Container — ${w.name} (${w.id.replace(/^docker:/, '')})`,
+    detail: `Image: ${w.image} · Ports: ${formatWorkloadPorts(w.ports)}`,
+    command: w.commands.logs,
+    modes: w.commands,
   });
-}
-
-function grafanaLink(c: WatchedContainer, r: ContainersReport): SafeHtml {
-  return html`<a class="btn-ceramic btn-subtle" data-grafana-container="${c.name}"
-    href="${grafanaContainerLink(r.grafanaDashboardUrl, c.name)}" target="_blank" rel="noreferrer"
-    title="CPU, memory, network and disk history in Grafana">Grafana&nbsp;↗</a>`;
-}
-
-// ---------- table ----------
-
-/** cpuCell / memoryCell: the latest sample, or why there is none yet. */
-function cpuCell(c: WatchedContainer): SafeHtml {
-  const s = c.stats;
-  if (!s) return c.state === 'running' ? muted('collecting…') : muted('—');
-  if (s.partial) return muted('next sample');
-  return html`${s.cpuPercent.toFixed(1)}%`;
-}
-
-function memoryCell(c: WatchedContainer): SafeHtml {
-  const s = c.stats;
-  if (!s) return c.state === 'running' ? muted('collecting…') : muted('—');
-  return html`${formatBytes(s.memoryBytes)}`;
-}
-
-function row(c: WatchedContainer, r: ContainersReport): SafeHtml {
-  const context = [c.composeProject, c.tier].filter(Boolean).join(' · ');
-  return html`
-    <tr>
-      <td>
-        <button type="button" class="link-button" data-details="${c.name}" title="Show details">${c.name}</button>
-        ${context || c.environment ? html`<div class="muted meta">${envTag(c.environment)}${c.environment && context ? ' · ' : ''}${context}</div>` : ''}
-      </td>
-      <td class="wrap-cell"><code>${c.image}</code></td>
-      <td>
-        ${pill(containerLabel(c), containerTone(c))}
-        <div class="muted meta">${c.status}</div>
-      </td>
-      <td class="num">${cpuCell(c)}</td>
-      <td class="num">${memoryCell(c)}</td>
-      <td>
-        <div class="btn-row nowrap">
-          <button type="button" class="btn-ceramic" data-details="${c.name}">Details</button>
-          ${grafanaLink(c, r)}
-        </div>
-      </td>
-    </tr>
-  `;
 }
 
 // ---------- details modal ----------
@@ -94,16 +50,23 @@ function stat(label: string, value: SafeHtml | string, hint?: string): SafeHtml 
   return html`<div class="stat-item"><dt>${label}</dt><dd>${value}</dd>${hint ? html`<div class="muted meta">${hint}</div>` : ''}</div>`;
 }
 
-function resourcesSection(c: WatchedContainer): SafeHtml {
-  const s = c.stats;
+function kv(label: string, value: SafeHtml | string | undefined): SafeHtml {
+  return value ? html`<dt>${label}</dt><dd>${value}</dd>` : html``;
+}
+
+function resourcesSection(w: Workload): SafeHtml {
+  const s = w.resources;
   if (!s) {
-    const why = c.state === 'running' ? 'The first sample arrives within 15 seconds.' : 'Only running containers are sampled.';
+    const why = !w.watched
+      ? 'Only watched containers are sampled.'
+      : w.state === 'running'
+        ? 'The first sample arrives within 15 seconds.'
+        : 'Only running containers are sampled.';
     return html`<section class="detail-section"><h4>Resources</h4><p class="muted">${why}</p></section>`;
   }
   const waiting = s.partial ? muted('next sample') : null;
   // Without a memory limit, Docker reports the host's memory as the limit, so say "available".
   const memoryHint = s.memoryLimitBytes > 0 ? `${pct(s.memoryBytes / s.memoryLimitBytes)} of ${formatBytes(s.memoryLimitBytes)} available` : undefined;
-  const sampled = new Date(s.sampledAt).toLocaleTimeString();
   return html`
     <section class="detail-section">
       <h4>Resources</h4>
@@ -114,38 +77,47 @@ function resourcesSection(c: WatchedContainer): SafeHtml {
         ${stat('Disk I/O', waiting ?? html`R ${rate(s.diskReadPerSec)}<br />W ${rate(s.diskWritePerSec)}`)}
         ${stat('Processes', String(s.pids))}
       </dl>
-      <p class="muted meta">Sampled at ${sampled}, every 15 seconds. Memory excludes reclaimable page cache, like <code>docker stats</code>.</p>
+      <p class="muted meta">Sampled at ${new Date(s.sampledAt).toLocaleTimeString()}, every 15 seconds. Memory excludes reclaimable page cache, like <code>docker stats</code>.</p>
     </section>
   `;
 }
 
-function kv(label: string, value: SafeHtml | string | undefined): SafeHtml {
-  return value ? html`<dt>${label}</dt><dd>${value}</dd>` : html``;
-}
-
-function containerSection(c: WatchedContainer): SafeHtml {
-  const created = c.createdAt ? new Date(c.createdAt).toLocaleString() : undefined;
+function containerSection(w: Workload): SafeHtml {
   return html`
     <section class="detail-section">
       <h4>Container</h4>
       <dl class="kv">
-        ${kv('ID', html`<code>${c.id}</code>`)}
-        ${kv('Image', html`<code>${c.image}</code>`)}
-        ${kv('Compose project', c.composeProject ? html`<code>${c.composeProject}</code>` : undefined)}
-        ${kv('Environment', c.environment ? envTag(c.environment) : html`<span class="muted">none (set a <code>kintsugi.env</code> label or map its Compose project in Settings)</span>`)}
-        ${kv('Tier', c.tier)}
-        ${kv('Created', created)}
-        ${kv('Health check', c.health ?? 'none')}
-        ${kv('Exit code', c.exitCode !== undefined ? String(c.exitCode) : undefined)}
-        ${kv('Ports', html`<span class="mono">${formatPorts(c.ports)}</span>`)}
+        ${kv('ID', html`<code>${w.id.replace(/^docker:/, '')}</code>`)}
+        ${kv('Image', html`<code>${w.image}</code>`)}
+        ${kv('Compose project', w.group ? html`<code>${w.group}</code>` : undefined)}
+        ${kv('Environment', w.environment ? envTag(w.environment) : html`<span class="muted">none (set a <code>kintsugi.env</code> label or map its Compose project in Settings)</span>`)}
+        ${kv('Tier', w.tier)}
+        ${kv('Created', w.createdAt ? new Date(w.createdAt).toLocaleString() : undefined)}
+        ${kv('Health check', w.health ?? 'none')}
+        ${kv('Exit code', w.exitCode !== undefined ? String(w.exitCode) : undefined)}
+        ${kv('Ports', html`<span class="mono">${formatWorkloadPorts(w.ports)}</span>`)}
       </dl>
     </section>
   `;
 }
 
-function labelsSection(c: WatchedContainer): SafeHtml {
-  // kintsugi.* labels first, then the rest (mostly Compose metadata), each alphabetically.
-  const labels = Object.entries(c.labels ?? {}).sort(([a], [b]) => {
+function networkSection(w: Workload): SafeHtml {
+  const routes = w.entrypoints.filter((e) => e.kind === 'route');
+  return html`
+    <section class="detail-section">
+      <h4>Network &amp; access</h4>
+      <dl class="kv">
+        ${kv('Networks', w.networks.length ? html`${w.networks.map((n, i) => html`${i ? ', ' : ''}<code>${n}</code>`)}` : muted('none'))}
+        ${kv('Routes', routes.length ? html`${routes.map((e) => html`<div><code>${e.label}</code> <span class="muted meta">${e.via ?? ''}${e.network ? ` via ${e.network}` : ''}</span></div>`)}` : undefined)}
+        ${kv('Privileges', w.privileges.length ? html`${w.privileges.map((p) => html`<div><span class="privilege-badge">⚠ ${PRIVILEGE_LABEL[p.kind]}</span> <span class="muted meta">${p.detail}</span></div>`)}` : undefined)}
+      </dl>
+    </section>
+  `;
+}
+
+function labelsSection(w: Workload): SafeHtml {
+  // kintsugi.* labels first, then the rest (Compose, Traefik), each alphabetically.
+  const labels = Object.entries(w.labels ?? {}).sort(([a], [b]) => {
     const ka = a.startsWith('kintsugi.') ? 0 : 1;
     const kb = b.startsWith('kintsugi.') ? 0 : 1;
     return ka - kb || a.localeCompare(b);
@@ -165,104 +137,133 @@ function labelsSection(c: WatchedContainer): SafeHtml {
   `;
 }
 
-function detailsBody(c: WatchedContainer, r: ContainersReport): SafeHtml {
+function detailsBody(w: Workload, r: WorkloadsReport): SafeHtml {
   return html`
+    ${w.watched ? '' : html`<p class="notice-info">Not watched: shown because it shares a network with a watched container. Add <code>kintsugi.watch=true</code> to sample it.</p>`}
     <div class="detail-head">
-      ${pill(containerLabel(c), containerTone(c))}
-      <span class="muted">${c.status}</span>
+      ${pill(containerLabel(w), containerTone(w))}
+      <span class="muted">${w.status}</span>
       <span class="btn-row nowrap detail-actions">
-        <button type="button" class="btn-ceramic" data-modal-commands="${c.name}">CLI &amp; Inspect</button>
-        ${grafanaLink(c, r)}
+        <button type="button" class="btn-ceramic" data-modal-commands="${w.id}">CLI &amp; Inspect</button>
+        ${w.watched ? grafanaLink(w, r) : ''}
       </span>
     </div>
-    ${resourcesSection(c)}
-    ${containerSection(c)}
-    ${labelsSection(c)}
+    ${resourcesSection(w)}
+    ${containerSection(w)}
+    ${networkSection(w)}
+    ${labelsSection(w)}
   `;
 }
 
-function openDetails(name: string): void {
+function openDetails(id: string): void {
   const r = report;
-  const c = r?.containers.find((x) => x.name === name);
-  if (!r || !c) return;
-  const modal = openInfoModal({ title: c.name, description: 'Updates every 15 seconds while open.', body: detailsBody(c, r) });
-  details = { name, modal };
+  const w = findWorkload(id);
+  if (!r || !w) return;
+  const modal = openInfoModal({ title: w.name, description: 'Updates every 15 seconds while open.', body: detailsBody(w, r) });
+  details = { id, modal };
   modal.closed.then(() => {
     if (details?.modal === modal) details = null;
   });
 }
 
 /** Keeps an open details modal in step with the latest report. */
-function refreshDetails(r: ContainersReport): void {
+function refreshDetails(r: WorkloadsReport): void {
   if (!details) return;
-  const c = r.containers.find((x) => x.name === details!.name);
+  const w = findWorkload(details.id);
   details.modal.update(
-    c ? detailsBody(c, r) : html`<p class="muted">This container is no longer running or no longer labelled kintsugi.watch=true.</p>`
+    w ? detailsBody(w, r) : html`<p class="muted">This container is no longer running or no longer labelled kintsugi.watch=true.</p>`
   );
 }
 
 // ---------- page ----------
 
+function showView(next: ContainerView): void {
+  view = AVAILABLE_VIEWS.includes(next) ? next : 'list';
+  document.querySelectorAll<HTMLButtonElement>('.view-switch [data-view]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === view)));
+  document.querySelectorAll<HTMLElement>('[data-for-view]').forEach((el) => (el.hidden = el.dataset.forView !== view));
+}
+
 function render(): void {
   if (!report) return;
   const r = report;
-  const connected = r.daemon.state === 'connected';
-
-  setHtml(document.getElementById('docker-daemon-status')!, pill(daemonLabel(r), daemonTone(r.daemon)));
-  const message = document.getElementById('docker-daemon-message')!;
+  const source = r.sources[0];
+  const connected = source?.state === 'connected';
+  setHtml($('docker-daemon-status'), source ? pill(connected ? `${r.workloads.length} watched of ${source.totalScanned}` : `Docker ${source.state}`, daemonTone(source)) : '');
+  const message = $('docker-daemon-message');
   message.hidden = connected;
-  message.textContent = connected ? '' : `Can't read containers from Docker (${r.daemon.state}): ${r.daemon.message}`;
+  message.textContent = connected ? '' : `Can't read containers from Docker (${source?.state}): ${source?.message}`;
 
-  const tbody = document.getElementById('containers-detail-tbody')!;
+  const target = $('workload-view');
   const env = getSelectedEnv();
-  const shown = r.containers.filter((c) => matchesEnv(c, env));
-  if (r.containers.length > 0 && shown.length === 0) {
+  const shown = r.workloads.filter((w) => matchesEnv(w, env));
+  if (r.workloads.length === 0) {
     setHtml(
-      tbody,
-      html`<tr><td colspan="6" class="muted">No watched containers in ${environmentName(env)}. ${r.containers.length} in other environments: choose All Envs to see them.</td></tr>`
-    );
-  } else if (r.containers.length === 0) {
-    setHtml(
-      tbody,
+      target,
       connected
-        ? html`<tr><td colspan="6" class="muted">No containers labelled <code>kintsugi.watch=true</code> (${r.totalScanned} containers on this host).</td></tr>`
-        : html`<tr><td colspan="6" class="muted">Container data unavailable.</td></tr>`
+        ? html`<p class="muted view-empty">No containers labelled <code>kintsugi.watch=true</code> (${source.totalScanned} containers on this host).</p>`
+        : html`<p class="muted view-empty">Container data unavailable.</p>`
     );
+  } else if (shown.length === 0) {
+    setHtml(target, html`<p class="muted view-empty">No watched containers in ${environmentName(env)}. ${r.workloads.length} in other environments: choose All Envs to see them.</p>`);
+  } else if (view === 'tile') {
+    renderTiles(target, shown, r, grouping);
   } else {
-    setHtml(tbody, shown.map((c) => row(c, r)));
+    renderList(target, shown, r);
   }
   refreshDetails(r);
 }
 
 function bindEvents(): void {
-  document.getElementById('containers-detail-tbody')!.addEventListener('click', (e) => {
-    const btn = (e.target as Element).closest<HTMLElement>('[data-details]');
-    if (btn?.dataset.details) openDetails(btn.dataset.details);
+  $('workload-view').addEventListener('click', (e) => {
+    const el = (e.target as Element).closest<HTMLElement>('[data-details]');
+    if (el?.dataset.details) openDetails(el.dataset.details);
   });
   // The modal body is replaced on refresh, so listen on the dialog itself.
-  document.getElementById('kintsugi-modal')!.addEventListener('click', (e) => {
+  $('kintsugi-modal').addEventListener('click', (e) => {
     const btn = (e.target as Element).closest<HTMLElement>('[data-modal-commands]');
-    const c = report?.containers.find((x) => x.name === btn?.dataset.modalCommands);
-    if (!c) return;
+    const w = btn?.dataset.modalCommands ? findWorkload(btn.dataset.modalCommands) : undefined;
+    if (!w) return;
     details?.modal.close(); // the drawer sits behind the modal
-    openContainerCommands(c);
+    openCommands(w);
+  });
+  document.querySelectorAll<HTMLButtonElement>('.view-switch [data-view]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.view as ContainerView;
+      if (next === view) return;
+      showView(next);
+      render();
+      saveContainerView(next);
+    })
+  );
+  const groupSelect = $<HTMLSelectElement>('tile-grouping');
+  groupSelect.value = grouping;
+  groupSelect.addEventListener('change', () => {
+    grouping = groupSelect.value === 'tier' ? 'tier' : 'group';
+    saveGrouping(grouping);
+    render();
   });
 }
 
 /** `/containers?container=<name>` (Overview icons) opens that container's details once loaded. */
 let pendingDetails = new URLSearchParams(location.search).get('container');
+let firstLoad = true;
 
 async function load(): Promise<void> {
-  report = await fetchContainers();
+  report = await fetchWorkloads();
+  if (!report) return;
+  if (firstLoad) {
+    firstLoad = false;
+    showView(report.view);
+  }
   render();
   if (pendingDetails) {
-    const name = pendingDetails;
+    const w = report.workloads.find((x) => x.name === pendingDetails);
     pendingDetails = null;
     // Drop the parameter so a reload after closing the modal doesn't reopen it.
     const url = new URL(location.href);
     url.searchParams.delete('container');
     history.replaceState(history.state, '', url);
-    openDetails(name);
+    if (w) openDetails(w.id);
   }
 }
 
