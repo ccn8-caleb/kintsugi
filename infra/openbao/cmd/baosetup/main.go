@@ -51,8 +51,13 @@ var seeds = []string{
 	"portal/ADMIN_TOTP_SECRET",
 	"portal/CLI_API_TOKEN",
 	"portal/OIDC_AUTHENTIK_CLIENT_SECRET",
+	"portal/OIDC_MICROSOFT_CLIENT_SECRET",
+	"portal/DATABASE_URL",
+	"portal/POSTGRES_PASSWORD",
 	"monitoring/GRAFANA_ADMIN_PASSWORD",
 	"monitoring/GRAFANA_OAUTH_CLIENT_SECRET",
+	"monitoring/GF_SECURITY_ADMIN_PASSWORD",
+	"monitoring/GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET",
 	"legacy/OLD_WEBHOOK_TOKEN",
 }
 
