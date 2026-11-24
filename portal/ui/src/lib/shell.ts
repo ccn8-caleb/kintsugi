@@ -76,6 +76,22 @@ function bindMobileNav(): void {
     sidebar?.classList.remove('open');
     backdrop.classList.remove('open');
   });
+
+  // Phones: the header has room only for the menu, brandmark, theme and sign-out,
+  // so the environment filter moves into the drawer (same element, so its value
+  // and listeners come along) and back when the screen widens.
+  const envFilter = byId('env-filter');
+  const slot = byId('sidebar-controls');
+  const home = envFilter?.parentElement;
+  const nextSibling = envFilter?.nextElementSibling ?? null;
+  if (!envFilter || !slot || !home) return;
+  const phone = window.matchMedia('(max-width: 640px)');
+  const place = () => {
+    if (phone.matches) slot.append(envFilter);
+    else home.insertBefore(envFilter, nextSibling);
+  };
+  place();
+  phone.addEventListener('change', place);
 }
 
 /** Quick actions pinned to the bottom of the screen on mobile. */
