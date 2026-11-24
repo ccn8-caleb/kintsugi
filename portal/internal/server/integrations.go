@@ -57,7 +57,7 @@ func (s *Server) checkGrafana(ctx context.Context) map[string]any {
 	base := strings.TrimRight(s.cfg.GrafanaURL, "/")
 	out := map[string]any{"url": base, "configured": base != "", "reachable": false}
 	if base == "" {
-		out["message"] = "GRAFANA_URL is not set"
+		out["message"] = "GRAFANA_ROOT_URL is not set"
 		return out
 	}
 	ctx, cancel := context.WithTimeout(ctx, integrationCheckTimeout)

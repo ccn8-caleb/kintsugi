@@ -100,7 +100,7 @@ func Load(logger *slog.Logger) (Config, error) {
 		DevMode:    os.Getenv("KINTSUGI_DEV_MODE") == "true",
 		Bypass2FA:  os.Getenv("DEV_BYPASS_2FA") == "true",
 		Port:       envOrDefault("PORT", "9500"),
-		GrafanaURL: envOrDefault("GRAFANA_URL", "http://localhost:3300"),
+		GrafanaURL: grafanaURL(logger),
 		RepoRoot:   envOrDefault("KINTSUGI_REPO_ROOT", filepath.Clean("..")),
 		AdminEmail: envOrDefault("ADMIN_EMAIL", "admin@kintsugi.local"),
 	}
@@ -270,6 +270,19 @@ func (l *secretLoader) get(key, devDefault string) string {
 	}
 	l.logger.Warn("using insecure local dev default", "var", key)
 	return devDefault
+}
+
+// grafanaURL reads GRAFANA_ROOT_URL, the name the monitoring stack uses for the
+// same address. GRAFANA_URL, its old name here, still works with a warning.
+func grafanaURL(logger *slog.Logger) string {
+	if v := os.Getenv("GRAFANA_ROOT_URL"); v != "" {
+		return v
+	}
+	if v := os.Getenv("GRAFANA_URL"); v != "" {
+		logger.Warn("GRAFANA_URL is deprecated; rename it to GRAFANA_ROOT_URL (the monitoring stack's name for the same address)")
+		return v
+	}
+	return "http://localhost:3300"
 }
 
 // devDatabaseDefault is dev mode's DATABASE_URL: the local Compose database,

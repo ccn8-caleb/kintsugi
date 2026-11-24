@@ -81,8 +81,8 @@ const CONFIG_GROUPS: { key: Item['placement']; title: string; why: string; empty
   {
     key: 'shared',
     title: 'Shared across projects',
-    why: 'Declared by more than one project under the same name. Define it once so the projects cannot drift apart.',
-    empty: 'None under the same name. The same value under different names is not detected: for example GRAFANA_URL (portal) and GRAFANA_ROOT_URL (monitoring) both hold Grafana’s address.',
+    why: 'Declared by more than one project under the same name. Define it once (one env file or parameter that both read) so the projects cannot drift apart.',
+    empty: 'None under the same name. The same value under two different names is not detected: give such pairs one name so they show here.',
   },
   {
     key: 'git',

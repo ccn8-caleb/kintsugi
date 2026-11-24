@@ -19,7 +19,8 @@ test('configs & secrets: repository and runtime inventory, no values', async ({ 
   await expect(page.locator('[data-group="git"] tr', { hasText: 'POSTGRES_DB' })).toContainText('kintsugi_portal');
   // Configs are grouped by where they should live.
   await expect(page.locator('[data-group="environment"] tr', { hasText: 'PUBLIC_URL' })).toBeVisible();
-  await expect(page.locator('[data-group="shared"]')).toContainText('GRAFANA_ROOT_URL');
+  // The portal and the monitoring stack both declare GRAFANA_ROOT_URL.
+  await expect(page.locator('[data-group="shared"] tr', { hasText: 'GRAFANA_ROOT_URL' })).toBeVisible();
   await expect(page.locator('#secrets-tbody tr', { hasText: 'POSTGRES_DB' })).toHaveCount(0);
 
   // Filters and search.

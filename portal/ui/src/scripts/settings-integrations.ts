@@ -34,7 +34,7 @@ async function load(): Promise<void> {
     row(
       'Grafana',
       d.grafana.configured ? state(d.grafana.reachable, 'reachable', 'unreachable') : pill('not set', 'neutral'),
-      d.grafana.configured ? html`<code>${d.grafana.url}</code> · ${d.grafana.message}` : 'Set GRAFANA_URL for dashboard links.'
+      d.grafana.configured ? html`<code>${d.grafana.url}</code> · ${d.grafana.message}` : 'Set GRAFANA_ROOT_URL for dashboard links.'
     ),
     row(
       'Single sign-on',
