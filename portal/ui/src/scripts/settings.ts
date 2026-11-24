@@ -1,5 +1,6 @@
 // portal/ui/src/scripts/settings.ts — /settings: hash-addressed tabs, shown by role.
 import { fetchMe, type Operator } from '../lib/api';
+import { initBrandingTab } from './settings-branding';
 import { initCostsTab } from './settings-costs';
 import { initEnvironmentsTab } from './settings-environments';
 import { initIntegrationsTab } from './settings-integrations';
@@ -31,6 +32,7 @@ function show(me: Operator): void {
   if (name === 'users') initUsersTab();
   if (name === 'environments') initEnvironmentsTab(isAdmin);
   if (name === 'costs') initCostsTab(isAdmin);
+  if (name === 'branding') initBrandingTab(isAdmin);
   if (name === 'integrations') initIntegrationsTab();
 }
 
@@ -39,7 +41,7 @@ fetchMe().then((me) => {
   const isAdmin = me.role === 'admin';
   for (const tab of tabs) tab.hidden = !allowed(tab, me);
   // Read-only for non-admins: hide edit controls, explain why.
-  document.querySelectorAll<HTMLElement>('#tab-environments .admin-only, #tab-costs .admin-only').forEach((el) => (el.hidden = !isAdmin));
+  document.querySelectorAll<HTMLElement>('#tab-environments .admin-only, #tab-costs .admin-only, #tab-branding .admin-only').forEach((el) => (el.hidden = !isAdmin));
   document.querySelectorAll<HTMLElement>('.read-only-note').forEach((el) => (el.hidden = isAdmin));
   show(me);
   window.addEventListener('hashchange', () => show(me));

@@ -66,8 +66,17 @@ const branch = 'M13.5 14.5 L21.5 20 L31 23';
       <!-- Top specular bevel and rim -->
       <rect x="1.4" y="1.4" width="29.2" height="29.2" rx="5.6" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="0.8" />
     </svg>
-    {showWordmark && <span class="brand-wordmark">KINTSUGI</span>}
+    {showWordmark && <span class="brand-wordmark">Kintsugi</span>}
   </Lockup>
+  {showWordmark && (
+    <script is:inline>
+      // Custom portal name (Settings → Branding), cached by lib/branding.ts: avoids a flash of the default.
+      try {
+        const n = localStorage.getItem('kintsugi_brand_name');
+        if (n) document.currentScript.previousElementSibling.querySelector('.brand-wordmark').textContent = n;
+      } catch {}
+    </script>
+  )}
 
   {badgeText && (
     <span id="twofa-status-badge" class="badge badge-2fa">{badgeText}</span>

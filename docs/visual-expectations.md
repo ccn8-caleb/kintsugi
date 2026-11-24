@@ -257,7 +257,10 @@ Gradient ids carry a per-instance suffix, so two emblems on one page don't colli
 
 ### 3.2 Wordmark
 
-- Text `KINTSUGI` in capitals, `--font-sans` 800, 1.05rem, `letter-spacing: 0.08em`.
+- The portal name (Settings → Branding, default `Kintsugi`) stored as typed and shown in capitals by `text-transform: uppercase`, `--font-sans` 800, 1.05rem, `letter-spacing: 0.08em`. `lib/branding.ts` caches it in `localStorage.kintsugi_brand_name`; inline scripts in `BaseHead` (tab title) and `KintsugiLogo` (wordmark) apply the cache before first paint.
+- A custom name is never cut off; it wraps at spaces (`overflow-wrap: anywhere` only as a last resort). `.topbar-left`, `.brand` and `.brand-lockup` have `min-width: 0` so the name gets the free space; the emblem, status pill and header controls are `flex: none`.
+- On sign-in cards (`.auth-page-head`) the status pill wraps below a long name.
+- Phones (≤640px): the header wordmark is 0.7rem with tighter gaps (up to three lines fit in `--topbar-h`), and the theme toggle shows only its icon (`.theme-label` hidden; the button keeps its `aria-label`). Checked with 32-character names: whole words stay intact down to 360px.
 - Colour MUST contrast with whatever is behind it. The default is `var(--text-primary)` (on a light auth card, `#0f1d33` on white = 16.9:1). `.topbar .brand-wordmark` is `#f4f8ff`, because the topbar is glaze in both themes.
 
 ### 3.3 Spacing and alignment: emblem → wordmark → status pill

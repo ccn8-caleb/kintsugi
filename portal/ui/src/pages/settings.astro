@@ -9,6 +9,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
     <a role="tab" href="#users" data-tab="users" data-min-role="admin" hidden>Users &amp; Access</a>
     <a role="tab" href="#environments" data-tab="environments">Environments</a>
     <a role="tab" href="#costs" data-tab="costs">Costs</a>
+    <a role="tab" href="#branding" data-tab="branding">Branding</a>
     <a role="tab" href="#integrations" data-tab="integrations" data-min-role="operator" hidden>Integrations</a>
   </nav>
 
@@ -146,6 +147,27 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
       <div class="btn-row admin-only form-actions">
         <button type="submit" class="btn-ceramic">Save costs</button>
         <span class="muted meta" id="cost-status" role="status"></span>
+      </div>
+      <p class="muted meta read-only-note" hidden>Only admins can change these.</p>
+    </form>
+  </section>
+
+  <section id="tab-branding" role="tabpanel" aria-label="Branding" hidden>
+    <form class="card" id="brand-form" data-no-submit>
+      <h3 class="section-heading">Branding</h3>
+      <p class="muted intro">Shown in the header, the browser tab and the sign-in page, which anyone can open: don't put anything private here.</p>
+      <label class="field narrow-field">
+        <span class="muted">Portal name</span>
+        <input type="text" id="brand-name" maxlength="32" required />
+      </label>
+      <label class="field">
+        <span class="muted">Sign-in message (optional, plain text)</span>
+        <textarea id="brand-message" rows="3" maxlength="500" placeholder="e.g. Authorised staff only. Lost your authenticator? Ask an admin for a sign-in reset link."></textarea>
+      </label>
+      <ul class="problem-list" id="brand-problems" hidden></ul>
+      <div class="btn-row admin-only form-actions">
+        <button type="submit" class="btn-ceramic">Save branding</button>
+        <span class="muted meta" id="brand-status" role="status"></span>
       </div>
       <p class="muted meta read-only-note" hidden>Only admins can change these.</p>
     </form>

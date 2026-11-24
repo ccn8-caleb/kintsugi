@@ -7,7 +7,9 @@ const isDark = () => document.documentElement.dataset.theme !== 'light';
 export function bindThemeToggle(button: HTMLButtonElement | null): void {
   if (!button) return;
   const syncLabel = () => {
-    button.textContent = isDark() ? '☀ Light' : '☾ Dark';
+    // The word is hidden on phones in the app header (.theme-label), leaving the icon.
+    const [icon, label] = isDark() ? ['☀', 'Light'] : ['☾', 'Dark'];
+    button.replaceChildren(`${icon} `, Object.assign(document.createElement('span'), { className: 'theme-label', textContent: label }));
   };
   syncLabel();
   button.addEventListener('click', () => {

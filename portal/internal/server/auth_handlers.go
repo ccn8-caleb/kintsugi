@@ -98,11 +98,19 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, token string, maxAge in
 
 // handleAuthConfig is public: the login page uses it to adjust its UI.
 func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	cfg := s.signInConfig(r)
+	cfg["branding"] = s.branding(r.Context())
+	writeJSON(w, http.StatusOK, cfg)
+}
+
+// signInConfig is the part of the auth config that comes from configuration
+// alone (no database), so it can be checked without one.
+func (s *Server) signInConfig(r *http.Request) map[string]any {
+	return map[string]any{
 		"twoFaEnforced": !s.bypass2FA(r),
 		"devMode":       s.cfg.DevMode,
 		"sso":           s.ssoInfo(),
-	})
+	}
 }
 
 // bypass2FA reports whether the dev-mode bypass code applies to this request:

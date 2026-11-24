@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -36,16 +35,8 @@ func TestBypass2FAOnlyFromLoopback(t *testing.T) {
 		}
 
 		// The login page only advertises the bypass where it works.
-		rec := httptest.NewRecorder()
-		s.handleAuthConfig(rec, r)
-		var body struct {
-			TwoFaEnforced bool `json:"twoFaEnforced"`
-		}
-		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-			t.Fatal(err)
-		}
-		if body.TwoFaEnforced == want {
-			t.Errorf("auth config from %s: twoFaEnforced = %v", remote, body.TwoFaEnforced)
+		if enforced := s.signInConfig(r)["twoFaEnforced"]; enforced == want {
+			t.Errorf("auth config from %s: twoFaEnforced = %v", remote, enforced)
 		}
 	}
 
