@@ -205,7 +205,7 @@ Physics in one line: **tiles lift on hover (−1.5px), buttons press on click (+
 3. **No `window.prompt()`, `window.alert()` or `window.confirm()`.** Use the shared `#kintsugi-modal` (§5.2). A codebase search today finds none. Keep it that way.
 4. **No hard-coded theme colours** in component CSS when a token exists. The exceptions are deliberate: fixed light-on-glaze colours inside `.topbar`, `.ceramic-stat` and `.btn-ceramic`, which are glaze in both themes, and `pre`, which stays dark in both themes so it reads as a terminal.
 5. **No new shadow recipes.** Use `--shadow-tile`, `--shadow-btn` or `--shadow-btn-pressed`. The dialog's `0 24px 48px -12px` is the single exception for floating layers.
-6. **No glassmorphism on content.** `backdrop-filter: blur()` is limited to overlays: `.drawer-backdrop` (3px), `.ceramic-dialog::backdrop` (4px) and `.mobile-dock` (10px).
+6. **No glassmorphism on content.** `backdrop-filter: blur()` is limited to overlays: `.drawer-backdrop` (3px) and `.ceramic-dialog::backdrop` (4px).
 7. **No undefined tokens.** Every `var(--x)` must name a token declared for both themes.
 8. **No inline `style=""`** for layout. Add a named helper next to the others in the "Layout helpers" section of `global.css`.
 
@@ -378,7 +378,6 @@ header.topbar                 sticky top:0, z 40, height var(--topbar-h), glaze 
   main.workspace              max-width 1440px, padding 1.35rem 1.5rem 3rem
     section#connect-panel.card.command-drawer [hidden]   CLI snippet drawer (lib/drawer.ts)
     <slot />
-.mobile-dock                  phone-only quick actions (Connect CLI · Logs CLI · VSCode ↗)
 dialog#kintsugi-modal.ceramic-dialog   shared modal (§5.2)
 ```
 
@@ -428,7 +427,7 @@ Rules (as `lib/modal.ts` and `lib/dashboard.ts` implement them):
 | ≤1100px | `.builder-split.even`, `.composer`, `.details-row` → 1 column |
 | ≤920px | `.app-shell` → 1 column; sidebar becomes the slide-over drawer; `.mobile-only` shows (`inline-flex`); `.hide-mobile` hides; `.sub-split` → 1 column |
 | ≤900px | `.builder-split` → 1 column |
-| **≤640px** (phone) | `--topbar-h` 61px; 2FA pill shrinks to its dot; `#env-filter` moves to the drawer; controls ≥ 44px; inputs 16px; dialog becomes a full-screen sheet; `.workspace` padding `1rem 0.9rem 6.75rem`; `.summary-grid` and `.container-tiles` → 2 columns; `.stat-value` 1.4rem; `.mobile-dock` shown |
+| **≤640px** (phone) | `--topbar-h` 61px; 2FA pill shrinks to its dot; `#env-filter` moves to the drawer; controls ≥ 44px; inputs 16px; dialog becomes a full-screen sheet; `.workspace` padding `1rem 0.9rem` + 2rem and the safe-area inset at the bottom; `.summary-grid` and `.container-tiles` → 2 columns; `.stat-value` 1.4rem. There is no bottom dock (removed 2026-11-24; quick actions are a Phase 6 decision) |
 
 New layouts MUST reuse these widths. Do not add new breakpoints.
 
@@ -474,7 +473,7 @@ The table below keeps the original findings for reference.
 | **R-07** | Card stacking on `/admin` | The three `.card` sections are bare siblings in `<main>` with no gap; their borders touch. | `admin.astro` wraps its sections in `.stack-col` (1.25rem gap), like `audits.astro` and `templates.astro`. No page has bare adjacent cards. |
 | **R-08** | Unstyled `textarea` | Block editor (`#f-description`, `#f-select`), composer (`data-inst-select`) and the modal (`#modal-text`) textareas get browser defaults: white fill in *Night Kiln*, system font, square corners. | `textarea` shares the `input` rule (well, rim, 8px, `--font-sans`; `.mono` respected) and looks the same as inputs in both themes. |
 | **R-09** | Undefined token | `.palette-item { background: var(--surface, transparent) }`: `--surface` does not exist. | Uses `var(--bg-surface)` or `var(--bg-well)` on purpose. No `var(--x)` references a token that is not declared in both theme blocks. |
-| **R-10** | Hard-coded theme colours | `.ceramic-stat.tone-amber` (`#7a5410`, `#4d3407`, `#fcd34d`), `.mobile-dock` (`rgba(9,14,23,0.94)`, a near-black dock in light mode), `pre` (`#060b14` / `#bae6fd` in both themes), `.pill-*` fills (dark-theme rgba). | `--amber-top`, `--amber-bot` and `--amber-text` tokens. The dock uses a canvas-based token (`color-mix` on `--bg-canvas`). `pre` is either deliberately always dark (written down here) or tokenised. Pill fills derive from `color-mix(in srgb, var(--ok) 14%, transparent)`, etc. |
+| **R-10** | Hard-coded theme colours | `.ceramic-stat.tone-amber` (`#7a5410`, `#4d3407`, `#fcd34d`) `pre` (`#060b14` / `#bae6fd` in both themes), `.pill-*` fills (dark-theme rgba). | `--amber-top`, `--amber-bot` and `--amber-text` tokens. `pre` is either deliberately always dark (written down here) or tokenised. Pill fills derive from `color-mix(in srgb, var(--ok) 14%, transparent)`, etc. |
 | **R-11** | Touch targets | `.btn-ceramic`, `input`, `select` and `.nav-item` measure 31–38px high, with no ≤640px override. | At ≤640px every interactive control is ≥ 44px high (and ≥ 44px wide for icon buttons ☰, ✕, ↪). |
 | **R-12** | Keyboard focus | There is no `:focus-visible` style apart from `.link-button`. Focus relies on browser outlines, which are faint on glaze. | One shared `:focus-visible` ring (2px `var(--rim-hover)` with a 2px offset) on buttons, links, inputs, selects, textareas and `.nav-item`. Visible on canvas, cards, wells and glaze in both themes. |
 | **R-13** | Muted text on wells, *Daylight Washi* | `--text-muted` on `--bg-well` = **3.73:1** (e.g. `.stat-item dt`, `th` inside `.label-table`). | Muted text on wells ≥ 4.5:1: use `--text-secondary`, or darken light `--text-muted` to about `#56698a` (4.66:1 on the well). |

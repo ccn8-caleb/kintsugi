@@ -1,6 +1,6 @@
 ---
-// Frame for every signed-in page: header, sidebar, command drawer, mobile dock
-// and the shared modal. Behaviour lives in lib/shell.ts.
+// Frame for every signed-in page: header, sidebar, command drawer and the
+// shared modal. Behaviour lives in lib/shell.ts.
 import BaseHead from '../components/BaseHead.astro';
 import KintsugiLogo from '../components/KintsugiLogo.astro';
 
@@ -93,14 +93,6 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
 
         <slot />
       </main>
-    </div>
-
-    <div class="mobile-dock" aria-label="Quick Actions">
-      <button type="button" id="dock-connect-btn" class="btn-ceramic btn-block">Connect CLI</button>
-      <div class="mobile-dock-row">
-        <button type="button" id="dock-logs-btn" class="btn-ceramic">Logs CLI</button>
-        <button type="button" id="dock-vscode-btn" class="btn-ceramic">VSCode ↗</button>
-      </div>
     </div>
 
     <!-- Shared modal used by lib/modal.ts -->

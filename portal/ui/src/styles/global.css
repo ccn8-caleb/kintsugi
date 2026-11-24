@@ -769,10 +769,6 @@ pre {
   display: block;
 }
 
-.mobile-dock {
-  display: none;
-}
-
 /* ---------- Responsive Breakpoints ---------- */
 @media (max-width: 1120px) {
   .content-split {
@@ -895,7 +891,7 @@ pre {
   }
 
   .workspace {
-    padding: 1rem 0.9rem 6.75rem;
+    padding: 1rem 0.9rem calc(2rem + env(safe-area-inset-bottom));
   }
 
   .summary-grid {
@@ -905,26 +901,6 @@ pre {
 
   .stat-value {
     font-size: 1.4rem;
-  }
-
-  .mobile-dock {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 38;
-    display: grid;
-    gap: 0.45rem;
-    padding: 0.6rem 0.85rem calc(0.6rem + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--bg-canvas) 94%, transparent);
-    backdrop-filter: blur(10px);
-    border-top: 1px solid var(--rim-side);
-  }
-
-  .mobile-dock-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.45rem;
   }
 }
 
