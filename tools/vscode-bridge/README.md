@@ -4,6 +4,7 @@ Lets the Kintsugi portal hand work to VSCode, and brings the portal into VSCode:
 
 - **Run a CLI command** (`Run in VSCode` in the command drawer). VSCode asks before running anything.
 - **Write a template's generated files, or an approved policy change, into your repository** (`Open in VSCode` in the portal). You review every file first.
+- **Insert a block at the cursor** (*Kintsugi: Insert block…*, the editor's context menu, or the ⤵ button on a block in the sidebar): answer the block's parameters and the portal's rendering is inserted, indented to the cursor. The message says where the block normally goes (for example *under metadata.labels*).
 - **Kintsugi sidebar** (Activity Bar): the portal's templates, blocks (by category) and policy rules with their review state. Clicking a rule opens its `.kintsugi/policies` file; templates and blocks open in the portal.
 
 ## Install

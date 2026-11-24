@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { GENERATED_SCHEME, generatedContent, handleApplyUri } from './apply';
 import { initAuth, signIn, signOut } from './auth';
+import { insertBlock } from './insert';
 import { CatalogTree } from './tree';
 
 // Links the Kintsugi portal opens (any web page can open vscode:// links, so
@@ -26,6 +27,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('kintsugi.refresh', () => tree.refresh()),
     vscode.commands.registerCommand('kintsugi.openInPortal', (url: string) => vscode.env.openExternal(vscode.Uri.parse(url))),
     vscode.commands.registerCommand('kintsugi.openPolicyFile', guarded(openPolicyFile)),
+    vscode.commands.registerCommand('kintsugi.insertBlock', guarded(insertBlock)),
     vscode.workspace.registerTextDocumentContentProvider(GENERATED_SCHEME, generatedContent),
     vscode.window.registerUriHandler({
       async handleUri(uri: vscode.Uri) {

@@ -66,8 +66,13 @@ export class PortalClient {
       throw new PortalError('Kintsugi: your access token is invalid, expired or revoked. Run "Kintsugi: Sign in" with a new one.');
     }
     if (!res.ok) {
-      const d = data as { error?: unknown; problems?: unknown } | undefined;
-      const problems = Array.isArray(d?.problems) ? ` (${(d!.problems as unknown[]).map(String).join('; ')})` : '';
+      const d = data as { error?: unknown; problems?: unknown; parameters?: unknown } | undefined;
+      const list = Array.isArray(d?.problems)
+        ? (d!.problems as unknown[]).map(String)
+        : d?.parameters && typeof d.parameters === 'object'
+          ? Object.entries(d.parameters as Record<string, unknown>).map(([k, v]) => `${k} ${String(v)}`)
+          : [];
+      const problems = list.length ? ` (${list.join('; ')})` : '';
       throw new PortalError(typeof d?.error === 'string' ? `Kintsugi portal: ${d.error}${problems}` : `Kintsugi portal answered ${res.status} ${res.statusText}.`);
     }
     return data as T;

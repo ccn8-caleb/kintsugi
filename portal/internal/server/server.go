@@ -131,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /api/v1/template-blocks", s.requireRole(roleViewer, s.handleListBlocks))
 	mux.HandleFunc("GET /api/v1/template-blocks/{id}", s.requireRole(roleViewer, s.handleGetBlock))
+	mux.HandleFunc("POST /api/v1/template-blocks/{id}/render", s.requireRole(roleViewer, s.handleRenderBlock))
 	mux.HandleFunc("POST /api/v1/template-blocks", s.requireRole(roleOperator, s.handleCreateBlock))
 	mux.HandleFunc("PUT /api/v1/template-blocks/{id}", s.requireRole(roleOperator, s.handleUpdateBlock))
 	mux.HandleFunc("POST /api/v1/template-blocks/{id}/new-version", s.requireRole(roleOperator, s.handleNewBlockVersion))

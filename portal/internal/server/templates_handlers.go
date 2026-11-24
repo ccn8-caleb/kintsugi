@@ -648,3 +648,39 @@ func previewEnvironment(values map[string]any, envs EnvironmentSettings) string 
 	}
 	return "development"
 }
+
+// handleRenderBlock renders one block with the given values, for inserting
+// it into a file in an editor (VSCode extension). It also says where the
+// block normally goes, so the editor can tell the user.
+func (s *Server) handleRenderBlock(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Values map[string]any `json:"values"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	row, err := s.store.GetTemplateBlock(r.Context(), r.PathValue("id"))
+	if err == nil && !visible(r, row.Status) {
+		err = db.ErrNotFound
+	}
+	if err != nil {
+		s.writeCatalogError(w, "block", err)
+		return
+	}
+	b, err := engineBlock(row)
+	if err != nil {
+		s.serverError(w, "decode block", err)
+		return
+	}
+	text, values, problems, err := templates.RenderBlock(b, req.Values)
+	if len(problems) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "some parameters are not valid", "parameters": problems})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "the block did not render: " + err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"text": text, "values": values, "format": b.Format, "placement": b.Placement})
+}
