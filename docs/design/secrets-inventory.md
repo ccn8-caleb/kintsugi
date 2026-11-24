@@ -49,6 +49,8 @@ Minimum permissions: SSM `ssm:DescribeParameters` only. OpenBao: `path "<mount>/
 
 Settings → Integrations shows the backend, its reachability and how many entries it lists.
 
+**Local development:** [`infra/openbao`](../../infra/openbao/README.md) runs an OpenBao server with a metadata-only portal policy and seed data (`go run ./cmd/baosetup`).
+
 ## 4. API
 
 `GET /api/v1/secrets` (viewer) returns the inventory: items with layer flags (`declared`, `runtime`, `store`), classification, sources (file and line, container, store path), store metadata, findings, and the backend's status. Results are cached for 60 seconds; the store is queried at most once a minute.
