@@ -76,3 +76,30 @@ func TestCatalogDeleteAndHide(t *testing.T) {
 		t.Errorf("conflict = %s", r.Raw)
 	}
 }
+
+func TestRenderBlock(t *testing.T) {
+	env := newTestEnv(t)
+	viewer := roleClient(t, env, roleViewer)
+	op := roleClient(t, env, roleOperator)
+	// A published starter block, and a draft only operators can see.
+	id := starterID(t, viewer, "k8s-extra-labels")
+	r := viewer.do("POST", "/api/v1/template-blocks/"+id+"/render", map[string]any{"values": map[string]any{"team": "payments"}})
+	expectStatus(t, "render", r, http.StatusOK)
+	if r.Body["text"] != "kintsugi.io/team: payments\nkintsugi.io/cost-centre: platform\n" || r.Body["placement"].(map[string]any)["path"] != "metadata.labels" {
+		t.Errorf("render = %s", r.Raw)
+	}
+	expectStatus(t, "pattern violated", viewer.do("POST", "/api/v1/template-blocks/"+id+"/render",
+		map[string]any{"values": map[string]any{"team": "Payments!"}}), http.StatusUnprocessableEntity)
+	bad := viewer.do("POST", "/api/v1/template-blocks/"+id+"/render", map[string]any{"values": map[string]any{"nope": 1}})
+	expectStatus(t, "unknown parameter", bad, http.StatusUnprocessableEntity)
+	if !strings.Contains(bad.Raw, `"nope":"unknown parameter"`) {
+		t.Errorf("problems = %s", bad.Raw)
+	}
+	draft := op.do("POST", "/api/v1/template-blocks", labelBlock(uniqueSlug("render"))).Body["id"].(string)
+	expectStatus(t, "viewer renders a draft", viewer.do("POST", "/api/v1/template-blocks/"+draft+"/render", map[string]any{}), http.StatusNotFound)
+	r = op.do("POST", "/api/v1/template-blocks/"+draft+"/render", map[string]any{"values": map[string]any{}})
+	expectStatus(t, "operator renders a draft with defaults", r, http.StatusOK)
+	if r.Body["text"] != "kintsugi.io/owner: platform\n" {
+		t.Errorf("text = %q", r.Body["text"])
+	}
+}

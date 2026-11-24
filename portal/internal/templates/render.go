@@ -98,3 +98,15 @@ func cleanTemplateError(err error) error {
 	msg = strings.ReplaceAll(msg, `map has no entry for key`, `unknown parameter`)
 	return errors.New(msg)
 }
+
+// RenderBlock renders one block's text on its own (e.g. to insert at a cursor
+// in an editor), with defaults and type checks applied as in Render. problems
+// maps parameter names to messages; err reports a template error.
+func RenderBlock(b Block, values map[string]any) (text string, resolved map[string]any, problems map[string]string, err error) {
+	resolved, problems = Resolve(b.Params, values)
+	if len(problems) > 0 {
+		return "", resolved, problems, nil
+	}
+	text, err = renderText(b.Slug, b.Body, resolved)
+	return text, resolved, nil, err
+}

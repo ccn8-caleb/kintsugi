@@ -73,3 +73,12 @@ test('never follows a redirect (the token would go with it)', async () => {
     await srv.close();
   }
 });
+
+test('names invalid parameters', async () => {
+  const srv = await serve((_req, _body, res) => reply(res, 422, { error: 'some parameters are not valid', parameters: { team: 'must match ^[a-z]' } }));
+  try {
+    await assert.rejects(new PortalClient(srv.url, TOKEN).post('/x', {}), /some parameters are not valid \(team must match \^\[a-z\]\)/);
+  } finally {
+    await srv.close();
+  }
+});

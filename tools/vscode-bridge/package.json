@@ -76,6 +76,12 @@
         "title": "Refresh",
         "category": "Kintsugi",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "kintsugi.insertBlock",
+        "title": "Insert block\u2026",
+        "category": "Kintsugi",
+        "icon": "$(insert)"
       }
     ],
     "menus": {
@@ -102,6 +108,24 @@
         {
           "command": "kintsugi.refresh",
           "when": "kintsugi.signedIn"
+        },
+        {
+          "command": "kintsugi.insertBlock",
+          "when": "kintsugi.signedIn && editorIsOpen"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "kintsugi.insertBlock",
+          "when": "view == kintsugi.catalog && viewItem =~ /^block-(published|deprecated)$/",
+          "group": "inline"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "kintsugi.insertBlock",
+          "when": "kintsugi.signedIn",
+          "group": "kintsugi@1"
         }
       ]
     }
