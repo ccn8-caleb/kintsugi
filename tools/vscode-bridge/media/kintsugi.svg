@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Kintsugi tile with its gold fault line (monochrome for the Activity Bar) -->
+  <rect x="2.5" y="2.5" width="19" height="19" rx="4.5"/>
+  <path d="M15.5 2.8 L12.4 8.2 L9.2 11.3 L7 15.8 L3.5 21.2"/>
+  <path d="M9.2 11.3 L14.4 15 L21 16.8" stroke-width="1.1"/>
+</svg>

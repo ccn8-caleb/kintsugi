@@ -1,8 +1,8 @@
 {
   "name": "kintsugi-bridge",
-  "displayName": "Kintsugi Portal Bridge",
-  "description": "Runs CLI commands and writes generated template files from the Kintsugi portal into your repository, after you review them.",
-  "version": "0.3.0",
+  "displayName": "Kintsugi",
+  "description": "Browse Kintsugi templates, blocks and policy rules, and write generated files and approved policy changes from the portal into your repository, after you review them.",
+  "version": "0.4.0",
   "publisher": "concatn8",
   "license": "MIT",
   "engines": {
@@ -12,7 +12,8 @@
     "workspace"
   ],
   "activationEvents": [
-    "onUri"
+    "onUri",
+    "onView:kintsugi.catalog"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -32,6 +33,77 @@
           "markdownDescription": "Workspace folder to write generated files into: its name or absolute path. Empty: the only open folder, or you're asked."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kintsugi",
+          "title": "Kintsugi",
+          "icon": "media/kintsugi.svg"
+        }
+      ]
+    },
+    "views": {
+      "kintsugi": [
+        {
+          "id": "kintsugi.catalog",
+          "name": "Portal"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "kintsugi.catalog",
+        "contents": "Sign in to browse your Kintsugi portal's templates, blocks and policy rules.\n[Sign in with an access token](command:kintsugi.signIn)\nCreate a token in the portal under Settings \u2192 Access tokens.",
+        "when": "!kintsugi.signedIn"
+      }
+    ],
+    "commands": [
+      {
+        "command": "kintsugi.signIn",
+        "title": "Sign in",
+        "category": "Kintsugi",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "kintsugi.signOut",
+        "title": "Sign out",
+        "category": "Kintsugi",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "kintsugi.refresh",
+        "title": "Refresh",
+        "category": "Kintsugi",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "kintsugi.refresh",
+          "when": "view == kintsugi.catalog && kintsugi.signedIn",
+          "group": "navigation"
+        },
+        {
+          "command": "kintsugi.signOut",
+          "when": "view == kintsugi.catalog && kintsugi.signedIn"
+        },
+        {
+          "command": "kintsugi.signIn",
+          "when": "view == kintsugi.catalog && kintsugi.signedIn"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kintsugi.signOut",
+          "when": "kintsugi.signedIn"
+        },
+        {
+          "command": "kintsugi.refresh",
+          "when": "kintsugi.signedIn"
+        }
+      ]
     }
   },
   "scripts": {
