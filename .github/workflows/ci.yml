@@ -2,6 +2,7 @@
 #   ui            – front-end unit tests, type-check (astro check) and build
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
 #   monitoring    – Grafana dashboard generator (Go) tests, compose and Prometheus config checks
+#   openbao       – development OpenBao setup tool (Go) tests and compose check
 #   docker        – the production image builds (not pushed)
 #   vscode-bridge – the VSCode extension compiles and its unit tests pass
 #   e2e           – Playwright browser tests against the real portal
@@ -112,6 +113,28 @@ jobs:
           docker run --rm --entrypoint promtool
           -v "$PWD/prometheus:/etc/prometheus:ro"
           prom/prometheus:v3.15.1 check config /etc/prometheus/prometheus.yml
+
+  openbao:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/openbao
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: infra/openbao/go.mod
+          cache-dependency-path: infra/openbao/go.sum
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+      - run: go vet ./...
+      - run: go test ./...
+      - name: compose file
+        run: docker compose --env-file /dev/null config -q
 
   docker:
     runs-on: ubuntu-latest
