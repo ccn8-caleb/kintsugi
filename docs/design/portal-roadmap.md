@@ -12,8 +12,8 @@
 |---|---|---|---|
 | 1 | Deeper Integration with VSCode | Templates & Audits | Phase 5 |
 | 2 | Overview: compact container icons | Containers | Phase 1 ✅ |
-| 3 | Platform Containers: list, tile and network views | Containers | Phase 3 |
-| 4 | Shape container views so Kubernetes can reuse them | Containers / Kubernetes | Phase 3 |
+| 3 | Platform Containers: list, tile and network views | Containers | Phase 3 ✅ |
+| 4 | Shape container views so Kubernetes can reuse them | Containers / Kubernetes | Phase 3 ✅ (model; Kubernetes push later) |
 | 5 | Configs & Secrets: replace sample data with real data | Configs & Secrets | Phase 7 |
 | 6 | Toolbar: move host OS choice into Local Path pop-up | Toolbar | Phase 1 ✅ |
 | 7 | Environments: filter Platform Containers & manage in-app | Environments | Phase 2 ✅ |
@@ -57,7 +57,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 3. Platform Containers: List, Tile, and Network Views
 
-* **Today:** Single table (*List* view) polling every 15 seconds with a Details modal per container.
+* **Done (2026-11-24):** List, Tiles (grouped, with 10-minute CPU/memory sparklines) and Network views on `/api/v1/workloads`, chosen per user. Unwatched peers and privilege flags (socket mount, socket proxy, host network) as decided below; routes whose container shares no network with Traefik are drawn in red. Privileged mode (`HostConfig.Privileged`) needs a per-container inspect and is not flagged yet.
 * **Direction:** Add a per-user view switcher persisted in `user_preferences`:
   * **List:** Existing structured table.
   * **Tile:** Cards grouped by Compose project or `kintsugi.tier` with state, health, and CPU/memory sparklines.
@@ -69,7 +69,7 @@ Separating quick chrome wins and design documentation from schema-dependent tool
 
 ### 4. Preparing for Kubernetes
 
-* **Today:** *Clusters* and the Overview clusters panel read sample data (`portal/internal/server/demo.go`); container views query Docker only.
+* **Done (2026-11-24):** `internal/workload` defines the `Workload` model below; Docker maps onto it (`FromDocker`) and the three views read only it. **Still to do:** a Kubernetes mapper fed by pushed snapshots; *Clusters* and the Overview clusters panel still read sample data (`portal/internal/server/demo.go`), and the Overview container icons still read `/api/v1/overview`.
 * **Direction:** Build Items 2 and 3 around a source-neutral **`Workload`** model so Kubernetes snapshots feed the same List, Tile, and Network views:
 
 | Workload Field | Docker Source | Kubernetes Source |

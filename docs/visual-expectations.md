@@ -493,3 +493,12 @@ The table below keeps the original findings for reference.
 ## Footer
 
 `components/SiteFooter.astro` is on every page (shell, `/login`, `/invite`): "© 2026[–current year] Concatn8 · Kintsugi is available under the MIT License." The end year is set in the browser, so it never needs a rebuild. It stays the product name "Kintsugi" whatever the Branding name is: the licence belongs to the software. Muted 0.74rem text, centred, a `--rim-side` rule above it in the shell (none on sign-in cards).
+
+## Platform Containers views
+
+Data: `GET /api/v1/workloads` (`lib/workloads.ts`, Go `internal/workload`). The view (`list` · `tile` · `network`) is saved per user; tile grouping and the network peers toggle are remembered in the browser.
+
+- **Switcher** (`.view-switch`): a segmented control in one well; the chosen segment is glazed like `.settings-tabs a.active`. `role="radiogroup"`, buttons carry `aria-checked`.
+- **Privilege badge** (`.privilege-badge`): amber pill with ⚠ and a word (Docker socket, Socket proxy, Host network); the detail is in `title` and the Details modal.
+- **Tiles** (`.workload-tile`): well background, 10px radius, 3px left border in the state tone. Groups and tiles sort problems first. Sparklines (`lib/sparkline.ts`) are 1.5rem tall in `--accent`: CPU from zero with a 5% floor, memory over its own range with a 5% minimum span; dashed rule until two samples exist.
+- **Network map** (`.net-map`, `scripts/views/network.ts`): three columns (entrypoints → networks → containers), laid out deterministically. Column widths come from measuring labels, so names are never cut. Route edges `--accent` 70%; host-port edges dashed `--text-muted`; a route whose container shares no network with Traefik is dashed `--danger`. Containers: tone dot (hollow and dashed when stopped), `--danger` border when failing, amber border and ⚠ when privileged, 50% opacity for unwatched peers. Hover or focus dims everything not connected (`.has-focus` / `.is-lit`). Container nodes are `role="button"` with `tabindex="0"`; Enter or Space opens Details. Wide maps scroll sideways inside `.net-scroll`.

@@ -149,3 +149,39 @@ test('container views: tiles grouped with sparklines, remembered per user', asyn
   await expect(page.locator('table')).toBeVisible();
   noErrors();
 });
+
+test('network view: map, peers toggle, keyboard opens details', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.request.put('/api/v1/me/container-view', { data: { view: 'network' } });
+  await page.goto('/containers');
+  await expect(page.locator('.view-switch [aria-checked="true"]')).toHaveText('⛓ Network');
+  await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
+  const containers = page.locator('.net-map .net-container');
+  test.skip((await page.locator('.net-map').count()) === 0, 'needs a running Docker container labelled kintsugi.watch=true');
+
+  await expect(page.locator('.net-map .net-hub').first()).toBeVisible();
+  const watched = await page.locator('.net-map .net-container:not(.is-peer)').count();
+  expect(watched).toBeGreaterThan(0);
+
+  // Peers: hiding them leaves only watched containers; the choice is remembered.
+  const peers = await page.locator('.net-map .net-container.is-peer').count();
+  await page.locator('#network-peers').setChecked(false);
+  await expect(containers).toHaveCount(watched);
+  await page.reload();
+  await expect(page.locator('#network-peers')).not.toBeChecked();
+  await expect(containers).toHaveCount(watched);
+  await page.locator('#network-peers').setChecked(true);
+  await expect(containers).toHaveCount(watched + peers);
+
+  // Keyboard: focus a container node and press Enter.
+  const node = page.locator('.net-map .net-container:not(.is-peer)').first();
+  const name = (await node.getAttribute('aria-label'))!.split(':')[0];
+  await node.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#modal-title')).toHaveText(name);
+  await page.keyboard.press('Escape');
+
+  await page.request.put('/api/v1/me/container-view', { data: { view: 'list' } });
+  noErrors();
+});

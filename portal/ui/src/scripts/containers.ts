@@ -16,14 +16,16 @@ import {
   type WorkloadsReport,
 } from '../lib/workloads';
 import { grafanaLink, muted, renderList } from './views/list';
+import { renderNetwork, saveShowPeers, savedShowPeers } from './views/network';
 import { renderTiles, saveGrouping, savedGrouping, type TileGrouping } from './views/tile';
 
 const REFRESH_MS = 15_000;
-const AVAILABLE_VIEWS: ContainerView[] = ['list', 'tile'];
+const AVAILABLE_VIEWS: ContainerView[] = ['list', 'tile', 'network'];
 
 let report: WorkloadsReport | null = null;
 let view: ContainerView = 'list';
 let grouping: TileGrouping = savedGrouping();
+let showPeers = savedShowPeers();
 /** The details modal, while open, so refreshes can update it. */
 let details: { id: string; modal: InfoModal } | null = null;
 
@@ -207,6 +209,8 @@ function render(): void {
     setHtml(target, html`<p class="muted view-empty">No watched containers in ${environmentName(env)}. ${r.workloads.length} in other environments: choose All Envs to see them.</p>`);
   } else if (view === 'tile') {
     renderTiles(target, shown, r, grouping);
+  } else if (view === 'network') {
+    renderNetwork(target, shown, r, showPeers);
   } else {
     renderList(target, shown, r);
   }
@@ -215,8 +219,15 @@ function render(): void {
 
 function bindEvents(): void {
   $('workload-view').addEventListener('click', (e) => {
-    const el = (e.target as Element).closest<HTMLElement>('[data-details]');
+    const el = (e.target as Element).closest<HTMLElement | SVGElement>('[data-details]');
     if (el?.dataset.details) openDetails(el.dataset.details);
+  });
+  // Network map nodes are focusable <g role="button">: open them with Enter or Space too.
+  $('workload-view').addEventListener('keydown', (e) => {
+    const el = (e.target as Element).closest<SVGElement>('g[data-details]');
+    if (!el?.dataset.details || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    openDetails(el.dataset.details);
   });
   // The modal body is replaced on refresh, so listen on the dialog itself.
   $('kintsugi-modal').addEventListener('click', (e) => {
@@ -235,6 +246,13 @@ function bindEvents(): void {
       saveContainerView(next);
     })
   );
+  const peersBox = $<HTMLInputElement>('network-peers');
+  peersBox.checked = showPeers;
+  peersBox.addEventListener('change', () => {
+    showPeers = peersBox.checked;
+    saveShowPeers(showPeers);
+    render();
+  });
   const groupSelect = $<HTMLSelectElement>('tile-grouping');
   groupSelect.value = grouping;
   groupSelect.addEventListener('change', () => {
