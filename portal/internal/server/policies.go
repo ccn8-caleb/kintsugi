@@ -20,6 +20,7 @@ import (
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/templates"
 )
 
 const maxDryRunFindings = 200
@@ -440,5 +441,60 @@ func (s *Server) handlePolicyChangeLand(w http.ResponseWriter, r *http.Request) 
 		"path":           path,
 		"content":        content,
 		"delete":         file.Delete,
+	})
+}
+
+const maxCheckBytes = 2 << 20
+
+// handlePolicyCheck evaluates one file (as edited, unsaved changes included)
+// against the repository's rules, for editors to show findings in place.
+// Kubernetes YAML and Terraform are checked; other files get no findings.
+func (s *Server) handlePolicyCheck(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxCheckBytes)
+	var req struct {
+		Path        string `json:"path"`
+		Content     string `json:"content"`
+		Environment string `json:"environment"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload (files up to 2 MiB)")
+		return
+	}
+	if err := templates.CheckPath(req.Path); err != nil {
+		writeError(w, http.StatusBadRequest, "path "+err.Error())
+		return
+	}
+	env := req.Environment
+	if env == "" || env == allEnvironments {
+		envs, _ := s.environments(r.Context())
+		if env = envs.HostDefault; env == "" {
+			env = "development"
+		}
+	}
+	k8s, tf := map[string]string{}, map[string]string{}
+	switch {
+	case strings.HasPrefix(req.Path, audit.PoliciesDir+"/"):
+		// Rule files are checked by their schema, not by the rules.
+	case strings.HasSuffix(req.Path, ".tf"):
+		tf[req.Path] = req.Content
+	case strings.HasSuffix(req.Path, ".yaml") || strings.HasSuffix(req.Path, ".yml"):
+		k8s[req.Path] = req.Content
+	}
+	loaded := s.policyRules()
+	report := audit.ScanFiles(r.Context(), k8s, tf, env, loaded.Rules)
+	failing := []db.PolicyFindingInput{}
+	for _, f := range report.Findings {
+		if f.Status != audit.StatusPass {
+			failing = append(failing, f)
+		}
+	}
+	severity := map[string]string{}
+	for _, rule := range loaded.Rules {
+		severity[rule.ID] = rule.Severity
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"environment": env, "checked": len(report.Findings) > 0 || len(k8s)+len(tf) > 0,
+		"findings": failing, "passed": len(report.Findings) - len(failing),
+		"warnings": report.Warnings, "ruleProblems": loaded.Problems, "severity": severity,
 	})
 }

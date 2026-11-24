@@ -5,6 +5,7 @@ Lets the Kintsugi portal hand work to VSCode, and brings the portal into VSCode:
 - **Run a CLI command** (`Run in VSCode` in the command drawer). VSCode asks before running anything.
 - **Write a template's generated files, or an approved policy change, into your repository** (`Open in VSCode` in the portal). You review every file first.
 - **Insert a block at the cursor** (*Kintsugi: Insert block…*, the editor's context menu, or the ⤵ button on a block in the sidebar): answer the block's parameters and the portal's rendering is inserted, indented to the cursor. The message says where the block normally goes (for example *under metadata.labels*).
+- **Policy problems in the editor**: open or save a Kubernetes YAML or Terraform file and the portal checks it against the repository's policy rules (`.kintsugi/policies`, the same rules audit scans use, for your host-default environment). Violations show as errors, drift as warnings, `info` rules as information, on the line of the labels or tags. *Kintsugi: Check this file against policy rules* runs it on demand. The file's text is sent to your portal (`kintsugi.portalUrl`) for this; turn it off with `kintsugi.checkPolicies`.
 - **Kintsugi sidebar** (Activity Bar): the portal's templates, blocks (by category) and policy rules with their review state. Clicking a rule opens its `.kintsugi/policies` file; templates and blocks open in the portal.
 
 ## Install
@@ -13,7 +14,7 @@ Lets the Kintsugi portal hand work to VSCode, and brings the portal into VSCode:
 cd tools/vscode-bridge
 npm ci
 npm run package                                  # builds kintsugi-bridge-<version>.vsix
-code --install-extension kintsugi-bridge-0.4.0.vsix
+code --install-extension kintsugi-bridge-0.5.0.vsix
 ```
 
 Over **Remote-SSH**, run `code --install-extension` in a terminal of the remote window (or use *Extensions › … › Install from VSIX* there). The extension runs on the machine your workspace is on, so it writes into the remote checkout and reaches the portal from there.
@@ -29,6 +30,7 @@ Links from the portal (`Open in VSCode`) don't need a sign-in: they carry their 
 | Setting | Default | |
 |---|---|---|
 | `kintsugi.portalUrl` | `http://localhost:9500` | The portal, as seen from the workspace's machine. Files are only ever fetched from here. |
+| `kintsugi.checkPolicies` | `true` | Check open manifests and Terraform against the policy rules on open and save (needs sign-in). |
 | `kintsugi.repoRoot` | *(empty)* | Workspace folder to write into (name or absolute path). Empty: the only open folder, or you're asked. |
 
 ## Writing generated files

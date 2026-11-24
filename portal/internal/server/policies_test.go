@@ -230,3 +230,24 @@ func TestPolicyChangeLanding(t *testing.T) {
 		t.Errorf("template generations list shows policy changes: %s", list.Raw)
 	}
 }
+
+func TestPolicyCheckFile(t *testing.T) {
+	env := newTestEnv(t)
+	viewer := roleClient(t, env, roleViewer)
+	manifest := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n  labels:\n    app.kubernetes.io/part-of: shop\n"
+	r := viewer.do("POST", "/api/v1/policies/check", map[string]any{"path": "gitops/apps/api.yaml", "content": manifest})
+	expectStatus(t, "check", r, http.StatusOK)
+	findings := r.Body["findings"].([]any)
+	if len(findings) != 1 {
+		t.Fatalf("findings = %s", r.Raw)
+	}
+	f := findings[0].(map[string]any)
+	if f["ruleId"] != "k8s-workload-labels" || f["details"].(map[string]any)["line"] != float64(5) || r.Body["severity"].(map[string]any)["k8s-workload-labels"] != "warn" {
+		t.Errorf("finding = %v", f)
+	}
+	ok := viewer.do("POST", "/api/v1/policies/check", map[string]any{"path": "README.md", "content": "# hi"})
+	if n := len(ok.Body["findings"].([]any)); n != 0 || ok.Body["checked"] != false {
+		t.Errorf("non-policy file = %s", ok.Raw)
+	}
+	expectStatus(t, "bad path", viewer.do("POST", "/api/v1/policies/check", map[string]any{"path": "../etc/passwd", "content": ""}), http.StatusBadRequest)
+}

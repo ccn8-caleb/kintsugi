@@ -100,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
 	mux.HandleFunc("GET /api/v1/policies", s.requireRole(roleViewer, s.handleListPolicies))
 	mux.HandleFunc("POST /api/v1/policies/dry-run", s.requireRole(roleViewer, s.handlePolicyDryRun))
+	mux.HandleFunc("POST /api/v1/policies/check", s.requireRole(roleViewer, s.handlePolicyCheck))
 	mux.HandleFunc("POST /api/v1/policy-changes", s.requireRole(roleOperator, s.handleCreatePolicyChange))
 	mux.HandleFunc("PUT /api/v1/policy-changes/{id}", s.requireRole(roleOperator, s.handleUpdatePolicyChange))
 	mux.HandleFunc("POST /api/v1/policy-changes/{id}/submit", s.requireRole(roleOperator, s.policyTransition("submit")))
