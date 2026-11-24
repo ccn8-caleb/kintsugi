@@ -2,6 +2,7 @@
 import { fetchMe, fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
 import { fetchDashboard, openDashboardSettings, renderSummaryCards, type Dashboard } from '../lib/dashboard';
 import { showCommandDrawer } from '../lib/drawer';
+import { environmentName } from '../lib/environments';
 import { html, setHtml } from '../lib/html';
 import {
   alignmentTone,
@@ -80,7 +81,8 @@ function render(): void {
 
   // Watched containers: one icon each, or a summary plus only the ones needing attention.
   const watch = data.dockerWatch;
-  const containers = byContainerUrgency(watch?.containers ?? []);
+  const allContainers = watch?.containers ?? [];
+  const containers = byContainerUrgency(allContainers.filter((c) => matchesEnv(c, env)));
   setHtml(byId('docker-daemon-status'), watch ? pill(daemonLabel(watch), daemonTone(watch.daemon)) : '');
   const grid = byId('watched-containers-grid');
   const summary = byId('watched-containers-summary');
@@ -89,8 +91,10 @@ function render(): void {
   summary.textContent = collapsed ? containerSummary(containers) : '';
   if (watch && watch.daemon.state !== 'connected') {
     setHtml(grid, html`<p class="muted">Docker ${watch.daemon.state}: ${watch.daemon.message}</p>`);
-  } else if (containers.length === 0) {
+  } else if (allContainers.length === 0) {
     setHtml(grid, html`<p class="muted">No containers labelled <code>kintsugi.watch=true</code>.</p>`);
+  } else if (containers.length === 0) {
+    setHtml(grid, html`<p class="muted">No watched containers in ${environmentName(env)}.</p>`);
   } else {
     setHtml(grid, (collapsed ? containers.filter((c) => containerTone(c) !== 'ok') : containers).map(containerIcon));
   }

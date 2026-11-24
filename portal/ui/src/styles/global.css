@@ -631,6 +631,26 @@ textarea.mono {
   border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
+/* ---------- Environment tag (colour from Settings → Environments) ---------- */
+.env-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.env-tag::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--env);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--env) 40%, transparent);
+}
+
 /* ---------- Overview Platform Container Icons ---------- */
 /* Fill = state tone, ring = healthcheck, hollow = stopped. Spec: docs/visual-expectations.md §4.4. */
 .container-icons {

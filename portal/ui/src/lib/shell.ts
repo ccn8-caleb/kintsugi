@@ -3,6 +3,7 @@
 // scripts only render their own content.
 import { fetchMe, fetchOverview, type Operator } from './api';
 import { bindCommandDrawer, showCommandDrawer } from './drawer';
+import { fetchEnvironments, saveSelectedEnvironment, savedEnvironment } from './environments';
 import { openRepoSettingsModal } from './modal';
 import { bindThemeToggle } from './theme';
 import { buildVscodeFileUri, getHostOS, getRepoRoot } from './vscode';
@@ -13,6 +14,7 @@ export function initShell(): void {
   bindThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
   bindCommandDrawer();
   bindRepoControls();
+  bindEnvironmentFilter();
   bindMobileNav();
   bindMobileDock();
 
@@ -41,6 +43,23 @@ function renderIdentity(me: Operator): void {
     twoFaBadge.textContent = me.twoFaEnforced ? '2FA Enforced' : '2FA Off (Dev Bypass)';
     twoFaBadge.classList.toggle('badge-2fa-off', !me.twoFaEnforced);
   }
+}
+
+/**
+ * Fills the header environment filter from Settings and restores the last choice.
+ * Pages re-render on its "change" event (onViewChange), which fires once loaded.
+ */
+function bindEnvironmentFilter(): void {
+  const select = byId<HTMLSelectElement>('env-filter');
+  if (!select) return;
+  select.addEventListener('change', () => saveSelectedEnvironment(select.value));
+  fetchEnvironments().then((settings) => {
+    if (!settings) return;
+    for (const env of settings.environments) select.add(new Option(env.name, env.slug));
+    const saved = savedEnvironment();
+    select.value = settings.environments.some((e) => e.slug === saved) ? saved : 'all';
+    select.dispatchEvent(new Event('change'));
+  });
 }
 
 /** Header Local Path button; the pop-up sets the repo root and host OS used in vscode:// links. */
