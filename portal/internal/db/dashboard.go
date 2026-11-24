@@ -105,3 +105,22 @@ func (s *Store) PortalCounts(ctx context.Context) (PortalCounts, error) {
 	}
 	return c, nil
 }
+
+// ContainerView returns the user's Platform Containers view, or "" for the default.
+func (s *Store) ContainerView(ctx context.Context, userID string) (string, error) {
+	var view *string
+	err := s.pool.QueryRow(ctx, `SELECT container_view FROM user_preferences WHERE user_id = $1`, userID).Scan(&view)
+	if errors.Is(err, pgx.ErrNoRows) || view == nil {
+		return "", nil
+	}
+	return *view, err
+}
+
+// SetContainerView saves the user's Platform Containers view.
+func (s *Store) SetContainerView(ctx context.Context, userID, view string) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO user_preferences (user_id, container_view) VALUES ($1, $2)
+		ON CONFLICT (user_id) DO UPDATE SET container_view = EXCLUDED.container_view, updated_at = NOW()`,
+		userID, view)
+	return err
+}

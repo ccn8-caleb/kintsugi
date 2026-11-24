@@ -81,6 +81,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
 	mux.HandleFunc("POST /api/v1/secrets/rotate", s.requireRole(roleOperator, s.handleRotateSecret))
 	mux.HandleFunc("GET /api/v1/containers", s.requireRole(roleViewer, s.handleContainers))
+	mux.HandleFunc("GET /api/v1/workloads", s.requireRole(roleViewer, s.handleWorkloads))
+	mux.HandleFunc("PUT /api/v1/me/container-view", s.requireRole(roleViewer, s.handleSetContainerView))
 	mux.HandleFunc("GET /api/v1/dashboard", s.requireRole(roleViewer, s.handleDashboard))
 	mux.HandleFunc("PUT /api/v1/me/dashboard", s.requireRole(roleViewer, s.handleSetDashboardCards))
 	mux.HandleFunc("PUT /api/v1/settings/branding", s.requireRole(roleAdmin, s.handleSetBranding))

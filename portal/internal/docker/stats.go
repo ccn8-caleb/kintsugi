@@ -139,16 +139,28 @@ type Sampler struct {
 	client   *Client
 	interval time.Duration
 
-	mu     sync.Mutex
-	prev   map[string]counters
-	latest map[string]ContainerStats
-	err    error
-	at     time.Time
+	mu      sync.Mutex
+	prev    map[string]counters
+	latest  map[string]ContainerStats
+	history map[string][]StatsPoint
+	err     error
+	at      time.Time
+}
+
+// HistoryLength is how many samples History keeps per container
+// (40 × the 15-second interval = the last 10 minutes).
+const HistoryLength = 40
+
+// StatsPoint is one sample, for sparklines.
+type StatsPoint struct {
+	At          time.Time `json:"at"`
+	CPUPercent  float64   `json:"cpuPercent"`
+	MemoryBytes int64     `json:"memoryBytes"`
 }
 
 // NewSampler creates a sampler; call Run to start it.
 func (c *Client) NewSampler(interval time.Duration) *Sampler {
-	s := &Sampler{client: c, interval: interval, prev: map[string]counters{}, latest: map[string]ContainerStats{}}
+	s := &Sampler{client: c, interval: interval, prev: map[string]counters{}, latest: map[string]ContainerStats{}, history: map[string][]StatsPoint{}}
 	c.sampler = s
 	return s
 }
@@ -221,7 +233,29 @@ func (s *Sampler) SampleOnce(ctx context.Context) {
 	}
 	s.mu.Lock()
 	s.latest, s.prev, s.err, s.at = latest, prev, nil, time.Now()
+	s.history = appendHistory(s.history, latest)
 	s.mu.Unlock()
+}
+
+// appendHistory adds this round's samples, keeps the last HistoryLength per
+// container, and forgets containers that were not sampled (stopped or gone).
+func appendHistory(history map[string][]StatsPoint, latest map[string]ContainerStats) map[string][]StatsPoint {
+	next := make(map[string][]StatsPoint, len(latest))
+	for id, st := range latest {
+		points := append(history[id], StatsPoint{At: st.SampledAt, CPUPercent: st.CPUPercent, MemoryBytes: st.MemoryBytes})
+		if len(points) > HistoryLength {
+			points = append([]StatsPoint(nil), points[len(points)-HistoryLength:]...)
+		}
+		next[id] = points
+	}
+	return next
+}
+
+// History returns recent samples for a container (oldest first; nil if none).
+func (s *Sampler) History(id string) []StatsPoint {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]StatsPoint(nil), s.history[id]...)
 }
 
 // Latest returns the most recent stats keyed by short container ID, sorted

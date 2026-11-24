@@ -142,10 +142,15 @@ func (s *Server) environments(ctx context.Context) (EnvironmentSettings, error) 
 // containerEnvironment resolves a watched container's environment:
 // kintsugi.env label, then its Compose project's mapping, then the host default.
 func (e EnvironmentSettings) containerEnvironment(c docker.WatchedContainer) string {
-	if slug := c.Labels[envLabel]; e.has(slug) {
+	return e.resolve(c.Labels, c.ComposeProject)
+}
+
+// resolve is containerEnvironment for any Docker workload (watched or not).
+func (e EnvironmentSettings) resolve(labels map[string]string, composeProject string) string {
+	if slug := labels[envLabel]; e.has(slug) {
 		return slug
 	}
-	if slug, ok := e.ComposeProjects[c.ComposeProject]; ok && c.ComposeProject != "" {
+	if slug, ok := e.ComposeProjects[composeProject]; ok && composeProject != "" {
 		return slug
 	}
 	return e.HostDefault

@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -206,5 +207,22 @@ func TestHostInfoAndDiskUsage(t *testing.T) {
 	c.DiskUsage(context.Background())
 	if hits.Load() != 2 {
 		t.Errorf("daemon queried %d times; info and df should be cached", hits.Load())
+	}
+}
+
+func TestToContainerNetworksAndMounts(t *testing.T) {
+	var a apiContainer
+	raw := `{"Id":"0123456789abcdef","Names":["/traefik"],"HostConfig":{"NetworkMode":"proxy"},
+		"NetworkSettings":{"Networks":{"proxy":{},"monitoring":{}}},
+		"Mounts":[{"Type":"bind","Source":"/var/run/docker.sock","Destination":"/var/run/docker.sock","RW":false}]}`
+	if err := json.Unmarshal([]byte(raw), &a); err != nil {
+		t.Fatal(err)
+	}
+	c := toContainer(a)
+	if c.NetworkMode != "proxy" || len(c.Networks) != 2 || c.Networks[0] != "monitoring" {
+		t.Errorf("networks = %v, mode %q", c.Networks, c.NetworkMode)
+	}
+	if len(c.Mounts) != 1 || c.Mounts[0].Source != "/var/run/docker.sock" || c.Mounts[0].RW {
+		t.Errorf("mounts = %+v", c.Mounts)
 	}
 }
