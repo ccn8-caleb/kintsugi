@@ -4,6 +4,8 @@ import { signIn, watchForErrors } from './helpers';
 test('platform containers: compact table, details modal, Grafana links', async ({ page }) => {
   const noErrors = watchForErrors(page);
   await signIn(page);
+  // Start from the list view (the choice is per user and the database is shared between runs).
+  await page.request.put('/api/v1/me/container-view', { data: { view: 'list' } });
   await page.goto('/containers');
   await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
   await expect(page.locator('table th')).toHaveText(['Container', 'Image', 'State', 'CPU', 'Memory', 'Actions']);
@@ -48,7 +50,7 @@ test('platform containers: compact table, details modal, Grafana links', async (
   await expect(page.locator('#connect-panel')).toBeHidden();
 
   // The Details button opens it again; Escape closes it.
-  await page.locator(`#containers-detail-tbody button.btn-ceramic[data-details="${name}"]`).click();
+  await page.locator('#containers-detail-tbody tr', { hasText: name }).locator('button.btn-ceramic[data-details]').click();
   await expect(modal).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toBeHidden();
@@ -104,11 +106,46 @@ test('environment filter: options from settings, remembered, filters containers'
 
   await filter.selectOption('staging');
   await expect(rows).toHaveCount(0);
-  await expect(page.locator('#containers-detail-tbody')).toContainText('No watched containers in Staging');
+  await expect(page.locator('#workload-view .view-empty')).toContainText('No watched containers in Staging');
 
   await page.reload();
   await expect(filter).toHaveValue('staging');
   await filter.selectOption('all'); // leave the shared browser state clean
   await expect(rows.first()).toBeVisible();
+  noErrors();
+});
+
+test('container views: tiles grouped with sparklines, remembered per user', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.request.put('/api/v1/me/container-view', { data: { view: 'list' } });
+  await page.goto('/containers');
+  await expect(page.locator('.view-switch [aria-checked="true"]')).toHaveText('☰ List');
+  await expect(page.locator('#docker-daemon-status .pill')).toBeVisible();
+  test.skip((await page.locator('#containers-detail-tbody .link-button').count()) === 0, 'needs a running Docker container labelled kintsugi.watch=true');
+
+  await page.click('.view-switch [data-view="tile"]');
+  await expect(page.locator('.workload-tile').first()).toBeVisible();
+  await expect(page.locator('[data-for-view="tile"]')).toBeVisible();
+  const groups = await page.locator('.tile-group-head').count();
+  await page.selectOption('#tile-grouping', 'tier');
+  await expect(page.locator('.tile-group').first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/screens/containers-tiles.png', fullPage: true });
+  expect(groups).toBeGreaterThan(0);
+
+  // Remembered after a reload; a tile opens the same Details modal.
+  await page.reload();
+  await expect(page.locator('.view-switch [aria-checked="true"]')).toHaveText('▦ Tiles');
+  await expect(page.locator('#tile-grouping')).toHaveValue('tier');
+  const first = page.locator('.workload-tile .link-button').first();
+  const name = (await first.textContent())!.trim();
+  await first.click();
+  await expect(page.locator('#modal-title')).toHaveText(name);
+  await expect(page.locator('#kintsugi-modal .detail-section h4', { hasText: 'Network & access' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.selectOption('#tile-grouping', 'group');
+  await page.click('.view-switch [data-view="list"]');
+  await expect(page.locator('table')).toBeVisible();
   noErrors();
 });

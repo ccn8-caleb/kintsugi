@@ -121,7 +121,7 @@ func fromContainer(c docker.Container, in DockerInput) Workload {
 			CPUPercent: st.CPUPercent, MemoryBytes: st.MemoryBytes, MemoryLimitBytes: st.MemoryLimitBytes,
 			NetRxPerSec: st.NetRxPerSec, NetTxPerSec: st.NetTxPerSec,
 			DiskReadPerSec: st.DiskReadPerSec, DiskWritePerSec: st.DiskWritePerSec,
-			PIDs: st.PIDs, SampledAt: st.SampledAt, History: []Point{},
+			PIDs: st.PIDs, SampledAt: st.SampledAt, Partial: st.Partial, History: []Point{},
 		}
 		if in.History != nil {
 			for _, p := range in.History(c.ID) {

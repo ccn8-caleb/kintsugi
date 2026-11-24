@@ -242,15 +242,6 @@ export function fetchAuditLog(env: string, before?: string | null, limit = 50): 
   return getJSON<AuditLogPage>(`/api/v1/audit/log?${params}`);
 }
 
-export interface ContainersReport extends DockerWatchReport {
-  /** Grafana's per-container dashboard (from GRAFANA_URL); see grafanaContainerLink. */
-  grafanaDashboardUrl: string;
-}
-
-export function fetchContainers(): Promise<ContainersReport | null> {
-  return getJSON<ContainersReport>('/api/v1/containers');
-}
-
 /** grafanaContainerLink opens the container dashboard filtered to one container. */
 export function grafanaContainerLink(dashboardUrl: string, containerName: string): string {
   return `${dashboardUrl}?${new URLSearchParams({ 'var-container': containerName })}`;
@@ -285,15 +276,4 @@ export function formatBytes(n: number): string {
     i++;
   }
   return `${i === 0 || v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
-}
-
-export function formatPorts(ports?: PortMapping[]): string {
-  if (!ports || ports.length === 0) return 'no exposed ports';
-  return ports
-    .map((p) =>
-      p.publicPort
-        ? `${p.ip ? `${p.ip}:` : ''}${p.publicPort}→${p.privatePort}/${p.type}`
-        : `${p.privatePort}/${p.type}`
-    )
-    .join(', ');
 }

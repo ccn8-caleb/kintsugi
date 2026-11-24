@@ -70,7 +70,9 @@ type Resources struct {
 	DiskWritePerSec  float64   `json:"diskWritePerSec"`
 	PIDs             int       `json:"pids"`
 	SampledAt        time.Time `json:"sampledAt"`
-	History          []Point   `json:"history"`
+	// Partial: only one sample so far, so CPU and rates are not known yet.
+	Partial bool    `json:"partial"`
+	History []Point `json:"history"`
 }
 
 type Point struct {

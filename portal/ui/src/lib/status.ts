@@ -43,7 +43,7 @@ export function containerShortLabel(c: Pick<WatchedContainer, 'state' | 'health'
   return c.state;
 }
 
-export const daemonTone = (d: DaemonStatus): Tone => (d.state === 'connected' ? 'ok' : 'fail');
+export const daemonTone = (d: Pick<DaemonStatus, 'state'> | { state: string }): Tone => (d.state === 'connected' ? 'ok' : 'fail');
 
 /** Badge text for the Docker daemon, e.g. "3 watched of 12" or "unreachable". */
 export function daemonLabel(r: { daemon: DaemonStatus; totalScanned: number; containers: unknown[] }): string {
