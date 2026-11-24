@@ -1,9 +1,10 @@
-# Kintsugi Portal Bridge (VSCode extension)
+# Kintsugi (VSCode extension)
 
-Lets the Kintsugi portal hand work to VSCode:
+Lets the Kintsugi portal hand work to VSCode, and brings the portal into VSCode:
 
 - **Run a CLI command** (`Run in VSCode` in the command drawer). VSCode asks before running anything.
-- **Write a template's generated files into your repository** (`Open in VSCode` on a template's Use page). You review every file first.
+- **Write a template's generated files, or an approved policy change, into your repository** (`Open in VSCode` in the portal). You review every file first.
+- **Kintsugi sidebar** (Activity Bar): the portal's templates, blocks (by category) and policy rules with their review state. Clicking a rule opens its `.kintsugi/policies` file; templates and blocks open in the portal.
 
 ## Install
 
@@ -11,10 +12,16 @@ Lets the Kintsugi portal hand work to VSCode:
 cd tools/vscode-bridge
 npm ci
 npm run package                                  # builds kintsugi-bridge-<version>.vsix
-code --install-extension kintsugi-bridge-0.3.0.vsix
+code --install-extension kintsugi-bridge-0.4.0.vsix
 ```
 
 Over **Remote-SSH**, run `code --install-extension` in a terminal of the remote window (or use *Extensions › … › Install from VSIX* there). The extension runs on the machine your workspace is on, so it writes into the remote checkout and reaches the portal from there.
+
+## Signing in
+
+The sidebar calls the portal as you. In the portal, open **Settings → Access tokens**, create a token, then run **Kintsugi: Sign in** (or use the button in the sidebar) and paste it. The token is checked against the portal, then kept in VSCode's secret storage (your OS keychain), never in settings. It carries your role; it can't manage users or tokens. **Kintsugi: Sign out** forgets it; revoke it in the portal when a machine is retired.
+
+Links from the portal (`Open in VSCode`) don't need a sign-in: they carry their own one-time token.
 
 ## Settings
 
