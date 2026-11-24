@@ -31,7 +31,7 @@ cd ../../portal && docker compose --profile container up -d --force-recreate por
 3. Enables KV v2 at `secret/`.
 4. Writes the `kintsugi-portal` policy: `list` and `read` on `secret/metadata/kintsugi/*` only, so the portal can describe secrets but **can't read a value** (it gets 403).
 5. Issues the portal's token (periodic, one year, no default policy) to `secrets/portal-token`, or renews the existing one.
-6. With `-seed`: writes random development values under `secret/kintsugi/portal/…`, `…/monitoring/…` and one undeclared `…/legacy/OLD_WEBHOOK_TOKEN`, so the page shows matched, missing and not-declared items. Existing secrets are left alone.
+6. With `-seed`: writes random placeholder values for every secret the repository declares, under `secret/kintsugi/portal/…` and `…/monitoring/…`. Existing secrets are left alone, so real values you've stored are never overwritten.
 7. With `-portal-env <file>`: sets `SECRETS_BACKEND=openbao`, `SECRETS_PREFIX=kintsugi`, `OPENBAO_ADDR=http://openbao:8200`, `OPENBAO_MOUNT` and `OPENBAO_TOKEN` in that (gitignored) env file, replacing earlier values.
 
 Nothing secret is printed. For `npm run dev` the tool prints the variables to export, with `OPENBAO_TOKEN_FILE` pointing at `secrets/portal-token`.
