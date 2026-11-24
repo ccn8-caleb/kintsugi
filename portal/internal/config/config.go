@@ -165,7 +165,7 @@ func Load(logger *slog.Logger) (Config, error) {
 	cfg.AdminPassword = s.get("ADMIN_PASSWORD", devAdminPassword)
 	cfg.AdminTOTPSecret = s.get("ADMIN_TOTP_SECRET", devAdminTOTPSecret)
 	cfg.CLIToken = s.get("CLI_API_TOKEN", devCLIToken)
-	cfg.DatabaseURL = s.get("DATABASE_URL", devDatabaseURL)
+	cfg.DatabaseURL = s.get("DATABASE_URL", devDatabaseDefault())
 	cfg.PublicURL = strings.TrimRight(s.get("PUBLIC_URL", "http://localhost:"+cfg.Port), "/")
 	if len(s.missing) > 0 {
 		return Config{}, fmt.Errorf("required settings are not set: %s (set them, or set KINTSUGI_DEV_MODE=true to use local dev defaults)",
@@ -270,6 +270,15 @@ func (l *secretLoader) get(key, devDefault string) string {
 	}
 	l.logger.Warn("using insecure local dev default", "var", key)
 	return devDefault
+}
+
+// devDatabaseDefault is dev mode's DATABASE_URL: the local Compose database,
+// with POSTGRES_PASSWORD (from portal/.env, exported by npm run dev) when set.
+func devDatabaseDefault() string {
+	if pw := os.Getenv("POSTGRES_PASSWORD"); pw != "" {
+		return "postgres://kintsugi:" + url.QueryEscape(pw) + "@localhost:5432/kintsugi_portal?sslmode=disable"
+	}
+	return devDatabaseURL
 }
 
 func envOrDefault(key, fallback string) string {

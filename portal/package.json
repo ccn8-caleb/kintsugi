@@ -6,6 +6,6 @@
     "dev": "npm run db && npm run ui:build && npm run server:dev",
     "db": "docker compose up -d --wait postgres",
     "ui:build": "([ -d ui/node_modules ] || npm --prefix ui ci) && npm --prefix ui run build",
-    "server:dev": "echo \"Portal: http://localhost:${PORT:-9500}  (admin@kintsugi.local / kintsugi-dev / code 000000; localhost only)\" && KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server"
+    "server:dev": "echo \"Portal: http://localhost:${PORT:-9500}  (admin@kintsugi.local / kintsugi-dev / code 000000; localhost only)\" && POSTGRES_PASSWORD=\"${POSTGRES_PASSWORD:-$(sed -n 's/^POSTGRES_PASSWORD=//p' .env 2>/dev/null)}\" KINTSUGI_DEV_MODE=true DEV_BYPASS_2FA=true go run ./cmd/server"
   }
 }

@@ -11,7 +11,7 @@ cp .env.example .env    # once: set POSTGRES_PASSWORD (see below)
 npm run dev
 ```
 
-Compose takes the local database's password from `portal/.env` (gitignored), never from `docker-compose.yml`. Dev mode's default `DATABASE_URL` expects `localdevpassword`; with any other password, also set `DATABASE_URL` to match. The password is fixed when the database volume is first created (see the note in `.env.example` to change it later).
+Compose takes the local database's password from `portal/.env` (gitignored), never from `docker-compose.yml`. `npm run dev` and the browser tests read it from there too (dev mode builds its default `DATABASE_URL` from `POSTGRES_PASSWORD`), so it is set in one place. Generate one with `openssl rand -hex 24`. The password is fixed when the database volume is first created (see the note in `.env.example` to change it later).
 
 This starts Postgres (`docker compose`), builds the UI, and runs the server in **dev mode** at <http://localhost:9500>. Sign in as `admin@kintsugi.local`, password `kintsugi-dev`, code `000000`. The steps are also separate scripts in [`package.json`](./package.json) (no dependencies to install):
 
@@ -48,7 +48,7 @@ Sign-in, roles, and Authentik / Microsoft 365 setup: [`../docs/authentication.md
 # One-time: a separate database for integration tests (its schema is wiped on every run)
 docker exec kintsugi-postgres createdb -U kintsugi kintsugi_test
 
-KINTSUGI_TEST_DATABASE_URL='postgres://kintsugi:localdevpassword@localhost:5432/kintsugi_test?sslmode=disable' \
+KINTSUGI_TEST_DATABASE_URL="postgres://kintsugi:$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)@localhost:5432/kintsugi_test?sslmode=disable" \
   go test ./...
 
 npm --prefix ui test         # front-end unit tests (Vitest)
