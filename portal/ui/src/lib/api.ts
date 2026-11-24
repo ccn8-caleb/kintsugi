@@ -157,14 +157,25 @@ export interface AuditRun {
   createdAt: string;
 }
 
+/** A rule from the repository (.kintsugi/policies/<id>.yaml). */
 export interface PolicyRule {
   id: string;
-  scope: string;
+  description: string;
+  scope: 'terraform_tag' | 'k8s_label' | 'docker_label' | 'fleet_alignment';
   environment: string;
   severity: 'info' | 'warn' | 'block';
-  description: string;
-  requiredKeys: string[];
   enabled: boolean;
+  match: { kinds?: string[]; names?: string[]; namespaces?: string[] };
+  require: { key: string; oneOf?: string[]; pattern?: string }[];
+  revision?: string;
+  file?: string;
+}
+
+/** A key whose value breaks a rule's constraint (finding details.invalid). */
+export interface InvalidValue {
+  key: string;
+  value: string;
+  expected: string;
 }
 
 /** Current compliance state: the latest run per source and environment. */
@@ -173,6 +184,8 @@ export interface AuditFindingsResponse {
   counts: ComplianceCounts;
   findings: PolicyFinding[];
   rules: PolicyRule[];
+  /** Rule files that could not be loaded, and why. */
+  ruleProblems: string[];
 }
 
 export interface AuditLogPage {

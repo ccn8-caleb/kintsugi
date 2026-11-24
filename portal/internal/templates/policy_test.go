@@ -10,8 +10,8 @@ import (
 
 // The policy rules seeded by migration 002.
 var seededRules = []audit.Rule{
-	{ID: "tf-required-tags", Scope: audit.ScopeTerraformTag, Environment: "all", Severity: "block", RequiredKeys: []string{"env", "owner", "managed-by"}, Enabled: true},
-	{ID: "k8s-workload-labels", Scope: audit.ScopeK8sLabel, Environment: "all", Severity: "warn", RequiredKeys: []string{"app.kubernetes.io/part-of", "kintsugi.tier"}, Enabled: true},
+	{ID: "tf-required-tags", Scope: audit.ScopeTerraformTag, Environment: "all", Severity: "block", Require: audit.Keys("env", "owner", "managed-by"), Enabled: true},
+	{ID: "k8s-workload-labels", Scope: audit.ScopeK8sLabel, Environment: "all", Severity: "warn", Require: audit.Keys("app.kubernetes.io/part-of", "kintsugi.tier"), Enabled: true},
 }
 
 // TestStarterOutputMeetsPolicy: what the starter blocks generate passes the

@@ -62,14 +62,21 @@ func (s *scanner) checkKubernetes(dir string, rules []Rule) {
 				continue
 			}
 			s.k8sChecked++
-			for _, rule := range rules {
-				have := map[string]bool{}
-				for k := range obj.Metadata.Labels {
-					have[k] = true
+			labels := func(k string) Value {
+				v, ok := obj.Metadata.Labels[k]
+				text := ""
+				if v != nil {
+					text = fmt.Sprint(v)
 				}
-				missing := missingKeys(rule.RequiredKeys, have)
+				return Value{Present: ok, Known: true, Text: text}
+			}
+			for _, rule := range rules {
+				if !rule.matches(obj.Kind, obj.Metadata.Name, obj.Metadata.Namespace) {
+					continue
+				}
+				res := rule.check(labels)
 				status := StatusPass
-				if len(missing) > 0 {
+				if len(res.Missing) > 0 || len(res.Invalid) > 0 {
 					status = failStatus(rule)
 				}
 				s.add(db.PolicyFindingInput{
@@ -77,8 +84,8 @@ func (s *scanner) checkKubernetes(dir string, rules []Rule) {
 					ResourceKind: "gitops_manifest",
 					ResourceName: s.rel(path) + "#" + k8sObjectName(obj),
 					Status:       status,
-					MissingKeys:  missing,
-					Details:      map[string]any{"file": s.rel(path), "kind": obj.Kind, "apiVersion": obj.APIVersion},
+					MissingKeys:  res.Missing,
+					Details:      res.details(rule, map[string]any{"file": s.rel(path), "kind": obj.Kind, "apiVersion": obj.APIVersion}),
 				})
 			}
 		}

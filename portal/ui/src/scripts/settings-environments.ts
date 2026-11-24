@@ -12,7 +12,6 @@ interface Row extends Environment {
 }
 
 interface Usage {
-  policyRules: number;
   findings: number;
   fleetSnapshots: number;
   auditRuns: number;
@@ -111,7 +110,6 @@ function showProblems(list: string[]): void {
 
 function describeUsage(u: Usage): string {
   const parts: [number, string][] = [
-    [u.policyRules, 'policy rule'],
     [u.findings, 'finding'],
     [u.fleetSnapshots, 'fleet snapshot'],
     [u.auditRuns, 'audit run'],
@@ -174,7 +172,17 @@ async function save(reassign?: Record<string, string>): Promise<void> {
   const data = await res.json().catch(() => ({}));
   if (res.status === 409) {
     setStatus('');
-    askReassign((data as { inUse: Record<string, Usage> }).inUse);
+    const conflict = data as { inUse?: Record<string, Usage>; rules?: Record<string, string[]> };
+    if (conflict.rules) {
+      // Rules live in the repository: they have to change before the environment can go.
+      showProblems(
+        Object.entries(conflict.rules).map(
+          ([slug, ids]) => `${savedNames.get(slug) ?? slug} is still targeted by policy rule${ids.length === 1 ? '' : 's'} ${ids.join(', ')}. Change ${ids.length === 1 ? 'it' : 'them'} in the Policy Studio first.`
+        )
+      );
+      return;
+    }
+    askReassign(conflict.inUse ?? {});
     return;
   }
   if (!res.ok) {

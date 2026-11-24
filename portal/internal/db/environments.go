@@ -7,30 +7,29 @@ import (
 )
 
 // EnvironmentUsage counts the rows that refer to an environment slug.
+// (Policy rules live in the repository and are counted by the server.)
 type EnvironmentUsage struct {
-	PolicyRules    int `json:"policyRules"`
 	Findings       int `json:"findings"`
 	FleetSnapshots int `json:"fleetSnapshots"`
 	AuditRuns      int `json:"auditRuns"`
 }
 
 func (u EnvironmentUsage) Total() int {
-	return u.PolicyRules + u.Findings + u.FleetSnapshots + u.AuditRuns
+	return u.Findings + u.FleetSnapshots + u.AuditRuns
 }
 
 // environmentTables are the tables whose environment column holds a slug.
-var environmentTables = []string{"policy_rules", "policy_findings", "fleet_snapshots", "audit_runs"}
+var environmentTables = []string{"policy_findings", "fleet_snapshots", "audit_runs"}
 
 // EnvironmentUsage returns how many rows refer to slug.
 func (s *Store) EnvironmentUsage(ctx context.Context, slug string) (EnvironmentUsage, error) {
 	var u EnvironmentUsage
 	err := s.pool.QueryRow(ctx, `
 		SELECT
-			(SELECT COUNT(*) FROM policy_rules WHERE environment = $1),
 			(SELECT COUNT(*) FROM policy_findings WHERE environment = $1),
 			(SELECT COUNT(*) FROM fleet_snapshots WHERE environment = $1),
 			(SELECT COUNT(*) FROM audit_runs WHERE environment = $1)`, slug,
-	).Scan(&u.PolicyRules, &u.Findings, &u.FleetSnapshots, &u.AuditRuns)
+	).Scan(&u.Findings, &u.FleetSnapshots, &u.AuditRuns)
 	return u, err
 }
 

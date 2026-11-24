@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
@@ -30,6 +31,7 @@ func main() {
 	token := flag.String("token", envOr("KINTSUGI_CLI_TOKEN", "kintsugi-local-cli-token"), "CLI bearer token (the portal's CLI_API_TOKEN)")
 	noDocker := flag.Bool("no-docker", false, "Skip Docker container checks")
 	printJSON := flag.Bool("json", false, "Print the full JSON report to stdout")
+	policies := flag.String("policies", "", "Policy rules directory (default: <repo>/"+audit.PoliciesDir+")")
 	flag.Parse()
 
 	root, err := repoRoot(*repo)
@@ -44,14 +46,20 @@ func main() {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 
-	var rules struct {
-		Rules []audit.Rule `json:"rules"`
+	// Rules come from the checkout being scanned, like the portal's own scans.
+	dir := *policies
+	if dir == "" {
+		dir = filepath.Join(root, audit.PoliciesDir)
 	}
-	if err := client.call(ctx, http.MethodGet, "/api/v1/cli/policy-rules", nil, &rules); err != nil {
-		fail("could not load policy rules from %s: %v", *portalURL, err)
+	loaded := audit.LoadPolicies(os.DirFS(dir), ".")
+	if !loaded.Found {
+		fail("no policy rules: %s does not exist (rules live in %s/*.yaml)", dir, audit.PoliciesDir)
+	}
+	if len(loaded.Rules) == 0 {
+		fail("no usable policy rules in %s: %v", dir, loaded.Problems)
 	}
 
-	opts := audit.Options{RepoRoot: root, Environment: *env, Rules: rules.Rules, Source: "go-cli"}
+	opts := audit.Options{RepoRoot: root, Environment: *env, Rules: loaded.Rules, RuleProblems: loaded.Problems, Source: "go-cli"}
 	if !*noDocker {
 		opts.Containers = docker.NewClientFromEnv().List
 	}
@@ -64,7 +72,7 @@ func main() {
 		fmt.Printf("[kintsugi-audit] %s\n", report.OutputTail)
 		for _, f := range report.Findings {
 			if f.Status != audit.StatusPass {
-				fmt.Printf("  %-9s %-22s %s  missing: %v\n", f.Status, f.RuleID, f.ResourceName, f.MissingKeys)
+				fmt.Printf("  %-9s %-22s %s  missing: %v%s\n", f.Status, f.RuleID, f.ResourceName, f.MissingKeys, invalidSummary(f.Details))
 			}
 		}
 		for _, w := range report.Warnings {
@@ -153,4 +161,17 @@ func envOr(key, fallback string) string {
 func fail(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "[kintsugi-audit] "+format+"\n", args...)
 	os.Exit(exitError)
+}
+
+// invalidSummary describes keys with disallowed values, e.g. " invalid: tier=edge (one of app, data)".
+func invalidSummary(details map[string]any) string {
+	invalid, _ := details["invalid"].([]audit.Invalid)
+	if len(invalid) == 0 {
+		return ""
+	}
+	parts := make([]string, len(invalid))
+	for i, v := range invalid {
+		parts[i] = fmt.Sprintf("%s=%s (%s)", v.Key, v.Value, v.Expected)
+	}
+	return "  invalid: " + strings.Join(parts, ", ")
 }

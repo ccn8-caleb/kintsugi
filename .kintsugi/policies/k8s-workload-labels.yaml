@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=./schema.json
+apiVersion: kintsugi/v1
+kind: PolicyRule
+id: k8s-workload-labels
+description: Kubernetes manifests must include app.kubernetes.io/part-of and kintsugi.tier labels
+scope: k8s_label
+environment: all
+severity: warn
+require:
+  - key: app.kubernetes.io/part-of
+  - key: kintsugi.tier

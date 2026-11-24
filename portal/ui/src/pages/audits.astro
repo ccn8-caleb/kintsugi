@@ -13,6 +13,8 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
         The newest scan from each source (portal or <code>kintsugi-audit</code> CLI) and environment. Findings below come from these scans.
       </p>
       <p id="run-audit-status" class="muted" role="status" hidden></p>
+      <!-- .kintsugi/policies files that failed to load (scripts/audits.ts) -->
+      <div id="rule-problems" class="notice" role="status" hidden></div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -55,7 +57,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
               <th>Resource</th>
               <th>Rule</th>
               <th>Status</th>
-              <th>Missing</th>
+              <th>Missing / invalid</th>
               <th>Notes</th>
               <th>Action</th>
             </tr>

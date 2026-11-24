@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kintsugi.concatn8.net/schemas/policy-rule.v1.json",
+  "title": "Kintsugi policy rule",
+  "description": "One audit rule per file, named <id>.yaml. Read by the portal and kintsugi-audit. See docs/design/policy-studio.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "id", "description", "scope", "environment", "severity", "require"],
+  "properties": {
+    "apiVersion": { "const": "kintsugi/v1" },
+    "kind": { "const": "PolicyRule" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$",
+      "description": "Must equal the file name without .yaml."
+    },
+    "description": { "type": "string", "minLength": 1 },
+    "scope": {
+      "enum": ["terraform_tag", "k8s_label", "docker_label", "fleet_alignment"],
+      "description": "terraform_tag: tags on Terraform resources · k8s_label: metadata.labels on manifests under gitops/ · docker_label: labels on local containers · fleet_alignment: reported by cluster integrations."
+    },
+    "environment": {
+      "type": "string",
+      "pattern": "^(all|[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?)$",
+      "description": "\"all\", or an environment slug from Settings → Environments."
+    },
+    "severity": {
+      "enum": ["info", "warn", "block"],
+      "description": "block failures are violations and make the scan exit non-zero; info and warn are drift."
+    },
+    "enabled": { "type": "boolean", "default": true },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Narrows which resources are checked. Every listed condition must hold; entries are globs.",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Kubernetes kind (Deployment), Terraform resource type (aws_s3_*), or \"container\" for Docker."
+        },
+        "names": { "type": "array", "items": { "type": "string" }, "description": "Resource name globs." },
+        "namespaces": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Kubernetes namespace or Docker Compose project. Terraform resources have none, so they never match."
+        }
+      }
+    },
+    "require": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "oneOf": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Allowed values." },
+          "pattern": { "type": "string", "description": "Regular expression (Go RE2) the value must match." }
+        }
+      }
+    }
+  }
+}

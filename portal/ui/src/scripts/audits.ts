@@ -11,6 +11,7 @@ import {
   type AuditFindingsResponse,
   type AuditRun,
   type FleetSnapshot,
+  type InvalidValue,
   type PolicyFinding,
 } from '../lib/api';
 import { html, joinHtml, setHtml, type SafeHtml } from '../lib/html';
@@ -29,6 +30,9 @@ const byId = (id: string) => document.getElementById(id)!;
 const when = (iso: string) => new Date(iso).toLocaleString();
 
 // ---- Latest scans -----------------------------------------------------------
+
+/** Keys with disallowed values (rules with oneOf/pattern). */
+const invalid = (f: PolicyFinding): InvalidValue[] => (Array.isArray(f.details?.invalid) ? (f.details.invalid as InvalidValue[]) : []);
 
 function runRepo(r: AuditRun): SafeHtml {
   if (!r.repoRevision) return html`<span class="muted">—</span>`;
@@ -77,6 +81,9 @@ function findingFile(f: PolicyFinding): string | null {
 function renderFindings(data: AuditFindingsResponse): void {
   const env = getSelectedEnv();
   const rules = new Map(data.rules.map((r) => [r.id, r]));
+  const problems = byId('rule-problems');
+  problems.hidden = (data.ruleProblems ?? []).length === 0;
+  setHtml(problems, html`<strong>Some rule files were skipped:</strong><ul>${(data.ruleProblems ?? []).map((p) => html`<li>${p}</li>`)}</ul>`);
 
   const inEnv = data.findings.filter((f) => matchesEnv(f, env));
   const counts = { passing: 0, drifted: 0, violations: 0 };
@@ -118,7 +125,10 @@ function renderFindings(data: AuditFindingsResponse): void {
               <td>
                 ${f.missingKeys.length > 0
                   ? joinHtml(f.missingKeys.map((k) => html`<code>${k}</code>`), ', ')
-                  : html`<span class="muted">—</span>`}
+                  : invalid(f).length === 0
+                    ? html`<span class="muted">—</span>`
+                    : ''}
+                ${invalid(f).map((v) => html`<div><code>${v.key}=${v.value}</code> <span class="muted meta">expected ${v.expected}</span></div>`)}
               </td>
               <td class="muted meta">${reason || '—'}</td>
               <td>${file ? html`<a href="${buildVscodeFileUri(file)}" class="btn-ceramic">Open ↗</a>` : ''}</td>

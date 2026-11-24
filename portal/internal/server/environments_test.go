@@ -82,7 +82,7 @@ func TestEnvironmentSettingsAPI(t *testing.T) {
 	ctx := context.Background()
 	reset := func() {
 		_, _ = env.pool.Exec(ctx, `DELETE FROM portal_settings WHERE key = 'environments'`)
-		_, _ = env.pool.Exec(ctx, `UPDATE policy_rules SET environment = 'development' WHERE id = 'docker-watch-labels'`)
+		_, _ = env.pool.Exec(ctx, `DELETE FROM audit_runs WHERE source = 'env-test'`)
 	}
 	reset()
 	t.Cleanup(reset)
@@ -95,42 +95,61 @@ func TestEnvironmentSettingsAPI(t *testing.T) {
 		t.Errorf("defaults = %s", got.Raw)
 	}
 
-	// Drop development (a seeded policy rule targets it) and add qa.
-	next := map[string]any{
-		"environments": []map[string]any{
-			{"slug": "qa", "name": "QA", "colour": "#123456"},
+	envList := func(extra ...map[string]any) []map[string]any {
+		return append([]map[string]any{
+			{"slug": "development", "name": "Development", "colour": "#4f9cf0"},
 			{"slug": "staging", "name": "Staging", "colour": "#e4ba6a"},
 			{"slug": "production", "name": "Prod", "colour": "#e0626b"},
-		},
+		}, extra...)
+	}
+	// Add a scratch environment (only this test uses it, so only its data moves).
+	withScratch := map[string]any{
+		"environments":    envList(map[string]any{"slug": "scratch", "name": "Scratch", "colour": "#123456"}),
 		"composeProjects": map[string]string{"shop": "production"},
-		"hostDefault":     "qa",
+		"hostDefault":     "scratch",
 	}
-	expectStatus(t, "viewer saves", viewer.do("PUT", "/api/v1/settings/environments", next), http.StatusForbidden)
-
-	r := admin.do("PUT", "/api/v1/settings/environments", next)
-	expectStatus(t, "removing an in-use environment", r, http.StatusConflict)
-	if !strings.Contains(r.Raw, `"development":{"policyRules":1`) {
-		t.Errorf("conflict body = %s", r.Raw)
-	}
-
-	next["reassign"] = map[string]string{"development": "production"}
-	r = admin.do("PUT", "/api/v1/settings/environments", next)
-	expectStatus(t, "removing with reassignment", r, http.StatusOK)
-	var ruleEnv string
-	if err := env.pool.QueryRow(ctx, `SELECT environment FROM policy_rules WHERE id = 'docker-watch-labels'`).Scan(&ruleEnv); err != nil || ruleEnv != "production" {
-		t.Errorf("rule environment = %q, %v", ruleEnv, err)
-	}
-
+	expectStatus(t, "viewer saves", viewer.do("PUT", "/api/v1/settings/environments", withScratch), http.StatusForbidden)
+	expectStatus(t, "add scratch", admin.do("PUT", "/api/v1/settings/environments", withScratch), http.StatusOK)
 	got = viewer.do("GET", "/api/v1/environments", nil)
-	if !strings.Contains(got.Raw, `"name":"Prod"`) || got.Body["hostDefault"] != "qa" {
+	if !strings.Contains(got.Raw, `"name":"Prod"`) || got.Body["hostDefault"] != "scratch" {
 		t.Errorf("saved = %s", got.Raw)
 	}
 
-	next["reassign"] = map[string]string{"staging": "qa"} // staging is kept, so this is invalid
-	expectStatus(t, "reassigning a kept environment", admin.do("PUT", "/api/v1/settings/environments", next), http.StatusBadRequest)
-	delete(next, "reassign")
-	next["hostDefault"] = "nowhere"
-	expectStatus(t, "invalid settings", admin.do("PUT", "/api/v1/settings/environments", next), http.StatusBadRequest)
+	// A repository rule targets scratch, and an audit run was recorded there.
+	writePolicy(t, env, "scratch-labels", "scratch")
+	if _, err := env.pool.Exec(ctx, `INSERT INTO audit_runs (source, environment, actor, command, exit_code) VALUES ('env-test', 'scratch', 'x', 'x', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	without := map[string]any{"environments": envList(), "composeProjects": map[string]string{}, "hostDefault": "development",
+		"reassign": map[string]string{"scratch": "production"}}
+
+	// The rule blocks removal even with a reassignment: the portal can't edit the repo.
+	r := admin.do("PUT", "/api/v1/settings/environments", without)
+	expectStatus(t, "removing an environment a rule targets", r, http.StatusConflict)
+	if !strings.Contains(r.Raw, `"rules":{"scratch":["scratch-labels"]}`) {
+		t.Errorf("conflict body = %s", r.Raw)
+	}
+	removePolicy(t, env, "scratch-labels")
+
+	// Without the rule: the run blocks removal until it is reassigned.
+	delete(without, "reassign")
+	r = admin.do("PUT", "/api/v1/settings/environments", without)
+	expectStatus(t, "removing an in-use environment", r, http.StatusConflict)
+	if !strings.Contains(r.Raw, `"scratch":{"findings":0,"fleetSnapshots":0,"auditRuns":1}`) {
+		t.Errorf("conflict body = %s", r.Raw)
+	}
+	without["reassign"] = map[string]string{"scratch": "production"}
+	expectStatus(t, "removing with reassignment", admin.do("PUT", "/api/v1/settings/environments", without), http.StatusOK)
+	var runEnv string
+	if err := env.pool.QueryRow(ctx, `SELECT environment FROM audit_runs WHERE source = 'env-test'`).Scan(&runEnv); err != nil || runEnv != "production" {
+		t.Errorf("run environment = %q, %v", runEnv, err)
+	}
+
+	without["reassign"] = map[string]string{"staging": "development"} // staging is kept, so this is invalid
+	expectStatus(t, "reassigning a kept environment", admin.do("PUT", "/api/v1/settings/environments", without), http.StatusBadRequest)
+	delete(without, "reassign")
+	without["hostDefault"] = "nowhere"
+	expectStatus(t, "invalid settings", admin.do("PUT", "/api/v1/settings/environments", without), http.StatusBadRequest)
 
 	var n int
 	_ = env.pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action = 'settings.environments'`).Scan(&n)

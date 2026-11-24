@@ -181,7 +181,7 @@ func (s *Server) handleGetEnvironments(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSetEnvironments(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		EnvironmentSettings
-		// Reassign moves rules, findings, snapshots and runs from a removed slug to a kept one.
+		// Reassign moves findings, snapshots and runs from a removed slug to a kept one.
 		Reassign map[string]string `json:"reassign"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -211,6 +211,23 @@ func (s *Server) handleSetEnvironments(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("can only reassign a removed environment to a kept one (%s → %s)", from, to))
 			return
 		}
+	}
+	// Rules live in the repository, which the portal can't edit: they must be
+	// changed (Settings → Policy Studio) before their environment can go.
+	ruleUsers := map[string][]string{}
+	for _, rule := range s.policyRules().Rules {
+		for _, slug := range removed {
+			if rule.Environment == slug {
+				ruleUsers[slug] = append(ruleUsers[slug], rule.ID)
+			}
+		}
+	}
+	if len(ruleUsers) > 0 {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "policy rules still target some removed environments; change them first",
+			"rules": ruleUsers,
+		})
+		return
 	}
 	inUse := map[string]any{}
 	for _, slug := range removed {

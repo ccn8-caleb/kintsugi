@@ -110,7 +110,7 @@ It shares the `kintsugi_portal` database with `npm run dev`, which uses the same
 
 ## Audits
 
-Policy rules live in the `policy_rules` table (seeded by migration `002`): they are the only definition of what is checked. The portal's **Run Audit Scan** and the `kintsugi-audit` CLI evaluate the same rules:
+Policy rules live in the repository, one file per rule: [`.kintsugi/policies/<id>.yaml`](../.kintsugi/policies) (format and JSON Schema: [`policy-studio.md`](../docs/design/policy-studio.md), `schema.json`). The portal's **Run Audit Scan** reads them from its checkout (`KINTSUGI_REPO_ROOT`), and the `kintsugi-audit` CLI from the checkout it runs in, so both evaluate exactly the same rules. A rule requires keys (labels or tags), optionally with allowed values (`oneOf`, `pattern`), and can be narrowed with `match` (kinds/resource types, names, namespaces or Compose projects). A file that fails to load is skipped and listed as a warning; `go test ./internal/audit` fails if the repository's own rules don't load.
 
 | Scope | Checks | How |
 |---|---|---|
@@ -118,7 +118,7 @@ Policy rules live in the `policy_rules` table (seeded by migration `002`): they 
 | `terraform_tag` | `tags` (`labels` for Google) of every resource under `infra/` or `terraform/` | HCL is parsed; tags may be literal, `local.*`, `merge(...)` or provider `default_tags`. Tags from variables or other functions can't be checked statically and are reported as drift, as are resources that set no tags (their type may not support tags) |
 | `docker_label` | labels of local containers that carry any `kintsugi.*` label or belong to `AUDIT_COMPOSE_PROJECTS` | Docker Engine API |
 
-A rule's **severity** decides the result for a failing resource: `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
+A rule's **severity** decides the result for a failing resource (a missing key, or a value that isn't allowed): `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. A Terraform tag value that comes from a variable can't be checked against allowed values and is reported as drift. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
 
 Each scan is stored as a **run**. The *current* findings are those of the latest run per source (`portal-scan`, `go-cli`) and environment, so fixed or deleted resources disappear on the next scan. Old runs are pruned after `AUDIT_RETENTION_DAYS`.
 
@@ -128,10 +128,10 @@ Each scan is stored as a **run**. The *current* findings are those of the latest
 go run ./cmd/kintsugi-audit -env development            # scan, print problems, upload to the portal
 go run ./cmd/kintsugi-audit -json                       # print the full report
 go run ./cmd/kintsugi-audit -no-docker                  # skip container checks (e.g. in CI)
-# -repo <path>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
+# -repo <path>  -policies <dir>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
 ```
 
-The CLI fetches the rules from the portal, so it needs the portal to be reachable. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
+The CLI reads rules from `<repo>/.kintsugi/policies` (override with `-policies`); it needs the portal only to upload the report. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
 
 ## Containers
 

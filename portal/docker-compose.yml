@@ -53,6 +53,9 @@ services:
       PORT: "9500"
       DATABASE_URL: "postgres://kintsugi:localdevpassword@postgres:5432/kintsugi_portal?sslmode=disable"
       KINTSUGI_DEV_MODE: "false"
+      # The repository checkout, read-only: audit scans read manifests, Terraform
+      # and the policy rules (.kintsugi/policies) from it.
+      KINTSUGI_REPO_ROOT: /repo
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,6 +69,7 @@ services:
       - "${DOCKER_SOCKET_GID:-0}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ..:/repo:ro
       # Host storage card: "/" here is Docker's data disk. To also watch another
       # host disk, mount it read-only and add it to METRICS_DISK_PATHS, e.g.
       # - /srv:/host/srv:ro        (with METRICS_DISK_PATHS: "/,/host/srv")

@@ -121,7 +121,7 @@ func newTestEnv(t *testing.T, mutate ...func(*config.Config)) *testEnv {
 		AdminEmail:         testAdminEmail,
 		CLIToken:           testCLIToken,
 		GrafanaURL:         "http://grafana.test",
-		RepoRoot:           t.TempDir(),
+		RepoRoot:           testRepoWithPolicies(t),
 		CookieSecure:       false, // httptest serves plain HTTP
 		SessionIdleTimeout: testSessionIdle,
 	}

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=./schema.json
+apiVersion: kintsugi/v1
+kind: PolicyRule
+id: gitops-revision-alignment
+description: Cluster observed Git revision and FinOps schedule must match desired state
+scope: fleet_alignment
+environment: all
+severity: block
+require:
+  - key: desired_revision
+  - key: observed_revision
