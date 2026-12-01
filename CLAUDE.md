@@ -1,0 +1,29 @@
+# Kintsugi — notes for agents
+
+A multi-environment cloud and Kubernetes platform. Today that's the operator portal
+(Go API + Astro UI in `portal/`), the `kintsugi-audit` policy CLI, the VSCode bridge, and
+development monitoring and secret store under `infra/`. The Terraform and GitOps layers
+are planned. What works and what's sample data: [README.md, "Project status"](README.md#project-status).
+
+Follow the AI build rules in the private repository `ccn8-caleb/org-philosophy`
+(`ai-build-rules.md`); its `docs/project-conventions.md` holds the branch and CI
+conventions this repository shares with the other concatn8 projects. If this session
+can't read that repository, say so before starting.
+
+- Running, configuring and testing the portal: [portal/README.md](portal/README.md).
+  Sign-in and SSO: [docs/authentication.md](docs/authentication.md). Where a setting
+  belongs (code, config, secret store): [docs/config-placement.md](docs/config-placement.md).
+- Before calling a change done, run what CI (`.github/workflows/ci.yml`) runs for the
+  parts you touched: in `portal/`, `gofmt -l .`, `go vet ./...`, `go test -race ./...`;
+  in `portal/ui/`, `npm test` and `npm run build`.
+- Security first: this is an operator console. Every new endpoint checks the caller's
+  role, every change an operator makes is written to the audit log, and secrets never
+  reach the UI, logs or the repository (the portal reads metadata only).
+- Settings come from the environment and are all documented in `portal/.env.example`.
+  A new setting is added there in the same change.
+- Panels backed by sample data carry a *Sample data* badge. Keep it until the real
+  integration exists, and update the README's status table when one lands.
+- Branches: feature → `development` (checks only) → `master`. Only the owner merges to
+  `master`.
+- **[guess]** No version or changelog yet: like concatn8.com, it's deployed rather than
+  released. Ask before adding one.
