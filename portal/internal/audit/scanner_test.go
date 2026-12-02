@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -233,4 +234,35 @@ func TestScanFilesInMemory(t *testing.T) {
 	if r.Repo != nil || len(r.Warnings) != 0 {
 		t.Errorf("in-memory scan: repo %+v, warnings %q", r.Repo, r.Warnings)
 	}
+}
+
+func TestCustomScanRoots(t *testing.T) {
+	// A repository that keeps its Terraform and manifests outside infra/ and gitops/.
+	root := t.TempDir()
+	files := map[string]string{
+		"testenv/aws/main.tf": "resource \"aws_vpc\" \"v\" {\n  tags = { env = \"e2e\", owner = \"x\", \"managed-by\" = \"tf\" }\n}\n",
+		"deploy/app.yaml":     "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+	}
+	for name, body := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(k8sRoot string, tfRoots []string) map[string]db.PolicyFindingInput {
+		return findingsByName(RunScan(context.Background(), Options{
+			RepoRoot: root, Environment: "development", Rules: seededRules, Source: "test",
+			K8sRoot: k8sRoot, TerraformRoots: tfRoots,
+		}))
+	}
+
+	if found := run("", nil); len(found) != 0 {
+		t.Errorf("default roots (gitops/, infra/, terraform/) should find nothing here, got %v", slices.Collect(maps.Keys(found)))
+	}
+	found := run("deploy", []string{"testenv"})
+	expectFinding(t, found, "testenv/aws/main.tf#aws_vpc.v", StatusPass)
+	expectFinding(t, found, "deploy/app.yaml#Deployment/web", StatusDrift, "app.kubernetes.io/part-of", "kintsugi.tier")
 }
