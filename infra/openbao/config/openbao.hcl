@@ -21,6 +21,12 @@ seal "static" {
   current_key    = "file:///openbao/unseal.key"
 }
 
+# External plugins (the AWS and Azure secrets engines), installed and
+# checksum-verified by `baosetup -cloud-engines` into infra/openbao/plugins,
+# mounted read-only. Only binaries registered in the catalog with a matching
+# SHA-256 can run.
+plugin_directory = "/openbao/plugins"
+
 # No swap-locking inside a container without IPC_LOCK; acceptable for development.
 disable_mlock = true
 api_addr      = "http://openbao:8200"

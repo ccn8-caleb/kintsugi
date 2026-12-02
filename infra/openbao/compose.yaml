@@ -25,6 +25,9 @@ services:
       - openbao-data:/openbao/file
       - ./config/openbao.hcl:/openbao/config/openbao.hcl:ro
       - ./secrets/unseal.key:/openbao/unseal.key:ro
+      # Secrets engine plugins (baosetup -cloud-engines); read-only, so the
+      # server can't change what it runs.
+      - ./plugins:/openbao/plugins:ro
     environment:
       BAO_ADDR: http://127.0.0.1:8200
     healthcheck:

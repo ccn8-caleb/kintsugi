@@ -3,6 +3,10 @@
 //
 //	go run ./cmd/baosetup -key-only          # before the first `docker compose up`
 //	go run ./cmd/baosetup [-seed] [-portal-env ../../portal/.env.container]
+//	go run ./cmd/baosetup -cloud-engines     # AWS and Azure secrets engines (cloud.go)
+//	aws iam create-access-key ... | go run ./cmd/baosetup -aws-root
+//	az ad app credential reset ... | go run ./cmd/baosetup -azure-root -azure-subscription <id>
+//	go run ./cmd/baosetup -consumer <project> [-consumer-aws-role-arn ...] [-consumer-azure-app-object-id ...]
 //
 // It creates the static unseal key, initializes the server (root token and
 // recovery key kept in secrets/init.json), enables KV v2 at secret/, writes the
@@ -21,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/openbao/openbao/api/v2"
@@ -65,20 +70,50 @@ func main() {
 	keyOnly := flag.Bool("key-only", false, "only create secrets/unseal.key (run before the first docker compose up)")
 	seed := flag.Bool("seed", false, "write random development secrets under secret/kintsugi/ (existing ones are kept)")
 	portalEnv := flag.String("portal-env", "", "also set SECRETS_BACKEND/OPENBAO_* in this env file (e.g. ../../portal/.env.container)")
+	var o cloudOptions
+	flag.BoolVar(&o.engines, "cloud-engines", false, "install, register and mount the AWS and Azure secrets engine plugins (pinned, checksum-verified)")
+	flag.StringVar(&o.arch, "plugin-arch", runtime.GOARCH, "the OpenBao server's CPU architecture (amd64 or arm64)")
+	flag.BoolVar(&o.awsRoot, "aws-root", false, "configure the AWS engine from `aws iam create-access-key` JSON on stdin, then rotate that key")
+	flag.StringVar(&o.awsRegion, "aws-region", "us-east-1", "region for the AWS engine's STS and IAM calls")
+	flag.BoolVar(&o.azureRoot, "azure-root", false, "configure the Azure engine from `az ad app credential reset` JSON on stdin, then rotate that secret")
+	flag.StringVar(&o.azureSubscription, "azure-subscription", "", "subscription ID for the Azure engine (with -azure-root)")
+	flag.StringVar(&o.consumer.Name, "consumer", "", "set up a project that reads its secrets here: its policy, token and engine roles")
+	flag.StringVar(&o.consumer.AWSRoleARN, "consumer-aws-role-arn", "", "with -consumer: IAM role the AWS engine assumes for it")
+	flag.StringVar(&o.consumer.AzureAppObjectID, "consumer-azure-app-object-id", "", "with -consumer: object ID of the Entra application the Azure engine adds secrets to")
+	flag.StringVar(&o.consumer.MaxTTL, "consumer-ttl", "3h", "with -consumer: longest a cloud credential lives")
 	flag.Parse()
+	if o.awsRoot && o.azureRoot {
+		fmt.Fprintln(os.Stderr, "baosetup: -aws-root and -azure-root both read stdin; run them separately")
+		os.Exit(2)
+	}
 
-	if err := run(*addr, *keyOnly, *seed, *portalEnv); err != nil {
+	if err := run(*addr, *keyOnly, *seed, *portalEnv, o); err != nil {
 		fmt.Fprintln(os.Stderr, "baosetup:", err)
 		os.Exit(1)
 	}
 }
 
-func run(addr string, keyOnly, seed bool, portalEnv string) error {
+// cloudOptions are the cloud engine and consumer steps (cloud.go), each
+// done only when asked for.
+type cloudOptions struct {
+	engines, awsRoot, azureRoot bool
+	arch, awsRegion             string
+	azureSubscription           string
+	consumer                    consumer
+}
+
+func run(addr string, keyOnly, seed bool, portalEnv string, o cloudOptions) error {
 	if err := os.MkdirAll(secretsDir, 0o700); err != nil {
 		return err
 	}
 	// Tighten it even if it already existed with looser permissions.
 	if err := os.Chmod(secretsDir, 0o700); err != nil {
+		return err
+	}
+	// Before the first `docker compose up`: otherwise Docker creates the
+	// plugins/ bind-mount source owned by root, and -cloud-engines can't
+	// write to it.
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
 		return err
 	}
 	created, err := ensureKey()
@@ -93,7 +128,9 @@ func run(addr string, keyOnly, seed bool, portalEnv string) error {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// Long enough to download the plugins and wait out cloud identity
+	// propagation during root rotation.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	cfg := api.DefaultConfig()
 	cfg.Address = addr
@@ -144,6 +181,26 @@ func run(addr string, keyOnly, seed bool, portalEnv string) error {
 			return err
 		}
 		fmt.Println("updated", portalEnv, "(SECRETS_BACKEND=openbao, OPENBAO_ADDR="+portalAddrDev+", token); restart the portal container")
+	}
+	if o.engines {
+		if err := installPlugins(ctx, client, o.arch); err != nil {
+			return err
+		}
+	}
+	if o.awsRoot {
+		if err := configureAWSRoot(ctx, client, os.Stdin, o.awsRegion); err != nil {
+			return err
+		}
+	}
+	if o.azureRoot {
+		if err := configureAzureRoot(ctx, client, os.Stdin, o.azureSubscription); err != nil {
+			return err
+		}
+	}
+	if o.consumer.Name != "" {
+		if err := setupConsumer(ctx, client, o.consumer); err != nil {
+			return err
+		}
 	}
 	abs, _ := filepath.Abs(portalToken)
 	fmt.Println("for npm run dev: SECRETS_BACKEND=openbao SECRETS_PREFIX=" + prefix + " OPENBAO_ADDR=" + addr + " OPENBAO_TOKEN_FILE=" + abs)
