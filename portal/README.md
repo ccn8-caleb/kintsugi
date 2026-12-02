@@ -117,8 +117,8 @@ Policy rules live in the repository, one file per rule: [`.kintsugi/policies/<id
 
 | Scope | Checks | How |
 |---|---|---|
-| `k8s_label` | `metadata.labels` of every Kubernetes object under `gitops/` | YAML is parsed per object; kustomization files, patch files and templated (Helm) files are skipped |
-| `terraform_tag` | `tags` (`labels` for Google) of every resource under `infra/` or `terraform/` | HCL is parsed; tags may be literal, `local.*`, `merge(...)` or provider `default_tags`. Tags from variables or other functions can't be checked statically and are reported as drift, as are resources that set no tags (their type may not support tags) |
+| `k8s_label` | `metadata.labels` of every Kubernetes object under `gitops/` (the CLI's `-k8s-dir`) | YAML is parsed per object; kustomization files, patch files and templated (Helm) files are skipped |
+| `terraform_tag` | `tags` (`labels` for Google) of every resource under `infra/` or `terraform/` (the CLI's `-terraform-dirs`) | HCL is parsed; tags may be literal, `local.*`, `merge(...)` or provider `default_tags`. Tags from variables or other functions can't be checked statically and are reported as drift, as are resources that set no tags (their type may not support tags) |
 | `docker_label` | labels of local containers that carry any `kintsugi.*` label or belong to `AUDIT_COMPOSE_PROJECTS` | Docker Engine API |
 
 A rule's **severity** decides the result for a failing resource (a missing key, or a value that isn't allowed): `block` → **violation** (the scan exits 1), `warn`/`info` → **drift**. A Terraform tag value that comes from a variable can't be checked against allowed values and is reported as drift. Checks that can't run (unreadable files, Docker unreachable) are listed as **warnings** on the scan rather than silently skipped.
@@ -132,7 +132,12 @@ go run ./cmd/kintsugi-audit -env development            # scan, print problems, 
 go run ./cmd/kintsugi-audit -json                       # print the full report
 go run ./cmd/kintsugi-audit -no-docker                  # skip container checks (e.g. in CI)
 # -repo <path>  -policies <dir>  -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
+
+# another repository's layout: Terraform in testenv/, manifests in deploy/
+go run ./cmd/kintsugi-audit -repo ../../other -terraform-dirs testenv -k8s-dir deploy
 ```
+
+`-k8s-dir` (default `gitops`) and `-terraform-dirs` (comma-separated, default `infra,terraform`) say where to look, relative to the repository root; `.` scans the whole repository. A default directory that doesn't exist is skipped, but one you name must exist, so a typo can't produce a scan that checks nothing and passes. Paths outside the repository are refused.
 
 The CLI reads rules from `<repo>/.kintsugi/policies` (override with `-policies`); it needs the portal only to upload the report. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
 
