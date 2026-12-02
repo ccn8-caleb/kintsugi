@@ -30,3 +30,5 @@ portal/ui/playwright-report/
 
 # Development OpenBao: unseal key, root token, portal token (infra/openbao/cmd/baosetup)
 infra/openbao/secrets/
+# Secrets engine plugin binaries, downloaded and verified by baosetup -cloud-engines
+infra/openbao/plugins/
