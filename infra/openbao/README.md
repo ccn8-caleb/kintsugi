@@ -86,9 +86,11 @@ go run ./cmd/baosetup -consumer <project> -consumer-aws-role-arn <arn> -consumer
 
 The engines' identities, and how narrow they are, belong to the consuming project. For
 build-helpers they're in its `testenv/bootstrap` templates, and its guide
-(`docs/guides/reference-environments.md`) has the exact commands. Note that the Azure engine's
-identity needs Microsoft Graph's `Application.ReadWrite.All`, which applies to every app
-registration in the tenant: use a test tenant.
+(`docs/guides/reference-environments.md`) has the exact commands. For a role on an existing app,
+the Azure engine's identity needs only Microsoft Graph's `Application.ReadWrite.OwnedBy`, if it's
+made an owner of that app and of its own app (for `rotate-root`). The engine's own docs ask for the
+tenant-wide `Application.ReadWrite.All`, but Graph accepts `OwnedBy` for every call the engine
+makes on apps it owns.
 
 Engine credentials aren't KV entries, so they don't appear on the *Configs & Secrets* page.
 
