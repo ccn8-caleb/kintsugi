@@ -19,9 +19,9 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
   - *Sample data* badges on Overview, Clusters, Configs & Secrets, Template Catalog
   - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
   - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
-- [ ] **Verify SSO with real providers:** set up Authentik and Microsoft 365 following `docs/authentication.md`, then work through `docs/sso-verification.md` and record the results there. Neither has had a real sign-in yet.
-- [ ] **Monitoring stack** (`infra/monitoring/`, running on this machine since 2026-11-23): sign in at `http://localhost:3300` as `admin`; the password is in `infra/monitoring/.env` (gitignored, generated). Look at the *Kintsugi → Docker containers* and *Docker host* dashboards. Then:
-  - **Grafana sign-in through Authentik:** follow `infra/monitoring/README.md` → *Sign in with Authentik* (not tested yet; the group claim mapping is the part most likely to need adjusting).
+- [ ] **Verify SSO with Authentik:** set it up following `docs/authentication.md` (check the **Signing Key** setting), then work through `docs/sso-verification.md` and record the results there. Microsoft 365 was verified on 2026-12-11.
+- [ ] **Monitoring stack** (the private `dev-tools` repository's `monitoring/`, running on this machine since 2026-11-23): sign in at `http://localhost:3300` as `admin`; the password is in its `.env` (gitignored, generated). Look at the *Kintsugi → Docker containers* and *Docker host* dashboards. Then:
+  - **Grafana sign-in through Authentik:** follow dev-tools' `monitoring/README.md` → *Sign in with Authentik* (not tested yet; the group claim mapping is the part most likely to need adjusting).
   - Decide how Grafana should be reached (loopback only today; `GRAFANA_BIND=0.0.0.0` or your reverse proxy), and set `GRAFANA_ROOT_URL` to match.
   - Add `/home` to Kintsugi's `METRICS_DISK_PATHS` (it is a separate disk; Grafana shows it, the portal's storage card only watches `/`).
 - [ ] **`npm --prefix portal/ui audit fix`**: a moderate Astro advisory, for features this site doesn't use. Rebuild and click through afterwards.
@@ -48,7 +48,7 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
 
 ## Backlog (not started)
 
-- **Grafana follow-ups:** a Prometheus `/metrics` endpoint on the portal (container samples, scans, sign-ins); scrape app metrics (Authentik, Gitea, Navidrome, Jellyfin; table in `infra/monitoring/README.md`) and add dashboards; container logs with Loki + Alloy; alerting (disk > 90%, unhealthy containers, OOM kills); the Clusters page links to a `k8s-cluster` dashboard that doesn't exist yet.
+- **Grafana follow-ups:** a Prometheus `/metrics` endpoint on the portal (container samples, scans, sign-ins); scrape app metrics (Authentik, Gitea, Navidrome, Jellyfin; table in dev-tools' `monitoring/README.md`) and add dashboards; container logs with Loki + Alloy; alerting (disk > 90%, unhealthy containers, OOM kills); the Clusters page links to a `k8s-cluster` dashboard that doesn't exist yet.
 - Typed status constants in Go (finding statuses, alignment states, roles).
 - Kubernetes label check: also check pod template labels of workloads (`spec.template.metadata.labels`).
 - Real fleet alignment: a cluster integration (e.g. read Flux `Kustomization` status with `kubectl`) that uploads snapshots via `/api/v1/cli/report`.

@@ -30,7 +30,3 @@ portal/ui/e2e-logs/
 # Claude Code personal settings
 .claude/settings.local.json
 
-# Development OpenBao: unseal key, root token, portal token (infra/openbao/cmd/baosetup)
-infra/openbao/secrets/
-# Secrets engine plugin binaries, downloaded and verified by baosetup -cloud-engines
-infra/openbao/plugins/
