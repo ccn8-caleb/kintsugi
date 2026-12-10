@@ -30,7 +30,7 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
 
 - [ ] **Cloud hosting:** accept or change decision record `docs/decisions/001-host-the-portal-on-gcp-cloud-run-with-postgres-on-a-free-vm.md` (Draft), then answer the open questions in `docs/design/cloud-hosting-security.md` §7 (region, VM egress, emergency audit notes). The demo no longer depends on it (decision 002).
 - [ ] **Scanner: a taggable resource with no tags argument** is still reported as drift ("its type may not support tags"), though `tagtypes.txt` now knows the type takes tags. It should fail the rule like any other missing tag (found building the demo's findings example, 2026-12-10).
-- [ ] **Delivery data and public demo:** before the demo goes live (phase 2): make the repository public (GitHub Pages), add a CNAME for `kintsugi-demo.concatn8.com`, and label podinfo in infra-nexus (`kintsugi.tier`; the smoke-test Job also needs `app.kubernetes.io/part-of`).
+- [ ] **Public demo:** the DNS record and HTTPS for `kintsugi-demo.concatn8.com`, then release 0.7.0 (*Before the demo goes live* below). The repository is public and podinfo is labelled in infra-nexus (infra-nexus#29).
 - [ ] **Docker access outside local development:** put a read-only socket proxy in front of Docker (see `portal/README.md`, *Containers*).
 - [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security).
 - [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
@@ -80,12 +80,14 @@ See `docs/design/delivery-data-and-public-demo.md` §7. The demo is a static sit
 
 **Before the demo goes live** (`kintsugi-demo.concatn8.com`):
 
-- [ ] *Settings → Pages*: source **GitHub Actions**, custom domain `kintsugi-demo.concatn8.com`, then **Enforce HTTPS** once the certificate is issued. Add a DNS `CNAME` record `kintsugi-demo` → `ccn8-caleb.github.io`.
+- [x] *Settings → Pages*: source **GitHub Actions**, custom domain `kintsugi-demo.concatn8.com`.
+- [ ] Add a DNS `CNAME` record `kintsugi-demo` → `ccn8-caleb.github.io`, then **Enforce HTTPS** in *Settings → Pages* once the certificate is issued.
 - [ ] If the first `deploy-demo` run is refused by the `github-pages` environment's branch rule, allow `master` in *Settings → Environments → github-pages*. **[guess]** The environment Pages creates may only allow the default branch, `development`.
-- [ ] Release infra-nexus with the podinfo labels (infra-nexus#29), and move `INFRA_NEXUS_REF` in `.github/workflows/ci.yml` to that tag, so the banner names a version instead of a commit.
 - [ ] Release Kintsugi 0.7.0: the release pull request from `development` into `master`. `deploy-demo` publishes the demo once it's tagged.
 
-**Releases** (decision 003, 2026-12-10): the demo ships as the first release, 0.7.0. Before the first release pull request, add the `no changelog`, `minor` and `maintenance` labels to the repository (as on infra-nexus). Not done yet: show the version in the portal and the demo.
+**After the demo is live:** the demo scans infra-nexus at a pinned commit, `INFRA_NEXUS_REF` in `.github/workflows/ci.yml` (9b58d59, the merge of infra-nexus#29), so its banner names a commit, not a version. No infra-nexus release contains that commit yet, and its `development` has since moved to the module layout (infra-nexus#30–#34), which the scanner hasn't been run against. Once infra-nexus finishes that split and releases, move the pin to the release tag in its own pull request: run the scanner against the new layout, fix what it misses, and re-record the demo.
+
+**Releases** (decision 003, 2026-12-10): the demo ships as the first release, 0.7.0. The `no changelog`, `minor` and `maintenance` labels exist. Not done yet: show the version in the portal and the demo.
 
 ## Template builder progress
 
