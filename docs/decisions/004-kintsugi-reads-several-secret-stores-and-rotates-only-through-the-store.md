@@ -104,4 +104,6 @@ The draft asked four questions. The owner answered them the same day, before the
 - "Provision cloud credentials in the Admin settings" is read as: choosing each location's credential source, entering a credential where one is needed, and showing the setup for its reader identity. It doesn't mean Kintsugi creating cloud identities.
 - Who may approve (an operator or admin other than the requester) wasn't specified.
 
+The owner also asked whether certificate expiry can be tracked with the same findings, and asked for it to be added to the design ([`secrets-inventory.md` §5.8](../design/secrets-inventory.md#58-certificates)). Certificates use the same locations, read dates only and never private keys, and any renewal started from the portal follows this record's rotation rules.
+
 **[guess]** "Similar to what it does for openbao" is read as today's behaviour: metadata-only reads, and *Rotate* showing a command. Kintsugi doesn't rotate OpenBao secrets itself.

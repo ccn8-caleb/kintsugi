@@ -72,7 +72,7 @@ Settings → Integrations shows the backend, its reachability and how many entri
 
 > **Status:** Decided in [decision 004](../decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md) (2026-12-10). Nothing in this section is built. §1–4 describe what works today.
 
-Today the store layer is one backend. This section describes how it becomes several **locations**, each a store Kintsugi can list without reading values. It also covers how each location gets its credentials, and how a rotation is requested, approved and started.
+Today the store layer is one backend. This section describes how it becomes several **locations**, each a store Kintsugi can list without reading values. It also covers how each location gets its credentials, how a rotation is requested, approved and started, and how certificates are tracked (§5.8).
 
 ### 5.1 Locations and credentials
 
@@ -248,3 +248,45 @@ Each step is one pull request, with fake-API tests, `portal/.env.example`, `port
 6. **Entered credentials,** once app-level encryption exists (cloud-hosting phase 1).
 7. **GCP Secret Manager**, if wanted.
 8. **External Secrets Operator sync status**, after the cluster integration (roadmap phase 3).
+9. **Certificates from the repository and the stores** (§5.8): `Certificate` declarations, and Key Vault and ACM certificates in their locations.
+10. **Served certificates** (§5.8), opt-in.
+11. **cert-manager status from clusters** (§5.8), with step 8.
+
+### 5.8 Certificates
+
+Certificates expire like secrets, and fail as badly. Kintsugi tracks their **dates and renewal state, never private keys**, using the same locations (§5.1) where a store holds certificates.
+
+**Where they come from** (**[guess]** for every permission until its pull request checks the provider docs):
+
+| Source | What Kintsugi reads | Least permission | Needs |
+|---|---|---|---|
+| **Repository:** cert-manager `Certificate` declarations | Which certificates should exist: name, namespace, DNS names, issuer, `secretName` (the Secret's name only) | None (repository scan) | Extending the scan, which doesn't read `Certificate` objects today |
+| **Azure Key Vault** (`azure-keyvault` location) | Certificate list: expiry, not before, enabled, issuer, auto-renew policy | *Key Vault Reader*, the same role as for secrets | §5.7 step 4 |
+| **AWS Certificate Manager** (new type `aws-acm`) | Domain, expiry, status, renewal eligibility and status, what uses it | `acm:ListCertificates`, `acm:DescribeCertificate` | A location per region |
+| **GCP Certificate Manager** (new type `gcp-certificatemanager`) | Domains, expiry, managed or self-managed | `certificatemanager.certs.list` (viewer role) | If GCP is wanted (step 7) |
+| **OpenBao PKI** (`openbao` location with a PKI mount) | Issued certificates' serials and expiry. Certificates are public; keys aren't stored by OpenBao after issue | `list` on `<pki>/certs`, `read` on `<pki>/cert/*` | |
+| **Clusters:** cert-manager `Certificate` objects | `status.notAfter`, `status.renewalTime`, the `Ready` condition and its message | `get`, `list` on `certificates.cert-manager.io`. **Not** on `Secret`, where the keys are | The cluster integration (roadmap phase 3) |
+| **Served:** what a TLS endpoint presents | Subject, issuer, DNS names, expiry, chain | None: a TLS handshake | Opt-in (below) |
+
+**Served certificates.** Kintsugi collects hostnames from the repository: `Gateway` listeners, `HTTPRoute` `hostnames`, `Ingress` `tls.hosts`, and cert-manager DNS names. For each hostname, it connects to port 443 and reads the certificate the server presents. This catches what the other sources can't: a certificate that was renewed but never loaded, or a hostname served by the wrong certificate.
+- **Off by default:** `CERTIFICATES_PROBE=true` turns it on (add it to `portal/.env.example`). Turning it on means the portal makes outgoing connections.
+- **Handshake only:** no HTTP request is sent, and it uses SNI with the hostname. Each check has a short timeout, at most once an hour per hostname.
+- **Only names Kintsugi already has:** hostnames from the repository and from `CERTIFICATES_PROBE_HOSTS` (an optional extra list), never from user input in the API. A deployment can block private addresses with `CERTIFICATES_PROBE_PUBLIC_ONLY=true`.
+
+**Matching.** A certificate is one item, matched across sources by its cert-manager name and namespace, its store name, or its DNS names. So a declared `Certificate`, its status in the cluster, the copy in Key Vault and what `shop.example.org` serves show as one row with all its sources.
+
+**Findings:**
+
+| Finding | Meaning |
+|---|---|
+| **Expires soon** / **Expired** | Earliest expiry across the item's sources is within `CERTIFICATES_EXPIRY_WARN_DAYS` (default 21) or past |
+| **Renewal failed** | cert-manager's `Ready` is false, or `renewalTime` is past and the certificate wasn't renewed; ACM's renewal status is failed |
+| **Served certificate is stale** | The served certificate expires earlier than the stored or issued one: it was renewed but not loaded |
+| **Hostname not covered** | A hostname is served by a certificate whose DNS names don't include it |
+| **Declared, not issued** | A `Certificate` in the repository has no matching certificate in any cluster or store |
+
+**API and UI.** `GET /api/v1/certificates` (viewer) returns the items, their sources and findings. Configs & Secrets gets a *Certificates* tab, with the same location order (§5.5). The Overview can show a *Certificates expiring (30d)* card.
+
+**Renewing.** Certificates usually renew themselves (cert-manager, ACM managed certificates, Key Vault auto-renew), so Kintsugi shows when they will, and flags when they didn't.
+- **Renew now** starts with a command: `cmctl renew -n <namespace> <name>`, or the store's CLI.
+- **Starting it from the portal** would reuse §5.6: a request, a second approver, step-up for both people and the audit log. It would also need `patch` on `certificates/status` in the cluster. It isn't planned until the cluster integration exists.
