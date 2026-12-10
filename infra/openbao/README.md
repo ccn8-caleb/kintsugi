@@ -31,9 +31,10 @@ cd ../../portal && docker compose --profile container up -d --force-recreate por
 2. Initializes the server the first time; the **root token** and **recovery key** go to `secrets/init.json` (mode 0600).
 3. Enables KV v2 at `secret/`.
 4. Writes the `kintsugi-portal` policy: `list` and `read` on `secret/metadata/kintsugi/*` only, so the portal can describe secrets but **can't read a value** (it gets 403).
-5. Issues the portal's token (periodic, one year, no default policy) to `secrets/portal-token`, or renews the existing one.
-6. With `-seed`: writes random placeholder values for every secret the repository declares, under `secret/kintsugi/portal/…` and `…/monitoring/…`. Existing secrets are left alone, so real values you've stored are never overwritten.
-7. With `-portal-env <file>`: sets `SECRETS_BACKEND=openbao`, `SECRETS_PREFIX=kintsugi`, `OPENBAO_ADDR=http://openbao:8200`, `OPENBAO_MOUNT` and `OPENBAO_TOKEN` in that (gitignored) env file, replacing earlier values.
+5. Raises the token auth mount's maximum lease to one year, if it's lower. OpenBao caps every token's TTL at the mount's maximum, periodic tokens' too, and the default is 32 days: without this, the tokens below would expire after 32 days.
+6. Issues the portal's token (periodic, one year, no default policy) to `secrets/portal-token`, or renews the existing one back to a full year.
+7. With `-seed`: writes random placeholder values for every secret the repository declares, under `secret/kintsugi/portal/…` and `…/monitoring/…`. Existing secrets are left alone, so real values you've stored are never overwritten.
+8. With `-portal-env <file>`: sets `SECRETS_BACKEND=openbao`, `SECRETS_PREFIX=kintsugi`, `OPENBAO_ADDR=http://openbao:8200`, `OPENBAO_MOUNT` and `OPENBAO_TOKEN` in that (gitignored) env file, replacing earlier values.
 
 Nothing secret is printed. For `npm run dev` the tool prints the variables to export, with `OPENBAO_TOKEN_FILE` pointing at `secrets/portal-token`.
 

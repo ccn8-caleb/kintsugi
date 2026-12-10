@@ -352,7 +352,7 @@ func setupConsumer(ctx context.Context, c *api.Client, k consumer) error {
 		}
 	}
 	secret, err := c.Auth().Token().CreateOrphanWithContext(ctx, &api.TokenCreateRequest{
-		Policies: []string{k.PolicyName()}, NoDefaultPolicy: true, Period: tokenPeriod, DisplayName: k.PolicyName(),
+		Policies: []string{k.PolicyName()}, NoDefaultPolicy: true, Period: tokenPeriod.String(), DisplayName: k.PolicyName(),
 	})
 	if err != nil {
 		return fmt.Errorf("create %s's token: %w", k.Name, err)
