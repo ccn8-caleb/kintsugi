@@ -1,6 +1,7 @@
 # Checks every push to master/development and every pull request:
 #   ui            – front-end unit tests, type-check (astro check) and build
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
+#   demo          – records the public demo's API responses (cmd/kintsugi-demo)
 #   monitoring    – Grafana dashboard generator (Go) tests, compose and Prometheus config checks
 #   openbao       – development OpenBao setup tool (Go) tests and compose check
 #   docker        – the production image builds (not pushed)
@@ -303,7 +304,7 @@ jobs:
   # Re-running is safe: an existing tag on this commit is left alone, and a
   # tag is never moved.
   tag:
-    needs: [changelog, ui, go, monitoring, openbao, docker, vscode-bridge, e2e]
+    needs: [changelog, ui, go, demo, monitoring, openbao, docker, vscode-bridge, e2e]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     concurrency:
       group: release-tag
