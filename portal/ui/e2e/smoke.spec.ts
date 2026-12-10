@@ -27,6 +27,7 @@ const pages = [
   { path: '/clusters', ready: '#cluster-tbody tr' },
   { path: '/containers', ready: '#docker-daemon-status .pill' },
   { path: '/audits', ready: '#runs-tbody tr' },
+  { path: '/pipelines', ready: '#runs-tbody tr' },
   { path: '/secrets', ready: '#secrets-tbody tr' },
   { path: '/templates', ready: '#blocks-tbody tr' },
   { path: '/settings', ready: '#users-tbody tr' },

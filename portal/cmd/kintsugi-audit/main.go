@@ -3,6 +3,9 @@
 //
 // Exit codes: 0 = no violations, 1 = violations found, 2 = could not run or
 // upload (portal unreachable, bad token, invalid response).
+//
+// `kintsugi-audit upload-bh-report [flags] [FILE]` uploads a build-helpers
+// run report instead (upload.go).
 package main
 
 import (
@@ -27,6 +30,9 @@ import (
 const exitError = 2
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "upload-bh-report" {
+		os.Exit(uploadBhReport(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	env := flag.String("env", "development", "Target environment (development, staging, production)")
 	repo := flag.String("repo", "", "Repository root (default: current directory, or its parent when run inside portal/)")
 	portalURL := flag.String("portal", envOr("KINTSUGI_PORTAL_URL", "http://localhost:9500"), "Portal base URL")
@@ -122,13 +128,21 @@ type portalClient struct {
 // call sends a JSON request and decodes a JSON response, turning non-2xx
 // responses into errors that include the portal's message.
 func (c *portalClient) call(ctx context.Context, method, path string, body, out any) error {
-	var reader io.Reader
+	var raw []byte
 	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
 			return err
 		}
-		reader = bytes.NewReader(raw)
+	}
+	return c.callRaw(ctx, method, path, raw, out)
+}
+
+// callRaw is call with a JSON body sent exactly as given (nil for none).
+func (c *portalClient) callRaw(ctx context.Context, method, path string, body []byte, out any) error {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
 	if err != nil {

@@ -13,6 +13,7 @@ var pageRoutes = map[string]struct {
 	"/clusters":              {"clusters.html", roleViewer},
 	"/containers":            {"containers.html", roleViewer},
 	"/audits":                {"audits.html", roleViewer},
+	"/pipelines":             {"pipelines.html", roleViewer},
 	"/secrets":               {"secrets.html", roleViewer},
 	"/templates":             {"templates.html", roleViewer},
 	"/templates/use":         {"templates/use.html", roleViewer},
