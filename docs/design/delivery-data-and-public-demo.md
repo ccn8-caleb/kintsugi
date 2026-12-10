@@ -1,6 +1,6 @@
 # Design: Delivery data from build-helpers and infra-nexus, and the public demo
 
-**Status:** draft, nothing built yet · **Owner:** portal · **Last updated:** 2026-12-10
+**Status:** phase 1 built, phase 2 in progress · **Owner:** portal · **Last updated:** 2026-12-10
 
 build-helpers (`bh`) and infra-nexus now produce data that Kintsugi can collect and analyse: a JSON record of every command `bh run` wraps, Flux clusters that follow infra-nexus releases, and tested Terraform modules. This doc covers how Kintsugi takes in that data (pipelines, clusters, modules), and how a public demo shows it with synthetic data and public infra-nexus data. Why the demo is a static site: decision record [002](../decisions/002-the-public-demo-is-a-static-site-built-from-synthetic-and-public-data.md).
 
@@ -12,6 +12,9 @@ build-helpers (`bh`) and infra-nexus now produce data that Kintsugi can collect 
 | Demo data | **Synthetic**, plus **public infra-nexus data** (policy scans of a pinned release; its CI's `bh run` reports once it publishes them). Replaces the masked copy of real data (decision 002, owner 2026-12-10) |
 | Boundaries between projects | **Proposed.** bh stays generic: Kintsugi reads bh's report format, and nothing Kintsugi-specific goes into bh. infra-nexus holds no scripts and its workflows only call `bh` (its `CLAUDE.md`), so Kintsugi **pulls** public infra-nexus data and **receives uploads** from private pipelines |
 | Order | **Proposed.** Pipelines first, then the demo, then clusters, then modules (§7). The demo comes second so its first version already shows pipelines |
+| Demo address | **`kintsugi-demo.concatn8.com`**, on GitHub Pages; not in the shared app picker until it's live and reviewed (owner 2026-12-10) |
+| Flux objects and `k8s-workload-labels` | **Excluded**: Flux's own objects are platform plumbing, not workloads. The rule lists their kinds under `exclude` (owner 2026-12-10, §4.2) |
+| infra-nexus labels and demo findings | **Fix podinfo in infra-nexus**, so its scan shows clean code, and give the demo a **findings example**: a small repository with deliberate problems, scanned by the real scanner (owner 2026-12-10, §5.2) |
 
 ---
 
@@ -21,7 +24,7 @@ As of 2026-12-10:
 
 | Project | What Kintsugi can use | State |
 |---|---|---|
-| build-helpers | `bh run [--each …] [--report FILE] -- COMMAND`: one JSON record per command run, `"schema": 1` ([`docs/helpers/run.md`](https://github.com/ccn8-caleb/build-helpers/blob/development/docs/helpers/run.md), decision 004). `bh tf fmt-check`, `validate-all` and `test-all` write the same records | On `development`, not in a release yet (latest is v0.1.17) |
+| build-helpers | `bh run [--each …] [--report FILE] -- COMMAND`: one JSON record per command run, `"schema": 1` ([`docs/helpers/run.md`](https://github.com/ccn8-caleb/build-helpers/blob/development/docs/helpers/run.md), decision 004). `bh tf fmt-check`, `validate-all` and `test-all` write the same records | Released in v0.1.18; v0.1.19 adds `bh report summary` |
 | build-helpers | Deploy records (target, image, previous image, revision, failure reason, time to detect a failure), `bh report summary` and `merge` | Decided in bh decision 004, not built |
 | infra-nexus | AWS modules (`network-public`, `ecs-fargate`, `eks`, `github-oidc-role`), the `bh-e2e` environments, Kubernetes overlays for kind, EKS and AKS, reconciled by Flux from release tags (its decision 004) | v0.1.2, public |
 | infra-nexus | Checks run through `bh run` with reports, and Flux posting each applied release to GitHub as a commit status | On its roadmap, not built |
@@ -127,12 +130,15 @@ infra-nexus is public, tested reference infrastructure, so it's the natural firs
 
 Most of what the scan reports is about **the scanner, not infra-nexus**. Shown as they are, the demo's headline findings would be wrong.
 
+The same scan after the changes in §4.2 (infra-nexus `b3f7618`): 25 Terraform resources pass and 22 of types that take no tags are skipped; Kubernetes has 5 drifts, all genuine. podinfo's four objects lack `kintsugi.tier` (their `app.kubernetes.io/part-of` comes from the base `kustomization.yaml`, which the first scan didn't read), and the smoke-test Job has neither label.
+
 ### 4.2 Scanner changes before the scan goes public
 
 1. **Skip Terraform resource types that have no `tags` argument.** The list of taggable types is generated from the providers' own schemas (`terraform providers schema -json`) by a Go generator, committed, and regenerated when a provider version moves. It isn't kept by hand.
 2. **Skip generated files** whose first comment lines say `DO NOT EDIT` (Flux, controller-gen and most other generators write this). A warning says which files were skipped, so nothing disappears silently.
 3. **Skip YAML that isn't a Kubernetes object.** `kind.x-k8s.io` cluster configs join `kustomize.config.k8s.io`, which is already skipped (`isKustomizeConfig`).
-4. **Let a rule exclude resources by matcher** (for example `app.kubernetes.io/part-of: flux`), using the resource matcher Policy Studio already has. Flux's own `Kustomization` and source objects stay in scope, but they're platform objects, not workloads. Whether `k8s-workload-labels` applies to them is a rule question (§8).
+4. **Let a rule exclude resources**, with an `exclude` that has the same fields as `match` (kinds, names, namespaces). `k8s-workload-labels` excludes Flux's kinds (owner 2026-12-10). Excluding by kind rather than by label, because infra-nexus's Flux objects carry no labels.
+5. **Count the labels a `kustomization.yaml` sets** (`labels`, `commonLabels`) on the files it includes, following overlays to their bases. A file built several ways keeps only the labels every way sets. Remote resources aren't followed, and a kustomization's `namespace` isn't applied.
 
 ### 4.3 Module catalog and pin drift
 
@@ -165,6 +171,7 @@ build (CI, on push to master)                              static hosting
 ### 5.2 Data
 
 - **Synthetic (`portal/internal/demo/seed`, Go):** an invented organisation with `example.com` and `example.net` names. It has users in all three roles, an audit log, environments, containers and host metrics for the Docker views (with stats, so the sparklines have history), Configs & Secrets metadata, hosting costs, templates and blocks at each review stage, and pipeline runs (§2) for a few invented repositories. The seed is fixed, so builds are reproducible apart from dates: timestamps are relative to the build date, so the demo always looks current. Clusters use fleet snapshots (§3) shaped like infra-nexus's kind, EKS and AKS clusters, with real infra-nexus release tags as revisions.
+- **Findings example:** infra-nexus's scan will be clean once podinfo is labelled, so a small example repository kept with the seed (`portal/internal/demo/`) shows what findings look like: Terraform and manifests with deliberate problems (a missing tag, a value outside `oneOf`, tags from a variable, a workload without labels), scanned by the real scanner. The demo names it as an example, apart from infra-nexus.
 - **Public:** the policy scan of infra-nexus at `INFRA_NEXUS_REF`, a pinned release tag, run with the real scanner after the changes in §4.2. Later, the reports from infra-nexus's CI (§2.2 import), once its checks run through `bh run`. Until then, the pipeline data is synthetic only.
 
 ### 5.3 Build: `portal/cmd/kintsugi-demo`
@@ -233,7 +240,7 @@ Every new setting goes into `portal/.env.example` in the same change (`PIPELINE_
 ## 8. Open questions
 
 1. ~~**Where the demo is hosted**~~ Answered 2026-12-10: GitHub Pages from this repository, which the owner will make public (§5.5).
-2. **Demo address:** for example `kintsugi-demo.concatn8.com`, or a path under concatn8.com. Should it be added to the shared app picker?
-3. **infra-nexus labels:** add `app.kubernetes.io/part-of` and `kintsugi.tier` to infra-nexus's workloads, as a Kustomize component, the way its Terraform already sets the tags Kintsugi's policy asks for? Or leave podinfo's drift as a genuine finding in the demo?
-4. **Flux objects and `k8s-workload-labels`:** should the rule apply to Flux's own `Kustomization` and source objects in `clusters/*`, or exclude them (§4.2 item 4)?
+2. ~~**Demo address**~~ Answered 2026-12-10: `kintsugi-demo.concatn8.com`; the app picker waits until the demo is live.
+3. ~~**infra-nexus labels**~~ Answered 2026-12-10: label podinfo in infra-nexus, and show findings with a separate example (§5.2).
+4. ~~**Flux objects and `k8s-workload-labels`**~~ Answered 2026-12-10: excluded (§4.2 item 4).
 5. **CLI name:** `kintsugi-audit` grows `upload-bh-report` and `fleet`, which aren't audits. Keep the name, or rename to `kintsugi` with `audit` as a subcommand (the old name kept working)?

@@ -152,6 +152,8 @@ export interface PolicyRule {
   severity: 'info' | 'warn' | 'block';
   enabled: boolean;
   match: { kinds?: string[]; names?: string[]; namespaces?: string[] };
+  /** Skips resources that would otherwise match (every filled list must match). */
+  exclude?: { kinds?: string[]; names?: string[]; namespaces?: string[] };
   require: { key: string; oneOf?: string[]; pattern?: string }[];
   revision?: string;
   file?: string;

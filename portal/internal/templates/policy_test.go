@@ -46,13 +46,13 @@ func TestStarterOutputMeetsPolicy(t *testing.T) {
 			t.Errorf("%s: %s missing %v", f.ResourceName, f.Status, f.MissingKeys)
 		case f.Status == audit.StatusViolation:
 			t.Errorf("%s: violation, missing %v", f.ResourceName, f.MissingKeys)
-		case f.ResourceKind == "terraform_resource" && f.Status == audit.StatusDrift && f.Details["reason"] == nil:
-			// Drift is only acceptable for resource types without tags (public access block etc.).
-			t.Errorf("%s: drift on a tagged resource, missing %v", f.ResourceName, f.MissingKeys)
+		case f.Status == audit.StatusDrift:
+			// Resource types without tags (public access block etc.) are skipped, not drift.
+			t.Errorf("%s: drift, missing %v (%v)", f.ResourceName, f.MissingKeys, f.Details["reason"])
 		}
 		checked++
 	}
-	if checked < 10 {
-		t.Errorf("only %d findings; the scan didn't see the generated files", checked)
+	if checked < 8 || !strings.Contains(report.OutputTail, "skipped") {
+		t.Errorf("only %d findings (%s); the scan didn't see the generated files", checked, report.OutputTail)
 	}
 }

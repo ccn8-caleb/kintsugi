@@ -29,6 +29,8 @@ match:                           # optional; every listed condition must hold
   kinds: [Deployment, StatefulSet]   # k8s kind, or Terraform resource type ("aws_*" globs)
   names: ["api-*"]                   # glob on the resource name
   namespaces: [shop]                 # k8s namespace, or Docker Compose project
+exclude:                         # optional; skips what match selects when every listed condition holds
+  kinds: [Kustomization, GitRepository]
 require:
   - key: app.kubernetes.io/part-of
   - key: kintsugi.tier
