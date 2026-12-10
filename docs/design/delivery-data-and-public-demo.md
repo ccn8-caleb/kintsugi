@@ -12,7 +12,7 @@ build-helpers (`bh`) and infra-nexus now produce data that Kintsugi can collect 
 | Demo data | **Synthetic**, plus **public infra-nexus data** (policy scans of a pinned release; its CI's `bh run` reports once it publishes them). Replaces the masked copy of real data (decision 002, owner 2026-12-10) |
 | Boundaries between projects | **Proposed.** bh stays generic: Kintsugi reads bh's report format, and nothing Kintsugi-specific goes into bh. infra-nexus holds no scripts and its workflows only call `bh` (its `CLAUDE.md`), so Kintsugi **pulls** public infra-nexus data and **receives uploads** from private pipelines |
 | Order | **Proposed.** Pipelines first, then the demo, then clusters, then modules (§7). The demo comes second so its first version already shows pipelines |
-| Demo address | **`demo.kintsugi.concatn8.com`**, on GitHub Pages; not in the shared app picker until it's live and reviewed (owner 2026-12-10) |
+| Demo address | **`kintsugi-demo.concatn8.com`**, on GitHub Pages; not in the shared app picker until it's live and reviewed (owner 2026-12-10) |
 | Flux objects and `k8s-workload-labels` | **Excluded**: Flux's own objects are platform plumbing, not workloads. The rule lists their kinds under `exclude` (owner 2026-12-10, §4.2) |
 | infra-nexus labels and demo findings | **Fix podinfo in infra-nexus**, so its scan shows clean code, and give the demo a **findings example**: a small repository with deliberate problems, scanned by the real scanner (owner 2026-12-10, §5.2) |
 
@@ -240,7 +240,7 @@ Every new setting goes into `portal/.env.example` in the same change (`PIPELINE_
 ## 8. Open questions
 
 1. ~~**Where the demo is hosted**~~ Answered 2026-12-10: GitHub Pages from this repository, which the owner will make public (§5.5).
-2. ~~**Demo address**~~ Answered 2026-12-10: `demo.kintsugi.concatn8.com`; the app picker waits until the demo is live.
+2. ~~**Demo address**~~ Answered 2026-12-10: `kintsugi-demo.concatn8.com`; the app picker waits until the demo is live.
 3. ~~**infra-nexus labels**~~ Answered 2026-12-10: label podinfo in infra-nexus, and show findings with a separate example (§5.2).
 4. ~~**Flux objects and `k8s-workload-labels`**~~ Answered 2026-12-10: excluded (§4.2 item 4).
 5. **CLI name:** `kintsugi-audit` grows `upload-bh-report` and `fleet`, which aren't audits. Keep the name, or rename to `kintsugi` with `audit` as a subcommand (the old name kept working)?

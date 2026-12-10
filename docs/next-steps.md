@@ -29,7 +29,7 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
 ## Decisions waiting on you
 
 - [ ] **Cloud hosting:** accept or change decision record `docs/decisions/001-host-the-portal-on-gcp-cloud-run-with-postgres-on-a-free-vm.md` (Draft), then answer the open questions in `docs/design/cloud-hosting-security.md` §7 (region, VM egress, emergency audit notes). The demo no longer depends on it (decision 002).
-- [ ] **Delivery data and public demo:** before the demo goes live (phase 2): make the repository public (GitHub Pages), add a CNAME for `demo.kintsugi.concatn8.com`, and label podinfo in infra-nexus (`kintsugi.tier`; the smoke-test Job also needs `app.kubernetes.io/part-of`).
+- [ ] **Delivery data and public demo:** before the demo goes live (phase 2): make the repository public (GitHub Pages), add a CNAME for `kintsugi-demo.concatn8.com`, and label podinfo in infra-nexus (`kintsugi.tier`; the smoke-test Job also needs `app.kubernetes.io/part-of`).
 - [ ] **Docker access outside local development:** put a read-only socket proxy in front of Docker (see `portal/README.md`, *Containers*).
 - [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security).
 - [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
