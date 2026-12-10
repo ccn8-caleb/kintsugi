@@ -62,6 +62,8 @@ npm --prefix ui run build    # also type-checks the UI (astro check)
 npm --prefix ui run test:e2e
 ```
 
+In CI (`CI` set), the browser tests also log every request the portal receives (`LOG_REQUESTS=true`), with the portal's output in `ui/e2e-logs/server.log`. When a test fails, the e2e job prints the end of that log and uploads the file with the Playwright results. A request with a "request started" line and no "request finished" line got stuck in the portal; one with neither never reached it. Run `CI=1 npm --prefix ui run test:e2e` to get the same log locally.
+
 Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The tests refuse to run against a database whose name doesn't contain `test`. The OIDC tests run against an in-process mock identity provider.
 
 ## Layout

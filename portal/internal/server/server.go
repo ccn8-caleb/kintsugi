@@ -170,7 +170,11 @@ func (s *Server) Handler() http.Handler {
 	// CSRF: reject state-changing cross-origin browser requests. Non-browser
 	// clients (the CLI) send no Origin/Sec-Fetch-Site headers and are allowed.
 	csrf := http.NewCrossOriginProtection()
-	return securityHeaders(csrf.Handler(mux))
+	h := securityHeaders(csrf.Handler(mux))
+	if s.cfg.LogRequests {
+		h = logRequests(s.logger, h)
+	}
+	return h
 }
 
 // listen opens a listener per configured address (cfg.ListenAddrs; "" = all
