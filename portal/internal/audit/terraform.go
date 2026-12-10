@@ -18,6 +18,7 @@ import (
 type tfResource struct {
 	file, typ, name string
 	module          string // directory of the .tf file
+	tagAttr         string // the argument holding its tags (tagSupport)
 	tags            hclsyntax.Expression
 	line            int // the tags attribute, else the resource block (1-based)
 }
@@ -68,7 +69,14 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 						continue
 					}
 					res := tfResource{file: path, typ: block.Labels[0], name: block.Labels[1], module: modDir, line: block.TypeRange.Start.Line}
-					if attr, ok := block.Body.Attributes[tagAttribute(res.typ)]; ok {
+					tagAttr, taggable := tagSupport(res.typ)
+					if !taggable {
+						// No policy can ask for tags this type can't carry.
+						s.tfUntaggable++
+						continue
+					}
+					res.tagAttr = tagAttr
+					if attr, ok := block.Body.Attributes[tagAttr]; ok {
 						res.tags = attr.Expr
 						res.line = attr.SrcRange.Start.Line
 					}
@@ -104,7 +112,7 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 			k, ok := resolveKeys(res.tags, mod.locals, 0)
 			mergeKeys(tags, k)
 			complete = complete && ok
-			sources = append(sources, "resource "+tagAttribute(res.typ))
+			sources = append(sources, "resource "+res.tagAttr)
 		}
 		get := func(k string) Value { return tags[k] }
 
@@ -119,8 +127,8 @@ func (s *scanner) checkTerraform(dirs []string, rules []Rule) {
 			case len(result.Invalid) > 0:
 				status = failStatus(rule)
 			case len(result.Missing) > 0 && res.tags == nil:
-				// Many resource types don't support tags at all (and provider
-				// default tags don't apply to them), so never block on this.
+				// Types that take no tags are skipped above; this is one the
+				// generated list doesn't know, so never block on it.
 				status = StatusDrift
 				details["reason"] = "resource sets no tags; add them if this resource type supports tags, or cover them with provider default tags"
 			case len(result.Missing) > 0 && !complete:
@@ -184,7 +192,8 @@ func providerOf(resourceType string) string {
 	return provider
 }
 
-// tagAttribute is the argument holding tags/labels for a resource type.
+// tagAttribute is the argument holding tags/labels for a resource type the
+// generated list (tagtypes.txt) doesn't know.
 func tagAttribute(resourceType string) string {
 	if providerOf(resourceType) == "google" {
 		return "labels"

@@ -41,6 +41,7 @@ type RuleFile struct {
 	Severity    string        `yaml:"severity" json:"severity"`
 	Enabled     *bool         `yaml:"enabled,omitempty" json:"enabled,omitempty"` // default true
 	Match       Match         `yaml:"match,omitempty" json:"match"`
+	Exclude     Match         `yaml:"exclude,omitempty" json:"exclude"`
 	Require     []Requirement `yaml:"require" json:"require"`
 }
 
@@ -86,10 +87,15 @@ func (r *Rule) Validate() []string {
 			q.re = re
 		}
 	}
-	for _, list := range [][]string{r.Match.Kinds, r.Match.Names, r.Match.Namespaces} {
-		for _, g := range list {
-			if _, err := path.Match(g, ""); err != nil {
-				p = append(p, fmt.Sprintf("match: %q is not a valid glob", g))
+	for _, m := range []struct {
+		field string
+		match Match
+	}{{"match", r.Match}, {"exclude", r.Exclude}} {
+		for _, list := range [][]string{m.match.Kinds, m.match.Names, m.match.Namespaces} {
+			for _, g := range list {
+				if _, err := path.Match(g, ""); err != nil {
+					p = append(p, fmt.Sprintf("%s: %q is not a valid glob", m.field, g))
+				}
 			}
 		}
 	}
@@ -126,7 +132,7 @@ func (f RuleFile) Rule() Rule {
 	}
 	return Rule{
 		ID: f.ID, Description: strings.TrimSpace(f.Description), Scope: f.Scope, Environment: f.Environment,
-		Severity: f.Severity, Enabled: enabled, Match: f.Match, Require: req,
+		Severity: f.Severity, Enabled: enabled, Match: f.Match, Exclude: f.Exclude, Require: req,
 	}
 }
 
@@ -134,7 +140,7 @@ func (f RuleFile) Rule() Rule {
 func (r Rule) FileForm() RuleFile {
 	f := RuleFile{
 		APIVersion: policyAPIVersion, Kind: policyKind, ID: r.ID, Description: r.Description, Scope: r.Scope,
-		Environment: r.Environment, Severity: r.Severity, Match: r.Match, Require: r.Require,
+		Environment: r.Environment, Severity: r.Severity, Match: r.Match, Exclude: r.Exclude, Require: r.Require,
 	}
 	if !r.Enabled {
 		disabled := false

@@ -96,7 +96,8 @@ function checksSummary(d: Definition | undefined): SafeHtml {
   if (!d) return html`<span class="muted">—</span>`;
   const keys = d.require.map((q) => html`<code>${q.key}</code>${q.oneOf?.length ? html`<span class="muted"> ∈ ${q.oneOf.join(', ')}</span>` : ''}${q.pattern ? html`<span class="muted"> ~ ${q.pattern}</span>` : ''}`);
   const scope = SCOPES.find((s) => s.value === d.scope)?.label.split(' (')[0] ?? d.scope;
-  const narrowed = [...(d.match?.kinds ?? []), ...(d.match?.names ?? []), ...(d.match?.namespaces ?? [])].length > 0;
+  const filled = (m?: Definition['match']) => [...(m?.kinds ?? []), ...(m?.names ?? []), ...(m?.namespaces ?? [])].length > 0;
+  const narrowed = filled(d.match) || filled(d.exclude);
   return html`<div class="muted meta">${scope}${narrowed ? ' · narrowed' : ''}</div><div class="policy-keys">${keys.map((k, i) => html`${i ? ', ' : ''}${k}`)}</div>`;
 }
 
@@ -221,10 +222,15 @@ function readForm(): Definition {
     if (get('kind') === 'pattern') q.pattern = get('value');
     return q;
   });
-  const match: Definition['match'] = {};
-  if (val('kinds')) match.kinds = list(val('kinds'));
-  if (val('names')) match.names = list(val('names'));
-  if (val('namespaces')) match.namespaces = list(val('namespaces'));
+  const matcher = (prefix: string): Definition['match'] => {
+    const m: Definition['match'] = {};
+    if (val(prefix + 'kinds')) m.kinds = list(val(prefix + 'kinds'));
+    if (val(prefix + 'names')) m.names = list(val(prefix + 'names'));
+    if (val(prefix + 'namespaces')) m.namespaces = list(val(prefix + 'namespaces'));
+    return m;
+  };
+  const match = matcher('');
+  const exclude = matcher('exclude-');
   return {
     id: editor?.entry ? editor.entry.id : val('id'),
     description: val('description'),
@@ -233,6 +239,7 @@ function readForm(): Definition {
     severity: val('severity') as Definition['severity'],
     enabled: form.querySelector<HTMLInputElement>('[name="enabled"]')!.checked,
     match,
+    exclude,
     require,
   };
 }
@@ -366,6 +373,13 @@ function renderEditor(): void {
         <label class="field"><span class="muted">Namespaces / Compose projects</span><input type="text" name="namespaces" class="mono" value="${joinList(def.match?.namespaces)}" placeholder="shop" ${dis} /></label>
       </div>
 
+      <h4 class="policy-sub">…but skip <span class="muted meta">(optional; resources matching every filled field aren't checked)</span></h4>
+      <div class="policy-form">
+        <label class="field"><span class="muted">Kinds</span><input type="text" name="exclude-kinds" class="mono" value="${joinList(def.exclude?.kinds)}" placeholder="Kustomization, GitRepository" ${dis} /></label>
+        <label class="field"><span class="muted">Names</span><input type="text" name="exclude-names" class="mono" value="${joinList(def.exclude?.names)}" placeholder="legacy-*" ${dis} /></label>
+        <label class="field"><span class="muted">Namespaces / Compose projects</span><input type="text" name="exclude-namespaces" class="mono" value="${joinList(def.exclude?.namespaces)}" placeholder="flux-system" ${dis} /></label>
+      </div>
+
       <ul class="problem-list" id="policy-editor-problems" hidden></ul>
       <div class="btn-row form-actions">${actions(entry)}<span class="muted meta" id="policy-editor-status" role="status"></span></div>
       <div id="policy-dry-run"></div>
@@ -376,7 +390,7 @@ function renderEditor(): void {
 function openEditor(id: string | null): void {
   const entry = id ? data?.rules.find((e) => e.id === id) : undefined;
   const source = entry?.change?.definition ?? entry?.rule;
-  editor = { entry, def: source ? structuredClone({ ...source, match: source.match ?? {}, require: source.require ?? [] }) : blankRule() };
+  editor = { entry, def: source ? structuredClone({ ...source, match: source.match ?? {}, exclude: source.exclude ?? {}, require: source.require ?? [] }) : blankRule() };
   $('policy-list-view').hidden = true;
   $('policy-editor-view').hidden = false;
   renderEditor();

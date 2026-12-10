@@ -28,3 +28,8 @@ resource "google_storage_bucket" "g" {
   name   = "g"
   labels = { env = "dev", owner = "data", "managed-by" = "terraform" }
 }
+
+# A provider the generated tag list (tagtypes.txt) doesn't know.
+resource "acme_widget" "w" {
+  name = "w"
+}

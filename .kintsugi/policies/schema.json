@@ -47,6 +47,16 @@
         }
       }
     },
+    "exclude": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Skips resources that match would otherwise check. Every listed condition must hold; entries are globs.",
+      "properties": {
+        "kinds": { "type": "array", "items": { "type": "string" } },
+        "names": { "type": "array", "items": { "type": "string" } },
+        "namespaces": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "require": {
       "type": "array",
       "minItems": 1,

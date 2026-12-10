@@ -10,14 +10,17 @@ import (
 // .kintsugi/policies/<id>.yaml (see policies.go and docs/design/policy-studio.md);
 // the portal and the kintsugi-audit CLI both read them from the checkout they scan.
 type Rule struct {
-	ID          string        `json:"id"`
-	Description string        `json:"description"`
-	Scope       string        `json:"scope"`       // one of the Scope* constants
-	Environment string        `json:"environment"` // "all" or one environment slug
-	Severity    string        `json:"severity"`    // "info" | "warn" | "block"
-	Enabled     bool          `json:"enabled"`
-	Match       Match         `json:"match"`
-	Require     []Requirement `json:"require"`
+	ID          string `json:"id"`
+	Description string `json:"description"`
+	Scope       string `json:"scope"`       // one of the Scope* constants
+	Environment string `json:"environment"` // "all" or one environment slug
+	Severity    string `json:"severity"`    // "info" | "warn" | "block"
+	Enabled     bool   `json:"enabled"`
+	Match       Match  `json:"match"`
+	// Exclude skips resources that would otherwise match (every filled list
+	// must match, as in Match). Empty excludes nothing.
+	Exclude Match         `json:"exclude"`
+	Require []Requirement `json:"require"`
 	// Revision identifies this version: the first 12 hex digits of the SHA-256
 	// of its file. Findings record it.
 	Revision string `json:"revision,omitempty"`
@@ -108,10 +111,22 @@ func globAny(patterns []string, value string) bool {
 
 // matches reports whether the rule checks a resource with this kind, name and namespace.
 func (r Rule) matches(kind, name, namespace string) bool {
-	if len(r.Match.Namespaces) > 0 && namespace == "" {
+	if !r.Match.selects(kind, name, namespace) {
 		return false
 	}
-	return globAny(r.Match.Kinds, kind) && globAny(r.Match.Names, name) && globAny(r.Match.Namespaces, namespace)
+	return r.Exclude.empty() || !r.Exclude.selects(kind, name, namespace)
+}
+
+// selects reports whether every filled list matches the resource.
+func (m Match) selects(kind, name, namespace string) bool {
+	if len(m.Namespaces) > 0 && namespace == "" {
+		return false
+	}
+	return globAny(m.Kinds, kind) && globAny(m.Names, name) && globAny(m.Namespaces, namespace)
+}
+
+func (m Match) empty() bool {
+	return len(m.Kinds) == 0 && len(m.Names) == 0 && len(m.Namespaces) == 0
 }
 
 // Value is what a resource has for one key.
