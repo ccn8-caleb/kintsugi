@@ -202,9 +202,16 @@ jobs:
       - name: Start a watched container
         run: docker run -d --name kintsugi-e2e-watched --label kintsugi.watch=true --label kintsugi.tier=edge nginx:alpine
       - run: npm run test:e2e # builds the UI, starts the portal, runs the tests
+      # The portal's own log, with every request (playwright.config.ts). The full
+      # file is in the playwright-results artifact.
+      - name: Show the end of the portal's log
+        if: failure()
+        run: tail -n 100 e2e-logs/server.log || echo "no server log"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-results
-          path: portal/ui/test-results
+          path: |
+            portal/ui/test-results
+            portal/ui/e2e-logs
           retention-days: 7

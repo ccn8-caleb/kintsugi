@@ -21,6 +21,13 @@ function localDbPassword(): string {
 // it once: docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e).
 const port = Number(process.env.E2E_PORT ?? 9594);
 
+// In CI the server logs every request (LOG_REQUESTS), and its output goes to a
+// file the e2e job uploads when a test fails, so a stuck request shows whether it
+// reached the server. Locally the server runs as before. Paths are relative to portal/.
+const serverCommand = process.env.CI
+  ? 'mkdir -p ui/e2e-logs && exec go run ./cmd/server > ui/e2e-logs/server.log 2>&1'
+  : 'go run ./cmd/server';
+
 export default defineConfig({
   testDir: 'e2e',
   workers: 1, // tests share one server and database
@@ -32,7 +39,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'go run ./cmd/server',
+    command: serverCommand,
     cwd: '..',
     url: `http://localhost:${port}/healthz`,
     timeout: 180_000,
@@ -43,6 +50,7 @@ export default defineConfig({
       PORT: String(port),
       PUBLIC_URL: `http://localhost:${port}`,
       KINTSUGI_REPO_ROOT: '..',
+      ...(process.env.CI ? { LOG_REQUESTS: 'true' } : {}),
       DATABASE_URL:
         process.env.E2E_DATABASE_URL ??
         `postgres://kintsugi:${encodeURIComponent(localDbPassword())}@localhost:5432/kintsugi_e2e?sslmode=disable`,

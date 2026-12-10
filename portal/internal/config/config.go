@@ -60,6 +60,10 @@ type Config struct {
 	// CookieSecure marks the session cookie HTTPS-only. Defaults to true
 	// outside dev mode; override with COOKIE_SECURE=true|false.
 	CookieSecure bool
+	// LogRequests logs every HTTP request when it starts and when it finishes
+	// (LOG_REQUESTS): method, path without the query string, status and
+	// duration. Off by default; the browser tests turn it on in CI.
+	LogRequests bool
 	// SessionIdleTimeout ends a session after this long without requests.
 	SessionIdleTimeout time.Duration
 
@@ -117,6 +121,14 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, err
 	}
 	cfg.TrustedProxies = proxies
+
+	if v := os.Getenv("LOG_REQUESTS"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("LOG_REQUESTS: %w", err)
+		}
+		cfg.LogRequests = b
+	}
 
 	cfg.CookieSecure = !cfg.DevMode
 	if v := os.Getenv("COOKIE_SECURE"); v != "" {

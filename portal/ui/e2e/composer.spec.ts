@@ -13,7 +13,15 @@ test('compose a template by drag and drop, then publish and use it', async ({ pa
   // preview responses (the visible part is checked in the editor itself).
   let lastPreview: { files: { path: string; content: string }[]; problems: unknown[] } = { files: [], problems: [] };
   page.on('response', async (res) => {
-    if (res.url().endsWith('/api/v1/templates/preview') && res.ok()) lastPreview = await res.json();
+    if (!res.url().endsWith('/api/v1/templates/preview') || !res.ok()) return;
+    try {
+      lastPreview = await res.json();
+    } catch (err) {
+      // Submitting reloads the page, and a preview answered just before that
+      // has no body to read any more. The checks below only read previews from
+      // before the reload, so that one doesn't matter; anything else does.
+      if (!String(err).includes('No resource with given identifier found')) throw err;
+    }
   });
   const previewed = (path: string) => lastPreview.files.find((f) => f.path === path)?.content ?? '';
   const slug = `composed-${Math.random().toString(36).slice(2, 7)}`;
