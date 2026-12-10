@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 )
@@ -18,11 +17,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	daemon := s.docker.Watch(ctx).Daemon
-	dockerHost := os.Getenv("DOCKER_HOST")
-	if dockerHost == "" {
-		dockerHost = "unix:///var/run/docker.sock (default)"
-	}
-	dockerInfo := map[string]any{"state": daemon.State, "message": daemon.Message, "host": dockerHost}
+	dockerInfo := map[string]any{"state": daemon.State, "message": daemon.Message, "host": s.docker.Address()}
 	if info, err := s.docker.Info(ctx); err == nil {
 		dockerInfo["version"] = info.ServerVersion
 		dockerInfo["os"] = info.OperatingSystem

@@ -6,6 +6,7 @@ import (
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/hostmetrics"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/secrets"
 )
 
 // ContainerSource is what the portal reads about containers. In a real
@@ -18,12 +19,16 @@ type ContainerSource interface {
 	DiskUsage(ctx context.Context) (docker.DiskUsage, error)
 	// EnvNames returns a container's environment variable names, never values.
 	EnvNames(ctx context.Context, id string) ([]string, error)
+	// Address says where it reads from, for people (DOCKER_HOST).
+	Address() string
 }
 
 // StatsSource holds per-container resource samples (docker.Sampler).
 type StatsSource interface {
 	// Run samples until ctx ends; ListenAndServe starts it.
 	Run(ctx context.Context)
+	// Latest returns the newest sample per container, by ID and as a list
+	// sorted by CPU, highest first, and when it was taken.
 	Latest() (byID map[string]docker.ContainerStats, list []docker.ContainerStats, at time.Time, err error)
 	History(id string) []docker.StatsPoint
 }
@@ -35,12 +40,13 @@ type HostSource interface {
 	Disks() ([]hostmetrics.Disk, []error)
 }
 
-// Sources are where the server reads containers and host metrics from.
-// A nil field keeps the real one.
+// Sources are where the server reads containers, host metrics and the
+// secret store's metadata from. A nil field keeps the real one.
 type Sources struct {
 	Containers ContainerSource
 	Stats      StatsSource
 	Host       HostSource
+	Secrets    secrets.Store
 }
 
 // UseSources replaces the server's container and host readers. The demo
@@ -54,6 +60,9 @@ func (s *Server) UseSources(src Sources) {
 	}
 	if src.Host != nil {
 		s.host = src.Host
+	}
+	if src.Secrets != nil {
+		s.secretsCache.store, s.secretsCache.storeErr = src.Secrets, nil
 	}
 }
 

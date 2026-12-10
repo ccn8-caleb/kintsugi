@@ -74,7 +74,9 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 |---|---|
 | `cmd/server` | Entry point: loads config, connects to the database, starts the server |
 | `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal; `upload-bh-report` uploads `bh run` reports |
+| `cmd/kintsugi-demo` | Builds the public demo's recorded API responses (see *Public demo build*) |
 | `internal/pipeline` | Parses and checks `bh run` reports (schema 1) |
+| `internal/demo` | The demo's synthetic organisation (seeded through the API), its findings example repository, seeded containers and host metrics, and the recorder |
 | `internal/config` | All settings, read once at startup (`config.go`, `oidc.go`) |
 | `internal/server` | HTTP server (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
 | `internal/server/routes.go` | Every API route in one table: pattern, who may call it, handler, and what the public demo does with it |
@@ -169,6 +171,26 @@ The portal reads containers from the Docker Engine API (`DOCKER_HOST`: a unix so
 Every 15 seconds the portal samples CPU, memory (without page cache, like `docker stats`), network and block I/O of each running watched container (at most 4 requests at once). The **Resources** column shows the latest sample; CPU and rates appear from the second sample on (100% CPU = one core).
 
 Read access to the Docker socket is effectively root on that host. When the portal runs in a container, give it the socket's group (see `docker-compose.yml`), and for anything beyond local development put a read-only socket proxy in front and point `DOCKER_HOST` at it. The proxy must allow `GET` on `/containers/json`, `/containers/{id}/stats`, `/info` and `/system/df` (for example, Tecnativa's docker-socket-proxy with `CONTAINERS=1 INFO=1 SYSTEM=1`).
+
+## Public demo build
+
+The public demo (`kintsugi-demo.concatn8.com`, [design](../docs/design/delivery-data-and-public-demo.md) §5) is the normal UI with recorded API responses and no server. `cmd/kintsugi-demo` makes the recordings:
+
+```sh
+git clone https://github.com/ccn8-caleb/infra-nexus ../../infra-nexus   # the public scan
+DEMO_BUILD_DATABASE_URL="postgres://kintsugi:$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)@localhost:5432/postgres?sslmode=disable" \
+  go run ./cmd/kintsugi-demo -infra-nexus ../../infra-nexus -out ui/dist/demo-api
+```
+
+What it does:
+
+1. **Creates its own database.** It creates `kintsugi_demo_build_<random>` on the server in `DEMO_BUILD_DATABASE_URL`, runs the migrations and drops the database at the end. It refuses to go on if that database already holds tables, so it can't record a real one. `DEMO_BUILD_DATABASE_URL` only needs to be a server it may create databases on; it's a build setting, not a portal one, so it isn't in `.env.example`.
+2. **Starts the real server in process**, with seeded containers, stats, host metrics and secret-store metadata (`internal/demo/sources.go`; `server.UseSources`). Grafana and SSO are left unset.
+3. **Seeds an invented shop through the API** (`internal/demo/seed.go`), signed in as its admin, operator and viewer: environments, hosting cost, an invitation, a disabled user, an access token, policy scans, 60 pipeline runs, templates at each review stage, a policy change in review. The audit log is what those calls write; afterwards its timestamps are spread over three weeks. People are at `example.com`, `example.net` and `example.org`.
+4. **Scans with the real scanner:** the findings example (`internal/demo/example.go`, written to a temporary directory with this repository's `.kintsugi/policies`), which has one of each kind of finding on purpose, and the infra-nexus checkout.
+5. **Records every GET route whose demo mode is `record`** (`internal/server/routes.go`) as each role, with the query strings and IDs the pages request. It writes `<out>/<role>/index.json`, which maps each request to a file, and `<out>/manifest.json` with the build date, the infra-nexus commit and every route's demo mode. Requests are keyed by `demo.Key`: the path, then the query parameters sorted. The build fails if a `record` route got no successful response for any role.
+
+The build makes no outgoing connections. Anything but loopback is refused before a name is looked up, and an attempt fails the build, so a recording can't depend on, or reveal, where it was built. CI runs the build on every pull request (the `demo` job) and keeps the recordings as an artifact for a week.
 
 ## Dashboard cards
 
