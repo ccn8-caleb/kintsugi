@@ -19,7 +19,7 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
   - *Sample data* badges on Overview, Clusters, Configs & Secrets, Template Catalog
   - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
   - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
-- [ ] **Authentik SSO:** set it up following `docs/authentication.md`. Check the **Signing Key** setting. Then check what `amr` values your flow sends before setting `OIDC_AUTHENTIK_REQUIRED_AMR=mfa` (a refused sign-in logs the values).
+- [ ] **Verify SSO with real providers:** set up Authentik and Microsoft 365 following `docs/authentication.md`, then work through `docs/sso-verification.md` and record the results there. Neither has had a real sign-in yet.
 - [ ] **Monitoring stack** (`infra/monitoring/`, running on this machine since 2026-11-23): sign in at `http://localhost:3300` as `admin`; the password is in `infra/monitoring/.env` (gitignored, generated). Look at the *Kintsugi → Docker containers* and *Docker host* dashboards. Then:
   - **Grafana sign-in through Authentik:** follow `infra/monitoring/README.md` → *Sign in with Authentik* (not tested yet; the group claim mapping is the part most likely to need adjusting).
   - Decide how Grafana should be reached (loopback only today; `GRAFANA_BIND=0.0.0.0` or your reverse proxy), and set `GRAFANA_ROOT_URL` to match.

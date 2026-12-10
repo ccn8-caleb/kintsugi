@@ -19,6 +19,8 @@ ${PUBLIC_URL}/api/v1/auth/oidc/<provider-id>/callback
 
 All settings are environment variables; see [`portal/.env.example`](../portal/.env.example).
 
+To test a provider end to end after setting it up, follow [`sso-verification.md`](./sso-verification.md). Neither provider has been verified with a real sign-in yet: the automated tests use a fake provider.
+
 ---
 
 ## Authentik
