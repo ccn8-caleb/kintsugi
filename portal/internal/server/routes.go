@@ -55,13 +55,19 @@ type DemoRoute struct {
 	Method  string `json:"method"`
 	Path    string `json:"path"`
 	Mode    string `json:"mode"` // a DemoModes value
+	// Access is who may call it: public, session, viewer, operator, admin
+	// or cli. The demo refuses a kept write the visitor's role may not make.
+	Access string `json:"access"`
 }
+
+// accessNames names the access rules, as routes.txt and the demo show them.
+var accessNames = map[access]string{accessPublic: "public", accessSession: "session", accessViewer: "viewer", accessOperator: "operator", accessAdmin: "admin", accessCLI: "cli"}
 
 // DemoRoutes lists every API route with its demo mode.
 func (s *Server) DemoRoutes() []DemoRoute {
 	var out []DemoRoute
 	for _, r := range s.routes() {
-		out = append(out, DemoRoute{Pattern: r.pattern, Method: r.method(), Path: r.path(), Mode: DemoModes[r.demo]})
+		out = append(out, DemoRoute{Pattern: r.pattern, Method: r.method(), Path: r.path(), Mode: DemoModes[r.demo], Access: accessNames[r.access]})
 	}
 	return out
 }

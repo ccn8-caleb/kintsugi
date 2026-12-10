@@ -24,6 +24,7 @@ type Recording struct {
 // route's demo mode for the browser's demo layer.
 type Manifest struct {
 	Built      time.Time          `json:"built"`
+	Version    string             `json:"version"` // Kintsugi's VERSION`
 	InfraNexus *InfraNexusInfo    `json:"infraNexus,omitempty"`
 	Roles      []string           `json:"roles"`
 	Routes     []server.DemoRoute `json:"routes"`
@@ -195,6 +196,125 @@ func filterPrefix(urls []string, path string) []string {
 	return out
 }
 
+// CardsKey is the index key of a role's card pool: every summary card the
+// Customize dialog offers, computed, so the demo can answer a layout change
+// (PUT /api/v1/me/dashboard) with real values.
+const CardsKey = "demo:dashboard-cards"
+
+// cardPool sets the layout to every catalog card, a dialog's worth at a
+// time, keeps what the server computed, and restores the default layout.
+// Layout changes aren't audited, so this leaves no trace in the recordings.
+func cardPool(c *Client) (Recording, error) {
+	var dash struct {
+		Catalog  []struct{ ID string }
+		MaxCards int
+	}
+	if err := c.Expect(http.MethodGet, "/api/v1/dashboard", nil, http.StatusOK, &dash); err != nil {
+		return Recording{}, err
+	}
+	if dash.MaxCards < 1 {
+		return Recording{}, fmt.Errorf("dashboard: maxCards is %d", dash.MaxCards)
+	}
+	var cards []json.RawMessage
+	for i := 0; i < len(dash.Catalog); i += dash.MaxCards {
+		var ids []string
+		for _, card := range dash.Catalog[i:min(i+dash.MaxCards, len(dash.Catalog))] {
+			ids = append(ids, card.ID)
+		}
+		var got struct{ Cards []json.RawMessage }
+		if err := c.Expect(http.MethodPut, "/api/v1/me/dashboard", map[string]any{"cards": ids}, http.StatusOK, &got); err != nil {
+			return Recording{}, err
+		}
+		cards = append(cards, got.Cards...)
+	}
+	if err := c.Expect(http.MethodPut, "/api/v1/me/dashboard", map[string]any{"reset": true}, http.StatusOK, nil); err != nil {
+		return Recording{}, err
+	}
+	body, err := json.Marshal(map[string]any{"cards": cards})
+	return Recording{Status: http.StatusOK, Body: body}, err
+}
+
+// Computed is a POST the demo answers from a recording when the visitor's
+// request matches one (demo.ts compares the request bodies).
+type Computed struct {
+	Method  string          `json:"method"`
+	Path    string          `json:"path"`
+	Request json.RawMessage `json:"request"`
+	Recording
+}
+
+// RecordComputed records the computed routes for the inputs the demo's
+// pages send unchanged: each template's preview with its example values (the
+// Use page and the composer), and each policy rule's dry-run as the editor
+// opens it. It writes out/computed.json.
+func RecordComputed(c *Client, out string) error {
+	var recs []Computed
+	add := func(path string, req any) error {
+		raw, err := json.Marshal(req)
+		if err != nil {
+			return err
+		}
+		status, body, err := c.Do(http.MethodPost, path, req)
+		if err != nil {
+			return fmt.Errorf("POST %s: %w", path, err)
+		}
+		if status != http.StatusOK || !json.Valid(body) {
+			return fmt.Errorf("POST %s %s: status %d: %s", path, raw, status, body)
+		}
+		recs = append(recs, Computed{Method: http.MethodPost, Path: path, Request: raw, Recording: Recording{Status: status, Body: body}})
+		return nil
+	}
+	var list struct {
+		Templates []struct {
+			ID               string          `json:"id"`
+			ParametersSchema json.RawMessage `json:"parametersSchema"`
+			Composition      json.RawMessage `json:"composition"`
+			ExampleValues    json.RawMessage `json:"exampleValues"`
+		} `json:"templates"`
+	}
+	if err := c.Expect(http.MethodGet, "/api/v1/templates?hidden=1", nil, http.StatusOK, &list); err != nil {
+		return err
+	}
+	for _, t := range list.Templates {
+		if err := add("/api/v1/templates/preview", map[string]any{"templateId": t.ID, "values": t.ExampleValues}); err != nil {
+			return err
+		}
+		if err := add("/api/v1/templates/preview", map[string]any{"composition": t.Composition, "parametersSchema": t.ParametersSchema, "values": t.ExampleValues}); err != nil {
+			return err
+		}
+	}
+	var policies struct {
+		Rules []struct {
+			Rule   map[string]any `json:"rule"`
+			Change *struct {
+				Definition map[string]any `json:"definition"`
+			} `json:"change"`
+		} `json:"rules"`
+	}
+	if err := c.Expect(http.MethodGet, "/api/v1/policies", nil, http.StatusOK, &policies); err != nil {
+		return err
+	}
+	for _, e := range policies.Rules {
+		def := e.Rule
+		if e.Change != nil && e.Change.Definition != nil {
+			def = e.Change.Definition
+		}
+		if def == nil {
+			continue // a retirement: nothing to dry-run
+		}
+		delete(def, "revision")
+		delete(def, "file")
+		if err := add("/api/v1/policies/dry-run", map[string]any{"definition": def}); err != nil {
+			return err
+		}
+	}
+	raw, err := json.Marshal(recs)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, "computed.json"), append(raw, '\n'), 0o644)
+}
+
 // Record requests every recorded route as each role and writes the
 // responses under out: out/<role>/index.json maps each request's Key to a
 // file in that directory. It fails when a route the demo records has no
@@ -222,6 +342,12 @@ func Record(clients Clients, routes []server.DemoRoute, out string, manifest Man
 				}
 			}
 		}
+		pool, err := cardPool(clients[role])
+		if err != nil {
+			return manifest, fmt.Errorf("dashboard cards as %s: %w", role, err)
+		}
+		rec.got[CardsKey] = pool
+		rec.order = append(rec.order, CardsKey)
 		if err := writeRole(filepath.Join(out, role), rec); err != nil {
 			return manifest, err
 		}

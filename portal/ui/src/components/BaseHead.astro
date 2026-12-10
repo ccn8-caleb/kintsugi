@@ -39,3 +39,10 @@ const { title, noReferrer = false } = Astro.props;
     } catch {}
   })();
 </script>
+<script>
+  // The public demo's layer (lib/demo.ts): only in a build with
+  // PUBLIC_KINTSUGI_DEMO=true. A module script in the head runs before every
+  // page script, so it replaces fetch before any page calls the API.
+  import { installDemo } from '../lib/demo';
+  if (import.meta.env.PUBLIC_KINTSUGI_DEMO === 'true') installDemo();
+</script>

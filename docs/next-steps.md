@@ -71,12 +71,19 @@ See `docs/design/delivery-data-and-public-demo.md` §7. The demo is a static sit
 | Phase | Status |
 |---|---|
 | 1. Pipelines: `bh run` report upload, `pipeline_records`, *Pipelines* page | done (import from public repositories comes with the demo build) |
-| 2. Demo: recorded API responses, demo layer in the UI, scanner fixes for infra-nexus, Pages workflow | in progress: scanner fixes (§4.2), route table, source interfaces, seed and recorder (`kintsugi-demo`) done; next: `demo.ts`, banner, Pages workflow, pattern check, demo smoke test |
+| 2. Demo: recorded API responses, demo layer in the UI, scanner fixes for infra-nexus, Pages workflow | built; goes live with release 0.7.0 once the steps below are done |
 | 3. Clusters from Flux (`kintsugi-audit fleet`), sample data removed | not started |
 | 4. infra-nexus module catalog and pin drift | not started |
 | 5. Template engine and policy check in the browser (WebAssembly) | not started |
 | 6. Delivery metrics from bh deploy records | not started (waits for bh) |
 | 7. Template blocks generated from infra-nexus modules | not started |
+
+**Before the demo goes live** (`kintsugi-demo.concatn8.com`):
+
+- [ ] *Settings → Pages*: source **GitHub Actions**, custom domain `kintsugi-demo.concatn8.com`, then **Enforce HTTPS** once the certificate is issued. Add a DNS `CNAME` record `kintsugi-demo` → `ccn8-caleb.github.io`.
+- [ ] If the first `deploy-demo` run is refused by the `github-pages` environment's branch rule, allow `master` in *Settings → Environments → github-pages*. **[guess]** The environment Pages creates may only allow the default branch, `development`.
+- [ ] Release infra-nexus with the podinfo labels (infra-nexus#29), and move `INFRA_NEXUS_REF` in `.github/workflows/ci.yml` to that tag, so the banner names a version instead of a commit.
+- [ ] Release Kintsugi 0.7.0: the release pull request from `development` into `master`. `deploy-demo` publishes the demo once it's tagged.
 
 **Releases** (decision 003, 2026-12-10): the demo ships as the first release, 0.7.0. Before the first release pull request, add the `no changelog`, `minor` and `maintenance` labels to the repository (as on infra-nexus). Not done yet: show the version in the portal and the demo.
 

@@ -2,6 +2,7 @@
 node_modules/
 .astro/
 portal/ui/dist/
+portal/ui/dist-demo/
 
 # Compiled Go binaries
 portal/portal

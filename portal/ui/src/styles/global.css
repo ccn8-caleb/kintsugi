@@ -2302,3 +2302,47 @@ td.num {
   border: 1px dashed var(--rim-side);
   border-radius: 8px;
 }
+
+/* ---- Public demo (lib/demo.ts): banner and the note for links that leave it ---- */
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--gold-lacquer);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.demo-banner p {
+  flex: 1 1 22rem;
+  margin: 0;
+}
+
+.demo-banner strong {
+  color: var(--gold);
+}
+
+.demo-banner label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.demo-note {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  max-width: 24rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--gold-lacquer);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-tile);
+}

@@ -84,9 +84,6 @@ func TestRouteTable(t *testing.T) {
 
 var updateRoutes = flag.Bool("update-routes", false, "rewrite testdata/routes.txt from the route table")
 
-var accessNames = map[access]string{accessPublic: "public", accessSession: "session", accessViewer: "viewer",
-	accessOperator: "operator", accessAdmin: "admin", accessCLI: "cli"}
-
 // TestRouteTableSnapshot compares the table with testdata/routes.txt, so a
 // change to who may call a route, or what the demo does with it, shows in
 // the diff under review. After a deliberate change:
