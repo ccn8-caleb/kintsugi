@@ -1,12 +1,12 @@
 # Configs & Secrets: real inventory (Phase 7)
 
-> **Status:** Built (Phase 7) · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §5](./portal-roadmap.md)
+> **Status:** Built (Phase 7); several locations planned (§5, decision 004, Draft) · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §5](./portal-roadmap.md)
 
 ## Decisions
 
 | Question | Decision |
 |---|---|
-| Secret store | **AWS SSM Parameter Store** first; **OpenBao** (open-source Vault fork, KV v2) as the alternative. The OpenBao backend also works against HashiCorp Vault's KV v2 API. One backend per portal, chosen by environment variables. |
+| Secret store | **AWS SSM Parameter Store** first; **OpenBao** (open-source Vault fork, KV v2) as the alternative. The OpenBao backend also works against HashiCorp Vault's KV v2 API. One backend per portal, chosen by environment variables. Several at once is proposed in §5 (decision 004). |
 | What the portal reads | **Metadata only.** SSM: `DescribeParameters` (name, type, version, last modified, last modified by, description), never `GetParameter`. OpenBao: KV v2 `LIST` and `GET <mount>/metadata/...` (versions, created and updated times), never `<mount>/data/...`. The IAM policy / OpenBao policy can therefore deny value reads outright. |
 | Values on screen | Never for anything in the store. Config values are shown only where they are already in the repository in plain text (ConfigMap `data`, `.env.example` defaults, Compose `environment:` literals). |
 | Rotation in the portal | **Removed.** Today's *Rotate* only wrote an audit entry and discarded the value, which looked like rotation without being one. The portal stays write-free toward the store: each secret offers the CLI command to rotate it (`aws ssm put-parameter --overwrite …` / `bao kv put …`) in the command drawer, without the value. |
@@ -67,3 +67,104 @@ Settings → Integrations shows the backend, its reachability and how many entri
 ## 4. API
 
 `GET /api/v1/secrets` (viewer) returns the inventory: items with layer flags (`declared`, `runtime`, `store`), classification, sources (file and line, container, store path), store metadata, findings, and the backend's status. Results are cached for 60 seconds; the store is queried at most once a minute.
+
+## 5. Several locations (planned, decision 004)
+
+> **Status:** Proposed in [decision 004](../decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md) (Draft, 2026-12-10). Nothing in this section is built. §1–4 describe what works today.
+
+Today the store layer is one backend. This section describes how it becomes several **locations**, each a store Kintsugi can list without reading values, and how rotation works for each.
+
+### 5.1 Locations
+
+A location is a name, a store type, where the store is, a prefix, and where its credentials come from. The list is in a file, because a list of structured entries doesn't fit environment variables. The file holds no secrets, so it can be committed with the deployment:
+
+```yaml
+# SECRETS_LOCATIONS_FILE, e.g. /etc/kintsugi/secret-locations.yaml
+locations:
+  - name: home
+    type: openbao
+    address: https://bao.example.net
+    mount: secret
+    prefix: apps/
+    credentials: { tokenFile: /run/secrets/openbao_token }
+  - name: aws-prod
+    type: aws-secretsmanager
+    region: eu-west-1
+    prefix: prod/
+    credentials: { awsProfile: kintsugi-reader }     # or roleArn, or the default chain
+    rotate: provider                                 # option C; omit for commands only
+  - name: azure-prod
+    type: azure-keyvault
+    vault: kv-prod-example
+    credentials: { azure: default }                  # workload identity, managed identity, az login
+```
+
+- **New settings:** `SECRETS_LOCATIONS_FILE` (path; empty means none), added to `portal/.env.example`.
+- **Existing settings keep working:** if `SECRETS_LOCATIONS_FILE` is empty, `SECRETS_BACKEND` and its settings make one location named after the backend. Setting both is an error at start-up, so it's never unclear which one applies.
+- **Validation at start-up:** names are unique; types are known; a credentials source is given where the type needs one. A location that fails to connect doesn't stop the portal: it shows as unreachable (§5.5).
+- **Credential sources:** the provider's standard chain, a named profile or role, a token file, or `openbao: <consumer>`: short-lived AWS or Azure credentials from OpenBao's cloud engines (`baosetup -consumer kintsugi`, see `infra/openbao/README.md`), renewed before they expire.
+
+### 5.2 Store types
+
+Each type is a `Store` (`portal/internal/secrets/store.go`). Its permissions are checked against the provider's documentation and the actual API calls before its pull request (**[guess]** for everything in this table until then):
+
+| Type | Lists with | Least permission | Extra metadata | Rotation |
+|---|---|---|---|---|
+| `openbao` (built) | KV v2 `LIST` + `metadata/` | `list`, `read` on `<mount>/metadata/<prefix>*` | custom metadata | command; `provider` for database static roles |
+| `aws-ssm` (built) | `DescribeParameters` | `ssm:DescribeParameters` | type, modified by | command |
+| `aws-secretsmanager` | `ListSecrets` | `secretsmanager:ListSecrets` | last changed, last rotated, next rotation, rotation on, tags | command; `provider`: `RotateSecret` |
+| `azure-keyvault` | `GET /secrets` (secret list) | *Key Vault Reader* on the vault | updated, expires, enabled, content type, tags | command |
+| `gcp-secretmanager` | `secrets.list`, `versions.list` | `roles/secretmanager.viewer` | versions, rotation schedule, expiry | command |
+
+`StoreEntry` gains optional `Expires`, `Enabled`, `RotationEnabled`, `LastRotated` and `NextRotation`, filled where the store keeps them.
+
+**Kubernetes Secrets are not a store type.** RBAC can't grant metadata-only access to `Secret` objects. Asking the API for metadata only changes the response, not what the role may read. Kintsugi already reads `Secret` key names and `ExternalSecret` references from the repository (§1). Once the cluster integration exists (roadmap phase 3), it can read `ExternalSecret` objects in each cluster for their sync status (`SecretSynced`, last refresh). Those hold no values, so the role only needs `get`/`list` on `externalsecrets.external-secrets.io`.
+
+### 5.3 Matching across locations
+
+- Every store entry and every finding carries its **location**. The same name in two locations is two entries.
+- **An `ExternalSecret` names its store** (`spec.secretStoreRef`). The repository scan reads `SecretStore` and `ClusterSecretStore` objects too, and maps their provider (AWS region and service, Azure vault URL, OpenBao address and path) to a location. A `remoteRef.key` is then matched only in that location. This needs the repository scan to record `secretStoreRef`, which it doesn't today.
+- **Everything else** (env keys, Compose) still matches by name, in every location. A name found in more than one location is shown with all of them.
+- **Not declared** is per location: an entry no repository reference could point to.
+- **Missing in store** is raised only when no location holds the item. If the `ExternalSecret`'s location is known, only that location counts.
+
+### 5.4 Findings
+
+As §2, plus, where the store keeps the dates:
+
+| Finding | Meaning |
+|---|---|
+| **Expires soon** / **Expired** | The store's expiry date is within `SECRETS_EXPIRY_WARN_DAYS` (default 30) or past (Key Vault, GCP) |
+| **Rotation failed** | The store says rotation is on and the next rotation date is past (Secrets Manager) |
+
+*Rotation due* (`SECRETS_MAX_AGE_DAYS`) uses the store's last rotation date where it has one, else the last change.
+
+### 5.5 API and UI
+
+- `GET /api/v1/secrets` (viewer) adds `location` to each store source and finding, and `locations[]` (name, type, where, reachable, entry count, last listed, warning) in place of today's single backend status.
+- The Configs & Secrets page gets a location column and filter. *Settings → Integrations* lists each location.
+- Each location is listed and cached on its own (60 seconds, as today). One failing location shows a warning, and the others still show.
+
+### 5.6 Rotation
+
+- **Command (every location):** the drawer shows the CLI command for that store, without the value, as today:
+  - `aws secretsmanager put-secret-value --secret-id … --secret-string file:///dev/stdin`;
+  - `az keyvault secret set --vault-name … --name … --file /dev/stdin` **[guess: check that `--file` accepts `/dev/stdin`]**;
+  - `gcloud secrets versions add … --data-file=-`.
+- **Provider (`rotate: provider`, decision 004 option C):** a *Rotate now* button for entries the store can rotate itself (Secrets Manager with rotation configured, OpenBao database static roles).
+  - **Endpoint:** `POST /api/v1/secrets/rotate`, with `{location, path}` (operator). It sends no value and gets none back.
+  - **Location check:** it refuses a location without `rotate: provider`, or an entry the store says has no rotation set up.
+  - **Audit:** each call writes an audit entry with the location, path and the store's request ID.
+  - **Permission:** the location's identity needs only the rotate action (`secretsmanager:RotateSecret` on the prefix, plus whatever the provider requires to run the rotation function **[guess]**; OpenBao: `update` on `database/rotate-role/<prefix>*`).
+  - **Open question:** whether to ask for a fresh authenticator code first (decision 004, question 3).
+
+### 5.7 Build order
+
+Each step is one pull request, with fake-API tests, `portal/.env.example`, `portal/README.md` and this section updated. Real-cloud checks are batched.
+
+1. **Locations:** `SECRETS_LOCATIONS_FILE`, today's two stores as locations, `location` in the API and UI, per-location status and caching, and `secretStoreRef` in the repository scan.
+2. **AWS Secrets Manager** (read, command).
+3. **Azure Key Vault** (read, command).
+4. **Rotate now** for Secrets Manager and OpenBao database static roles, if decision 004 settles on option C.
+5. **GCP Secret Manager**, if wanted.
+6. **External Secrets Operator sync status**, after the cluster integration (roadmap phase 3).
