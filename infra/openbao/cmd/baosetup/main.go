@@ -39,7 +39,7 @@ const (
 	mountPath     = "secret"
 	prefix        = "kintsugi"
 	portalPolicy  = "kintsugi-portal"
-	tokenPeriod   = "8760h" // renewed by every run of this tool
+	tokenPeriod   = 8760 * time.Hour // renewed by every run of this tool
 	portalAddrDev = "http://openbao:8200"
 )
 
@@ -153,6 +153,9 @@ func run(addr string, keyOnly, seed bool, portalEnv string, o cloudOptions) erro
 		return err
 	}
 	if err := ensureMount(ctx, client); err != nil {
+		return err
+	}
+	if err := ensureTokenMaxTTL(ctx, client); err != nil {
 		return err
 	}
 	if err := client.Sys().PutPolicyWithContext(ctx, portalPolicy, policyHCL); err != nil {
@@ -292,6 +295,26 @@ func ensureMount(ctx context.Context, c *api.Client) error {
 	return nil
 }
 
+// ensureTokenMaxTTL raises the token auth mount's maximum lease to
+// tokenPeriod. OpenBao caps every token's TTL, a periodic one's too, at the
+// mount's maximum, 32 days by default: without this the one-year tokens
+// expire after 32 days unless this tool runs again in time. Runs before the
+// tokens are issued or renewed, so a renewal takes them to the full period.
+func ensureTokenMaxTTL(ctx context.Context, c *api.Client) error {
+	cfg, err := c.Sys().MountConfigWithContext(ctx, "auth/token")
+	if err != nil {
+		return fmt.Errorf("read the token mount's settings: %w", err)
+	}
+	if time.Duration(cfg.MaxLeaseTTL)*time.Second >= tokenPeriod {
+		return nil
+	}
+	if err := c.Sys().TuneMountWithContext(ctx, "auth/token", api.MountConfigInput{MaxLeaseTTL: tokenPeriod.String()}); err != nil {
+		return fmt.Errorf("raise the token mount's maximum lease to %s: %w", tokenPeriod, err)
+	}
+	fmt.Println("raised the token mount's maximum lease to", tokenPeriod, "so tokens last their full period")
+	return nil
+}
+
 // ensurePortalToken renews the saved token if it still works, else issues one.
 func ensurePortalToken(ctx context.Context, c *api.Client) (string, error) {
 	if raw, err := os.ReadFile(portalToken); err == nil {
@@ -302,7 +325,7 @@ func ensurePortalToken(ctx context.Context, c *api.Client) (string, error) {
 		}
 	}
 	secret, err := c.Auth().Token().CreateOrphanWithContext(ctx, &api.TokenCreateRequest{
-		Policies: []string{portalPolicy}, NoDefaultPolicy: true, Period: tokenPeriod, DisplayName: "kintsugi-portal",
+		Policies: []string{portalPolicy}, NoDefaultPolicy: true, Period: tokenPeriod.String(), DisplayName: "kintsugi-portal",
 	})
 	if err != nil {
 		return "", fmt.Errorf("create portal token: %w", err)
