@@ -42,11 +42,17 @@ type WatchReport struct {
 // Watch lists containers labelled kintsugi.watch=true.
 func (c *Client) Watch(ctx context.Context) WatchReport {
 	all, err := c.List(ctx)
-	report := WatchReport{Daemon: Status(all, err), TotalScanned: len(all), Containers: []WatchedContainer{}}
 	var stats map[string]ContainerStats
 	if c.sampler != nil {
 		stats, _, _, _ = c.sampler.Latest()
 	}
+	return BuildWatchReport(all, err, stats)
+}
+
+// BuildWatchReport makes the container view from a container list (and the
+// error listing them gave), with each running container's latest stats.
+func BuildWatchReport(all []Container, err error, stats map[string]ContainerStats) WatchReport {
+	report := WatchReport{Daemon: Status(all, err), TotalScanned: len(all), Containers: []WatchedContainer{}}
 	for _, ct := range all {
 		if ct.Labels[WatchLabel] != "true" {
 			continue

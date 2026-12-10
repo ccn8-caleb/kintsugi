@@ -30,7 +30,8 @@ type demoMode int
 
 const (
 	demoUnset demoMode = iota
-	// demoRecord: a GET recorded for each role.
+	// demoRecord: a GET recorded for each role (public ones too: every
+	// page reads the branding from /api/v1/auth/config).
 	demoRecord
 	// demoKeep: a write the demo keeps in the visitor's tab (sessionStorage).
 	demoKeep
@@ -40,10 +41,30 @@ const (
 	demoComputed
 	// demoRefuse: refused with "Not available in the demo".
 	demoRefuse
-	// demoAbsent: nothing in the demo calls it (sign-in, the CLI, the VSCode
-	// extension, binary downloads).
+	// demoAbsent: no page in the demo calls it: sign-in, the CLI, and what
+	// only the VSCode extension uses (generations, block render, policy check).
 	demoAbsent
 )
+
+// DemoModes names the demo modes, as the demo build and the browser use them.
+var DemoModes = map[demoMode]string{demoRecord: "record", demoKeep: "keep", demoComputed: "computed", demoRefuse: "refuse", demoAbsent: "absent"}
+
+// DemoRoute is an API route as the demo build sees it.
+type DemoRoute struct {
+	Pattern string `json:"pattern"` // "METHOD /path", path parameters in braces
+	Method  string `json:"method"`
+	Path    string `json:"path"`
+	Mode    string `json:"mode"` // a DemoModes value
+}
+
+// DemoRoutes lists every API route with its demo mode.
+func (s *Server) DemoRoutes() []DemoRoute {
+	var out []DemoRoute
+	for _, r := range s.routes() {
+		out = append(out, DemoRoute{Pattern: r.pattern, Method: r.method(), Path: r.path(), Mode: DemoModes[r.demo]})
+	}
+	return out
+}
 
 // route is one API endpoint.
 type route struct {
@@ -96,7 +117,7 @@ func (s *Server) routes() []route {
 		// Authentication
 		{pattern: "POST /api/v1/auth/login", access: accessPublic, demo: demoAbsent, handler: s.handleLogin},
 		{pattern: "POST /api/v1/auth/logout", access: accessPublic, demo: demoAbsent, handler: s.handleLogout},
-		{pattern: "GET /api/v1/auth/config", access: accessPublic, demo: demoAbsent, handler: s.handleAuthConfig},
+		{pattern: "GET /api/v1/auth/config", access: accessPublic, demo: demoRecord, handler: s.handleAuthConfig},
 		{pattern: "POST /api/v1/auth/oidc/{provider}/start", access: accessPublic, demo: demoAbsent, handler: s.handleOIDCStart},
 		{pattern: "GET /api/v1/auth/oidc/{provider}/callback", access: accessPublic, demo: demoAbsent, handler: s.handleOIDCCallback},
 
@@ -136,7 +157,7 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/v1/audit/log", access: accessViewer, demo: demoRecord, handler: s.handleAuditLog},
 		{pattern: "GET /api/v1/policies", access: accessViewer, demo: demoRecord, handler: s.handleListPolicies},
 		{pattern: "POST /api/v1/policies/dry-run", access: accessViewer, demo: demoComputed, handler: s.handlePolicyDryRun},
-		{pattern: "POST /api/v1/policies/check", access: accessViewer, demo: demoComputed, handler: s.handlePolicyCheck},
+		{pattern: "POST /api/v1/policies/check", access: accessViewer, demo: demoAbsent, handler: s.handlePolicyCheck},
 		{pattern: "POST /api/v1/policy-changes", access: accessOperator, demo: demoRefuse, handler: s.handleCreatePolicyChange},
 		{pattern: "PUT /api/v1/policy-changes/{id}", access: accessOperator, demo: demoRefuse, handler: s.handleUpdatePolicyChange},
 		{pattern: "POST /api/v1/policy-changes/{id}/submit", access: accessOperator, demo: demoRefuse, handler: s.policyTransition("submit")},
@@ -157,7 +178,7 @@ func (s *Server) routes() []route {
 		// them; operators create and edit drafts; admins publish.
 		{pattern: "GET /api/v1/template-blocks", access: accessViewer, demo: demoRecord, handler: s.handleListBlocks},
 		{pattern: "GET /api/v1/template-blocks/{id}", access: accessViewer, demo: demoRecord, handler: s.handleGetBlock},
-		{pattern: "POST /api/v1/template-blocks/{id}/render", access: accessViewer, demo: demoComputed, handler: s.handleRenderBlock},
+		{pattern: "POST /api/v1/template-blocks/{id}/render", access: accessViewer, demo: demoAbsent, handler: s.handleRenderBlock},
 		{pattern: "POST /api/v1/template-blocks", access: accessOperator, demo: demoKeep, handler: s.handleCreateBlock},
 		{pattern: "PUT /api/v1/template-blocks/{id}", access: accessOperator, demo: demoKeep, handler: s.handleUpdateBlock},
 		{pattern: "POST /api/v1/template-blocks/{id}/new-version", access: accessOperator, demo: demoKeep, handler: s.handleNewBlockVersion},
@@ -167,11 +188,11 @@ func (s *Server) routes() []route {
 		{pattern: "PUT /api/v1/templates/{id}", access: accessOperator, demo: demoKeep, handler: s.handleUpdateTemplate},
 		{pattern: "POST /api/v1/templates/{id}/new-version", access: accessOperator, demo: demoKeep, handler: s.handleNewTemplateVersion},
 		{pattern: "POST /api/v1/templates/preview", access: accessViewer, demo: demoComputed, handler: s.handlePreview},
-		{pattern: "POST /api/v1/templates/{id}/generate", access: accessViewer, demo: demoRefuse, handler: s.handleGenerate},
-		{pattern: "GET /api/v1/generations", access: accessViewer, demo: demoRecord, handler: s.handleListGenerations},
-		{pattern: "GET /api/v1/generations/{id}", access: accessViewer, demo: demoRecord, handler: s.handleGetGeneration},
+		{pattern: "POST /api/v1/templates/{id}/generate", access: accessViewer, demo: demoAbsent, handler: s.handleGenerate},
+		{pattern: "GET /api/v1/generations", access: accessViewer, demo: demoAbsent, handler: s.handleListGenerations},
+		{pattern: "GET /api/v1/generations/{id}", access: accessViewer, demo: demoAbsent, handler: s.handleGetGeneration},
 		{pattern: "GET /api/v1/generations/{id}/zip", access: accessViewer, demo: demoAbsent, handler: s.handleGenerationZip},
-		{pattern: "POST /api/v1/generations/{id}/regenerate", access: accessViewer, demo: demoRefuse, handler: s.handleRegenerate},
+		{pattern: "POST /api/v1/generations/{id}/regenerate", access: accessViewer, demo: demoAbsent, handler: s.handleRegenerate},
 
 		// VSCode extension: the generation's one-time token is the credential.
 		{pattern: "GET /api/v1/generations/{id}/files", access: accessPublic, demo: demoAbsent, handler: s.handleFetchGenerationFiles},

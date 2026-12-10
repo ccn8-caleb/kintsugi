@@ -63,7 +63,7 @@ func TestRouteTable(t *testing.T) {
 			if !get {
 				t.Errorf("%s: only GETs are recorded per role; a computing POST is demoComputed", r.pattern)
 			}
-			if r.access == accessPublic || r.access == accessCLI {
+			if r.access == accessCLI {
 				t.Errorf("%s: recorded per role, but no role can call it", r.pattern)
 			}
 		case demoKeep, demoComputed:
@@ -86,7 +86,6 @@ var updateRoutes = flag.Bool("update-routes", false, "rewrite testdata/routes.tx
 
 var accessNames = map[access]string{accessPublic: "public", accessSession: "session", accessViewer: "viewer",
 	accessOperator: "operator", accessAdmin: "admin", accessCLI: "cli"}
-var demoNames = map[demoMode]string{demoRecord: "record", demoKeep: "keep", demoComputed: "computed", demoRefuse: "refuse", demoAbsent: "absent"}
 
 // TestRouteTableSnapshot compares the table with testdata/routes.txt, so a
 // change to who may call a route, or what the demo does with it, shows in
@@ -102,7 +101,7 @@ func TestRouteTableSnapshot(t *testing.T) {
 		if r.sessionOnly {
 			access += ",session-only"
 		}
-		fmt.Fprintf(&b, "%-58s %-22s %s\n", r.pattern, access, demoNames[r.demo])
+		fmt.Fprintf(&b, "%-58s %-22s %s\n", r.pattern, access, DemoModes[r.demo])
 	}
 	const file = "testdata/routes.txt"
 	if *updateRoutes {
@@ -186,6 +185,7 @@ func (f fakeContainers) DiskUsage(context.Context) (docker.DiskUsage, error) {
 	return docker.DiskUsage{Images: 2 << 30}, nil
 }
 func (f fakeContainers) EnvNames(context.Context, string) ([]string, error) { return nil, nil }
+func (f fakeContainers) Address() string                                    { return "unix:///seeded.sock" }
 
 type fakeStats struct{}
 

@@ -86,6 +86,53 @@ jobs:
       - run: go test -race ./...
       - run: go build ./...
 
+  # The public demo's data (docs/design/delivery-data-and-public-demo.md §5):
+  # seed a throwaway database, scan the findings example and infra-nexus, and
+  # record every API response the demo's pages read. A change that breaks the
+  # recording fails here rather than at deploy.
+  demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portal
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kintsugi
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kintsugi"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # The build creates and drops its own database on this server.
+      DEMO_BUILD_DATABASE_URL: postgres://kintsugi:ci-only-password@localhost:5432/postgres?sslmode=disable
+      # The infra-nexus the demo scans: its podinfo labels (infra-nexus#29),
+      # not released yet. Move to the release tag once there is one.
+      INFRA_NEXUS_REF: 9b58d593f6db7a9ebe715e1c52ea4f56e72dbc20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ccn8-caleb/infra-nexus
+          ref: ${{ env.INFRA_NEXUS_REF }}
+          path: infra-nexus
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: portal/go.mod
+          cache-dependency-path: portal/go.sum
+      - run: go run ./cmd/kintsugi-demo -infra-nexus ../infra-nexus -infra-nexus-ref "$INFRA_NEXUS_REF" -out "$RUNNER_TEMP/demo-api"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: demo-api
+          path: ${{ runner.temp }}/demo-api
+          retention-days: 7
+
   monitoring:
     runs-on: ubuntu-latest
     defaults:
