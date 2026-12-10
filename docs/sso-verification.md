@@ -17,7 +17,9 @@ Set up each provider first as described in [`authentication.md`](./authenticatio
   - **user A** gets invited to Kintsugi;
   - **user B** never does.
 
-  For Microsoft, cloud-only users (`…@<tenant>.onmicrosoft.com`) are enough.
+  For Microsoft:
+  - **User A** can be an existing licensed account with a mailbox. That's the realistic case, because its ID token includes `email`.
+  - **User B** can be a cloud-only user with no license (`…@<tenant>.onmicrosoft.com`), which costs nothing.
 - [ ] **The settings** for the provider in the gitignored `portal/.env` (`OIDC_PROVIDERS`, `OIDC_<ID>_*`), then restart the portal.
 
 ## Checks for each provider
@@ -68,6 +70,8 @@ Do these once for Authentik (`<id>` = `authentik`) and once for Microsoft 365 (`
   - or with a **Conditional Access** policy for the app, which needs Entra ID P1.
 
   Confirm user A is asked for a second factor.
+
+  Any of these is enough for this check, including MFA the account already has. Kintsugi doesn't read Microsoft's MFA claim, so Conditional Access isn't needed to test Kintsugi. It's only how you'd *require* MFA for this one app in production.
 
 ### Re-authentication on request (for decision 004)
 
