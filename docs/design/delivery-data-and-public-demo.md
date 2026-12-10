@@ -48,7 +48,7 @@ Both ways below use the same parser and storage:
 
 The same records reach Kintsugi again when later jobs append to a shared report and upload it. Records are therefore keyed on `(repository, run_id, dir, name, started)`, and a repeated record is skipped and counted, not stored twice.
 
-Each upload writes an audit entry: the repository, and the records added and skipped.
+Each upload writes an audit entry (`pipeline.report_received`): the repository, and the records added and skipped. The CLI token belongs to no user, so the entry names the portal's admin account (`ADMIN_EMAIL`), as CLI scan uploads already do.
 
 ### 2.3 Storage
 
@@ -56,16 +56,17 @@ A migration adds one table:
 
 ```
 pipeline_records
-  id, repository, run_id, name, command text[], omitted_args, dir,
-  started, duration_ms, exit_code, outcome, signal, summary jsonb,
+  id, repository, run_key, run_id, name, command text[], omitted_args, dir,
+  started, duration_ms, exit_code, outcome, signal, error, summary jsonb,
   bh_version, bh_build,
   ci_platform, ci_pipeline, ci_job, ci_commit, ci_ref, ci_url,
   record jsonb,              -- the record as received
-  received_at, received_via  -- 'upload' | 'import'
+  received_at, received_via, -- 'upload' | 'import'
+  position                   -- index in the uploaded report
   unique (repository, run_id, dir, name, started)
 ```
 
-A pipeline run is not a table. It's the records sharing `(repository, ci_platform, ci_pipeline)`, and local runs (no `ci`) are grouped by `run_id`. The existing maintenance ticker deletes records older than 13 months (`PIPELINE_RETENTION_DAYS`, default 400, added to `portal/.env.example`).
+A pipeline run is not a table. It's the records sharing `(repository, run_key)`: `run_key` is `ci:<platform>:<pipeline>`, or `run:<run_id>` for local runs (no `ci`). bh records start times to the second, so records of one run are ordered by `started`, then by upload and position in the report. The existing maintenance ticker deletes records older than 13 months (`PIPELINE_RETENTION_DAYS`, default 400, added to `portal/.env.example`).
 
 ### 2.4 The *Pipelines* page
 
@@ -76,7 +77,7 @@ A new page, for viewers and up:
 - **Steps over time:** for each step name in a repository, the median and 90th-percentile duration and the failure rate over the last 30 runs, with a sparkline (`ui/src/lib/sparkline.ts`). This answers "what makes CI slow" and "what fails most".
 - **Overview card:** runs in the last 7 days, the share that failed, and the slowest step.
 
-`GET /api/v1/pipelines`, `GET /api/v1/pipelines/{repository}/{pipeline}` and `GET /api/v1/pipelines/steps` serve it. All are read-only, for viewers and up.
+`GET /api/v1/pipelines` (filters `repository`, `ref`, `outcome=failed`; paged with `before`), `GET /api/v1/pipelines/run?repository=&key=` and `GET /api/v1/pipelines/steps?repository=` serve it. Repository names contain `/`, so they go in the query, not the path. All are read-only, for viewers and up.
 
 ### 2.5 Delivery metrics, later
 
@@ -217,7 +218,7 @@ GitHub Pages from this repository, as for concatn8.com and reibun: build in one 
 
 | Phase | Work | Depends on |
 |---|---|---|
-| 1. Pipelines | `pipeline_records` migration, `POST /api/v1/cli/pipeline-report`, `kintsugi-audit upload-bh-report`, *Pipelines* page and Overview card, retention, tests with recorded bh reports | A bh release with `bh run` (on `development` now) |
+| 1. Pipelines | `pipeline_records` migration, `POST /api/v1/cli/pipeline-report`, `kintsugi-audit upload-bh-report`, *Pipelines* page and Overview card, retention, tests with recorded bh reports | bh v0.1.18 or later (released; tested with v0.1.19 reports) |
 | 2. Demo | Route table and recording-coverage test; Docker and host-metrics interfaces; `internal/demo/seed`; `cmd/kintsugi-demo`; scanner changes §4.2; `demo.ts`, banner, role switcher; Pages workflow; pattern check; demo smoke test | 1 (for pipeline pages in the demo); the repository being public |
 | 3. Clusters | `kintsugi-audit fleet`, example `ClusterRole`, Clusters page on snapshots, `demo.go` removed, README status table; demo seed moves to snapshots | — |
 | 4. Modules | Module catalog, pin-drift rule scope | — |

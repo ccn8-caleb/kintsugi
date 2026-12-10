@@ -105,6 +105,10 @@ func (s *Server) Handler() http.Handler {
 	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
 	mux.HandleFunc("GET /api/v1/cli/policy-rules", s.requireCLIToken(s.handleCLIPolicyRules))
 	mux.HandleFunc("POST /api/v1/cli/report", s.requireCLIToken(s.handleCLIReport))
+	mux.HandleFunc("POST /api/v1/cli/pipeline-report", s.requireCLIToken(s.handleCLIPipelineReport))
+	mux.HandleFunc("GET /api/v1/pipelines", s.requireRole(roleViewer, s.handleListPipelines))
+	mux.HandleFunc("GET /api/v1/pipelines/run", s.requireRole(roleViewer, s.handleGetPipelineRun))
+	mux.HandleFunc("GET /api/v1/pipelines/steps", s.requireRole(roleViewer, s.handlePipelineSteps))
 	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
 	mux.HandleFunc("GET /api/v1/policies", s.requireRole(roleViewer, s.handleListPolicies))
 	mux.HandleFunc("POST /api/v1/policies/dry-run", s.requireRole(roleViewer, s.handlePolicyDryRun))
@@ -264,6 +268,11 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Error("failed to prune audit history", "error", err)
 			} else if runs+snaps > 0 {
 				s.logger.Info("pruned audit history", "runs", runs, "fleet_snapshots", snaps)
+			}
+			if n, err := s.store.PrunePipelineRecords(ctx, s.cfg.PipelineRetention); err != nil {
+				s.logger.Error("failed to prune pipeline records", "error", err)
+			} else if n > 0 {
+				s.logger.Info("pruned pipeline records", "records", n)
 			}
 			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
 				s.logger.Error("failed to delete expired OIDC login states", "error", err)

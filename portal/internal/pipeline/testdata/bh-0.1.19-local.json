@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "records": [
+    {
+      "name": "true",
+      "run_id": "af407044ccfeb0ba",
+      "command": [
+        "true"
+      ],
+      "dir": ".",
+      "started": "2026-12-10T04:47:42Z",
+      "duration_ms": 3,
+      "exit_code": 0,
+      "outcome": "ok",
+      "bh_version": "0.1.19",
+      "bh_build": "v0.1.19"
+    }
+  ]
+}

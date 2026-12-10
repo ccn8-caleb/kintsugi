@@ -71,7 +71,8 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 | Path | Contents |
 |---|---|
 | `cmd/server` | Entry point: loads config, connects to the database, starts the server |
-| `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal |
+| `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal; `upload-bh-report` uploads `bh run` reports |
+| `internal/pipeline` | Parses and checks `bh run` reports (schema 1) |
 | `internal/config` | All settings, read once at startup (`config.go`, `oidc.go`) |
 | `internal/server` | HTTP routes (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
 | `internal/server/demo.go` | **Placeholder data** shown with a *Sample data* badge in the UI |
@@ -142,6 +143,20 @@ go run ./cmd/kintsugi-audit -repo ../../other -terraform-dirs testenv -k8s-dir d
 `-k8s-dir` (default `gitops`) and `-terraform-dirs` (comma-separated, default `infra,terraform`) say where to look, relative to the repository root; `.` scans the whole repository. A default directory that doesn't exist is skipped, but one you name must exist, so a typo can't produce a scan that checks nothing and passes. Paths outside the repository are refused.
 
 The CLI reads rules from `<repo>/.kintsugi/policies` (override with `-policies`); it needs the portal only to upload the report. Exit codes: `0` no violations, `1` violations found (use it to gate CI), `2` could not run or upload.
+
+## Pipelines
+
+The **Pipelines** page shows the JSON reports that [build-helpers](https://github.com/ccn8-caleb/build-helpers)' `bh run --report FILE` writes (schema 1, bh v0.1.18 or later): each pipeline run with its steps, outcomes and tool summaries (`--each` runs grouped by directory), and per step the median and 90th-percentile duration and failure rate over the last 30 runs. Records of one CI run are grouped by platform and pipeline number; local runs by bh's `run_id`.
+
+Upload a report with the CLI token:
+
+```sh
+go run ./cmd/kintsugi-audit upload-bh-report -repository OWNER/REPO bh-report.json
+# the file defaults to $BH_REPORT, the repository to GITHUB_REPOSITORY or CI_PROJECT_PATH
+# -portal <url>  -token <CLI_API_TOKEN>   (or KINTSUGI_PORTAL_URL / KINTSUGI_CLI_TOKEN)
+```
+
+In CI, upload in a last step that always runs (`if: always()` on GitHub, `when: always` on GitLab), so failed runs arrive too. Uploading the same report again is harmless: records already stored (same repository, run, directory, step and start) are counted as skipped. The portal refuses reports with an unknown schema, more than 5000 records or fields it can't trust (for example a CI link that isn't http(s)); the error says which. Each upload is written to the audit log, and records older than `PIPELINE_RETENTION_DAYS` are deleted.
 
 ## Containers
 

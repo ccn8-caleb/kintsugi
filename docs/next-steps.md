@@ -69,7 +69,7 @@ See `docs/design/delivery-data-and-public-demo.md` §7. The demo is a static sit
 
 | Phase | Status |
 |---|---|
-| 1. Pipelines: `bh run` report upload, `pipeline_records`, *Pipelines* page | not started (waits for a bh release with `bh run`) |
+| 1. Pipelines: `bh run` report upload, `pipeline_records`, *Pipelines* page | done (import from public repositories comes with the demo build) |
 | 2. Demo: recorded API responses, demo layer in the UI, scanner fixes for infra-nexus, Pages workflow | not started |
 | 3. Clusters from Flux (`kintsugi-audit fleet`), sample data removed | not started |
 | 4. infra-nexus module catalog and pin drift | not started |

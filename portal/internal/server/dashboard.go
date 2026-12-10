@@ -29,6 +29,7 @@ var cardCatalog = []cardDef{
 	{"policy_violations", "Policy violations", "Resources failing a blocking policy rule in the latest audit scans."},
 	{"compliance", "Policy compliance", "Share of checked resources that pass every policy rule."},
 	{"last_scan", "Last audit scan", "When the most recent audit scan ran, and its result."},
+	{"pipelines", "Pipeline runs (7d)", "Pipeline runs reported by bh in the last 7 days, how many failed, and the slowest step."},
 	{"audit_events", "Audit events (24h)", "Entries written to the audit log in the last 24 hours."},
 	{"sign_ins", "Sign-ins (24h)", "Successful sign-ins in the last 24 hours."},
 	{"users", "Users", "Active portal users, and pending invitations."},
@@ -339,6 +340,12 @@ func (c *cardSources) card(id string) Card {
 		card.Detail = fmt.Sprintf("%d of %d resources pass", counts.Passing, total)
 		card.Tone = map[bool]string{true: "ok", false: "warn"}[pct >= 95]
 
+	case "pipelines":
+		a, err := c.s.store.PipelineActivity(c.ctx, time.Now().Add(-7*24*time.Hour))
+		if err != nil {
+			return unavailable(err)
+		}
+		pipelinesCard(a, &card)
 	case "last_scan":
 		counts, err := c.portalCounts()
 		if err != nil {

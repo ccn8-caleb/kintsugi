@@ -1,0 +1,94 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Pipelines" activePage="pipelines">
+  <div class="stack-col">
+    <!-- Runs: the records of one CI pipeline (or one local bh run), from bh run reports -->
+    <section class="card">
+      <div class="section-heading">
+        <span>Pipeline Runs</span>
+        <div class="btn-row">
+          <label class="view-option">
+            <span class="muted">Repository</span>
+            <select id="repo-filter"><option value="">All repositories</option></select>
+          </label>
+          <button type="button" class="btn-ceramic" data-outcome-filter="all">All</button>
+          <button type="button" class="btn-ceramic btn-subtle" data-outcome-filter="failed">Failed only</button>
+        </div>
+      </div>
+      <p class="muted intro">
+        Runs reported by build-helpers (<code>bh run --report</code>) and uploaded with <code>kintsugi-audit upload-bh-report</code>. Times are each run's steps, first start to last finish.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Repository</th>
+              <th>Ref</th>
+              <th>Result</th>
+              <th>Steps</th>
+              <th>Time</th>
+              <th>Slowest step</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="runs-tbody"></tbody>
+        </table>
+      </div>
+      <div class="btn-row load-more-row">
+        <button type="button" id="runs-load-more" class="btn-ceramic btn-subtle" hidden>Load older runs</button>
+      </div>
+    </section>
+
+    <!-- One run's records, shown when a run's Steps button is pressed -->
+    <section class="card" id="run-section" hidden>
+      <div class="section-heading">
+        <span id="run-title">Run</span>
+        <a id="run-link" class="btn-ceramic btn-subtle" target="_blank" rel="noopener noreferrer" hidden>CI run ↗</a>
+      </div>
+      <p class="muted intro" id="run-meta"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Directory</th>
+              <th>Result</th>
+              <th>Duration</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="records-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Each step over a repository's recent runs -->
+    <section class="card">
+      <div class="section-heading">
+        <span>Steps Over Time</span>
+        <span class="muted" id="steps-scope"></span>
+      </div>
+      <p class="muted intro">
+        A step's time in a run adds up all its directories. Sorted by the 90th percentile, so the steps that make CI slow come first.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Median</th>
+              <th>90th percentile</th>
+              <th>Failed</th>
+              <th>Trend</th>
+            </tr>
+          </thead>
+          <tbody id="steps-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="../scripts/pipelines.ts"></script>
+</ControlTowerLayout>
