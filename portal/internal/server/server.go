@@ -28,10 +28,12 @@ type Server struct {
 	invites *failureLimiter
 	// genTokens limits invalid generation-token guesses (VSCode extension) per client IP.
 	genTokens *failureLimiter
-	// docker reads local containers (cached briefly; see internal/docker).
-	docker *docker.Client
+	// docker reads local containers (docker.Client, cached briefly; see sources.go).
+	docker ContainerSource
 	// sampler collects per-container resource stats in the background (started by ListenAndServe).
-	sampler *docker.Sampler
+	sampler StatsSource
+	// host reads host memory, load and disk usage.
+	host HostSource
 	// started is when the server was created (for the uptime card).
 	started time.Time
 	// sso lists the configured OIDC providers in display order (empty = SSO off).
@@ -48,10 +50,11 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		logins:    newLoginGuard(),
 		invites:   newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
 		genTokens: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
-		docker:    docker.NewClientFromEnv(),
 		started:   time.Now(),
+		host:      procHost{procDir: cfg.HostProcPath, diskPaths: cfg.MetricsDiskPaths},
 	}
-	s.sampler = s.docker.NewSampler(statsInterval)
+	dockerClient := docker.NewClientFromEnv()
+	s.docker, s.sampler = dockerClient, dockerClient.NewSampler(statsInterval)
 	secretStore, err := newSecretStore(ctx, cfg.SecretsBackend, cfg.SecretsPrefix, cfg.SSMEndpoint, cfg.OpenBaoAddr, cfg.OpenBaoToken, cfg.OpenBaoMount, cfg.OpenBaoNamespace)
 	if err != nil {
 		logger.Error("secret store unavailable", "backend", cfg.SecretsBackend, "error", err)
@@ -72,97 +75,9 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 // Handler returns the fully routed HTTP handler with security middleware applied.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("ok"))
-	})
-
-	// Authentication
-	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
-	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
-	mux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfig)
-	mux.HandleFunc("POST /api/v1/auth/oidc/{provider}/start", s.handleOIDCStart)
-	mux.HandleFunc("GET /api/v1/auth/oidc/{provider}/callback", s.handleOIDCCallback)
-
-	// Dashboard data
-	mux.HandleFunc("GET /api/v1/me", s.requireSession(s.handleMe))
-	mux.HandleFunc("GET /api/v1/me/tokens", s.requireSession(sessionOnly(s.handleListTokens)))
-	mux.HandleFunc("POST /api/v1/me/tokens", s.requireSession(sessionOnly(s.handleCreateToken)))
-	mux.HandleFunc("DELETE /api/v1/me/tokens/{id}", s.requireSession(sessionOnly(s.handleRevokeToken)))
-	mux.HandleFunc("GET /api/v1/overview", s.requireRole(roleViewer, s.handleOverview))
-	mux.HandleFunc("GET /api/v1/secrets", s.requireRole(roleViewer, s.handleSecretsInventory))
-	mux.HandleFunc("GET /api/v1/workloads", s.requireRole(roleViewer, s.handleWorkloads))
-	mux.HandleFunc("PUT /api/v1/me/container-view", s.requireRole(roleViewer, s.handleSetContainerView))
-	mux.HandleFunc("GET /api/v1/dashboard", s.requireRole(roleViewer, s.handleDashboard))
-	mux.HandleFunc("PUT /api/v1/me/dashboard", s.requireRole(roleViewer, s.handleSetDashboardCards))
-	mux.HandleFunc("PUT /api/v1/settings/branding", s.requireRole(roleAdmin, s.handleSetBranding))
-	mux.HandleFunc("GET /api/v1/settings/integrations", s.requireRole(roleOperator, s.handleIntegrations))
-	mux.HandleFunc("GET /api/v1/environments", s.requireRole(roleViewer, s.handleGetEnvironments))
-	mux.HandleFunc("PUT /api/v1/settings/environments", s.requireRole(roleAdmin, s.handleSetEnvironments))
-	mux.HandleFunc("GET /api/v1/settings/hosting-cost", s.requireRole(roleViewer, s.handleGetHostingCost))
-	mux.HandleFunc("PUT /api/v1/settings/hosting-cost", s.requireRole(roleAdmin, s.handleSetHostingCost))
-
-	// Audit scans: uploaded by the kintsugi-audit CLI, or run on demand from the UI
-	mux.HandleFunc("GET /api/v1/cli/policy-rules", s.requireCLIToken(s.handleCLIPolicyRules))
-	mux.HandleFunc("POST /api/v1/cli/report", s.requireCLIToken(s.handleCLIReport))
-	mux.HandleFunc("POST /api/v1/audit/run", s.requireRole(roleOperator, s.handleRunAudit))
-	mux.HandleFunc("GET /api/v1/policies", s.requireRole(roleViewer, s.handleListPolicies))
-	mux.HandleFunc("POST /api/v1/policies/dry-run", s.requireRole(roleViewer, s.handlePolicyDryRun))
-	mux.HandleFunc("POST /api/v1/policies/check", s.requireRole(roleViewer, s.handlePolicyCheck))
-	mux.HandleFunc("POST /api/v1/policy-changes", s.requireRole(roleOperator, s.handleCreatePolicyChange))
-	mux.HandleFunc("PUT /api/v1/policy-changes/{id}", s.requireRole(roleOperator, s.handleUpdatePolicyChange))
-	mux.HandleFunc("POST /api/v1/policy-changes/{id}/submit", s.requireRole(roleOperator, s.policyTransition("submit")))
-	mux.HandleFunc("POST /api/v1/policy-changes/{id}/withdraw", s.requireRole(roleOperator, s.policyTransition("withdraw")))
-	mux.HandleFunc("POST /api/v1/policy-changes/{id}/approve", s.requireRole(roleAdmin, s.policyTransition("approve")))
-	mux.HandleFunc("POST /api/v1/policy-changes/{id}/request-changes", s.requireRole(roleAdmin, s.policyTransition("request-changes")))
-	mux.HandleFunc("POST /api/v1/policy-changes/{id}/land", s.requireRole(roleOperator, s.handlePolicyChangeLand))
-	mux.HandleFunc("GET /api/v1/audit/findings", s.requireRole(roleViewer, s.handleAuditFindings))
-	mux.HandleFunc("GET /api/v1/audit/log", s.requireRole(roleViewer, s.handleAuditLog))
-
-	// User administration (admin only; mutations also require step-up confirmation)
-	mux.HandleFunc("GET /api/v1/admin/users", s.requireRole(roleAdmin, sessionOnly(s.handleListUsers)))
-	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.requireRole(roleAdmin, sessionOnly(s.handleUpdateUser)))
-	mux.HandleFunc("POST /api/v1/admin/users/{id}/reset", s.requireRole(roleAdmin, sessionOnly(s.handleResetUser)))
-	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.requireRole(roleAdmin, sessionOnly(s.handleDeleteUser)))
-	mux.HandleFunc("POST /api/v1/admin/invites", s.requireRole(roleAdmin, sessionOnly(s.handleCreateInvite)))
-	mux.HandleFunc("DELETE /api/v1/admin/invites/{id}", s.requireRole(roleAdmin, sessionOnly(s.handleRevokeInvite)))
-
-	// Template builder: blocks and templates. Viewers see published versions and
-	// can preview them; operators create and edit drafts; admins publish.
-	for _, kind := range []struct{ name, path string }{{"block", "/api/v1/template-blocks"}, {"template", "/api/v1/templates"}} {
-		mux.HandleFunc("POST "+kind.path+"/{id}/submit", s.requireRole(roleOperator, s.transition(kind.name, "submit")))
-		mux.HandleFunc("POST "+kind.path+"/{id}/publish", s.requireRole(roleAdmin, s.transition(kind.name, "publish")))
-		mux.HandleFunc("POST "+kind.path+"/{id}/request-changes", s.requireRole(roleAdmin, s.transition(kind.name, "request-changes")))
-		mux.HandleFunc("POST "+kind.path+"/{id}/deprecate", s.requireRole(roleAdmin, s.transition(kind.name, "deprecate")))
-		mux.HandleFunc("DELETE "+kind.path+"/{id}", s.requireRole(roleOperator, s.handleCatalogDelete(kind.name)))
-		mux.HandleFunc("POST "+kind.path+"/{id}/hide", s.requireRole(roleAdmin, s.handleCatalogHide(kind.name, true)))
-		mux.HandleFunc("POST "+kind.path+"/{id}/unhide", s.requireRole(roleAdmin, s.handleCatalogHide(kind.name, false)))
+	for _, r := range s.routes() {
+		mux.HandleFunc(r.pattern, s.wrap(r))
 	}
-	mux.HandleFunc("GET /api/v1/template-blocks", s.requireRole(roleViewer, s.handleListBlocks))
-	mux.HandleFunc("GET /api/v1/template-blocks/{id}", s.requireRole(roleViewer, s.handleGetBlock))
-	mux.HandleFunc("POST /api/v1/template-blocks/{id}/render", s.requireRole(roleViewer, s.handleRenderBlock))
-	mux.HandleFunc("POST /api/v1/template-blocks", s.requireRole(roleOperator, s.handleCreateBlock))
-	mux.HandleFunc("PUT /api/v1/template-blocks/{id}", s.requireRole(roleOperator, s.handleUpdateBlock))
-	mux.HandleFunc("POST /api/v1/template-blocks/{id}/new-version", s.requireRole(roleOperator, s.handleNewBlockVersion))
-	mux.HandleFunc("GET /api/v1/templates", s.requireRole(roleViewer, s.handleListTemplates))
-	mux.HandleFunc("GET /api/v1/templates/{id}", s.requireRole(roleViewer, s.handleGetTemplate))
-	mux.HandleFunc("POST /api/v1/templates", s.requireRole(roleOperator, s.handleCreateTemplate))
-	mux.HandleFunc("PUT /api/v1/templates/{id}", s.requireRole(roleOperator, s.handleUpdateTemplate))
-	mux.HandleFunc("POST /api/v1/templates/{id}/new-version", s.requireRole(roleOperator, s.handleNewTemplateVersion))
-	mux.HandleFunc("POST /api/v1/templates/preview", s.requireRole(roleViewer, s.handlePreview))
-	mux.HandleFunc("POST /api/v1/templates/{id}/generate", s.requireRole(roleViewer, s.handleGenerate))
-	mux.HandleFunc("GET /api/v1/generations", s.requireRole(roleViewer, s.handleListGenerations))
-	mux.HandleFunc("GET /api/v1/generations/{id}", s.requireRole(roleViewer, s.handleGetGeneration))
-	mux.HandleFunc("GET /api/v1/generations/{id}/zip", s.requireRole(roleViewer, s.handleGenerationZip))
-	mux.HandleFunc("POST /api/v1/generations/{id}/regenerate", s.requireRole(roleViewer, s.handleRegenerate))
-
-	// VSCode extension (no session; the generation's one-time token is the credential)
-	mux.HandleFunc("GET /api/v1/generations/{id}/files", s.handleFetchGenerationFiles)
-	mux.HandleFunc("POST /api/v1/generations/{id}/applied", s.handleGenerationApplied)
-
-	// Invitation acceptance (public; the one-time token is the credential)
-	mux.HandleFunc("POST /api/v1/invites/open", s.handleOpenInvite)
-	mux.HandleFunc("POST /api/v1/invites/accept", s.handleAcceptInvite)
 
 	// Static UI (session-gated except for the login page and assets)
 	mux.Handle("/", s.uiHandler())
@@ -170,7 +85,11 @@ func (s *Server) Handler() http.Handler {
 	// CSRF: reject state-changing cross-origin browser requests. Non-browser
 	// clients (the CLI) send no Origin/Sec-Fetch-Site headers and are allowed.
 	csrf := http.NewCrossOriginProtection()
-	return securityHeaders(csrf.Handler(mux))
+	h := securityHeaders(csrf.Handler(mux))
+	if s.cfg.LogRequests {
+		h = logRequests(s.logger, h)
+	}
+	return h
 }
 
 // listen opens a listener per configured address (cfg.ListenAddrs; "" = all
@@ -260,6 +179,11 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Error("failed to prune audit history", "error", err)
 			} else if runs+snaps > 0 {
 				s.logger.Info("pruned audit history", "runs", runs, "fleet_snapshots", snaps)
+			}
+			if n, err := s.store.PrunePipelineRecords(ctx, s.cfg.PipelineRetention); err != nil {
+				s.logger.Error("failed to prune pipeline records", "error", err)
+			} else if n > 0 {
+				s.logger.Info("pruned pipeline records", "records", n)
 			}
 			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
 				s.logger.Error("failed to delete expired OIDC login states", "error", err)

@@ -60,6 +60,10 @@ type Config struct {
 	// CookieSecure marks the session cookie HTTPS-only. Defaults to true
 	// outside dev mode; override with COOKIE_SECURE=true|false.
 	CookieSecure bool
+	// LogRequests logs every HTTP request when it starts and when it finishes
+	// (LOG_REQUESTS): method, path without the query string, status and
+	// duration. Off by default; the browser tests turn it on in CI.
+	LogRequests bool
 	// SessionIdleTimeout ends a session after this long without requests.
 	SessionIdleTimeout time.Duration
 
@@ -70,6 +74,10 @@ type Config struct {
 	// AuditRetention: scan runs and fleet snapshots older than this are pruned,
 	// keeping the latest of each (AUDIT_RETENTION_DAYS, default 90).
 	AuditRetention time.Duration
+	// PipelineRetention: pipeline records (bh run reports) that started longer
+	// ago than this are deleted (PIPELINE_RETENTION_DAYS, default 400: a year
+	// of trends, with a month to spare).
+	PipelineRetention time.Duration
 
 	// MetricsDiskPaths are the mount points whose usage the host storage card
 	// shows (METRICS_DISK_PATHS, comma-separated, default "/").
@@ -118,6 +126,14 @@ func Load(logger *slog.Logger) (Config, error) {
 	}
 	cfg.TrustedProxies = proxies
 
+	if v := os.Getenv("LOG_REQUESTS"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, fmt.Errorf("LOG_REQUESTS: %w", err)
+		}
+		cfg.LogRequests = b
+	}
+
 	cfg.CookieSecure = !cfg.DevMode
 	if v := os.Getenv("COOKIE_SECURE"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -146,6 +162,11 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, fmt.Errorf("AUDIT_RETENTION_DAYS must be a whole number of days (at least 1)")
 	}
 	cfg.AuditRetention = time.Duration(days) * 24 * time.Hour
+	days, err = strconv.Atoi(envOrDefault("PIPELINE_RETENTION_DAYS", "400"))
+	if err != nil || days < 1 {
+		return Config{}, fmt.Errorf("PIPELINE_RETENTION_DAYS must be a whole number of days (at least 1)")
+	}
+	cfg.PipelineRetention = time.Duration(days) * 24 * time.Hour
 
 	for _, p := range strings.Split(envOrDefault("METRICS_DISK_PATHS", "/"), ",") {
 		if p = strings.TrimSpace(p); p == "" {

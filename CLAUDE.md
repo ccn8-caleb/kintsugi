@@ -25,5 +25,7 @@ can't read that repository, say so before starting.
   integration exists, and update the README's status table when one lands.
 - Branches: feature → `development` (checks only) → `master`. Only the owner merges to
   `master`.
-- **[guess]** No version or changelog yet: like concatn8.com, it's deployed rather than
-  released. Ask before adding one.
+- Versions and changelog (decision 003): every pull request into `development` adds a
+  change file to `changes/` (`changes/README.md`), or carries the `no changelog` label.
+  Never edit `VERSION` or `CHANGELOG.md` by hand: the Prepare release workflow writes
+  them on the release pull request, and CI tags every push to `master` `v<version>`.

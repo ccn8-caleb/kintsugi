@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -130,8 +131,12 @@ func TestTerraformTags(t *testing.T) {
 	if reason, _ := found[file+"aws_s3_bucket.logs"].Details["reason"].(string); !strings.Contains(reason, "variables") {
 		t.Errorf("unverifiable tags reason = %q", reason)
 	}
-	// No tags argument (type may not support tags): drift even with a block rule.
-	expectFinding(t, found, file+"aws_iam_role_policy_attachment.x", StatusDrift, "owner")
+	// A type that takes no tags (from the providers' schemas) isn't checked.
+	if f, ok := found[file+"aws_iam_role_policy_attachment.x"]; ok {
+		t.Errorf("untaggable resource type produced a finding: %+v", f)
+	}
+	// No tags argument on a type the list doesn't know: drift even with a block rule.
+	expectFinding(t, found, file+"acme_widget.w", StatusDrift, "env", "owner", "managed-by")
 	// Google resources use "labels".
 	expectFinding(t, found, file+"google_storage_bucket.g", StatusPass)
 
@@ -142,6 +147,22 @@ func TestTerraformTags(t *testing.T) {
 	}
 	if r.ExitCode != 1 {
 		t.Errorf("exit code %d, want 1 (one violation)", r.ExitCode)
+	}
+}
+
+func TestTagSupport(t *testing.T) {
+	for typ, want := range map[string]string{
+		"aws_vpc": "tags", "azurerm_resource_group": "tags", "google_storage_bucket": "labels",
+		"aws_iam_role_policy_attachment": "", "azurerm_role_assignment": "", "random_string": "",
+		// azuread's tags are a set of strings, not keys and values.
+		"azuread_application": "",
+		// Unknown types are assumed to take tags, so they're still checked.
+		"acme_widget": "tags", "google_future_thing": "labels",
+	} {
+		attr, taggable := tagSupport(typ)
+		if attr != want || taggable != (want != "") {
+			t.Errorf("tagSupport(%s) = %q, %v; want %q", typ, attr, taggable, want)
+		}
 	}
 }
 
@@ -208,7 +229,7 @@ func TestWarningsForSkippedChecks(t *testing.T) {
 
 func TestReportSummary(t *testing.T) {
 	r := scan(t, "development", staticLister(testContainers))
-	if !strings.Contains(r.OutputTail, "Checked 2 Kubernetes objects, 5 Terraform resources, 3 containers") {
+	if !strings.Contains(r.OutputTail, "Checked 2 Kubernetes objects, 5 Terraform resources (and skipped 1 whose types take no tags), 3 containers") {
 		t.Errorf("summary = %q", r.OutputTail)
 	}
 	if len(r.FleetSnapshots) != 0 {
@@ -233,4 +254,35 @@ func TestScanFilesInMemory(t *testing.T) {
 	if r.Repo != nil || len(r.Warnings) != 0 {
 		t.Errorf("in-memory scan: repo %+v, warnings %q", r.Repo, r.Warnings)
 	}
+}
+
+func TestCustomScanRoots(t *testing.T) {
+	// A repository that keeps its Terraform and manifests outside infra/ and gitops/.
+	root := t.TempDir()
+	files := map[string]string{
+		"testenv/aws/main.tf": "resource \"aws_vpc\" \"v\" {\n  tags = { env = \"e2e\", owner = \"x\", \"managed-by\" = \"tf\" }\n}\n",
+		"deploy/app.yaml":     "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\n",
+	}
+	for name, body := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(k8sRoot string, tfRoots []string) map[string]db.PolicyFindingInput {
+		return findingsByName(RunScan(context.Background(), Options{
+			RepoRoot: root, Environment: "development", Rules: seededRules, Source: "test",
+			K8sRoot: k8sRoot, TerraformRoots: tfRoots,
+		}))
+	}
+
+	if found := run("", nil); len(found) != 0 {
+		t.Errorf("default roots (gitops/, infra/, terraform/) should find nothing here, got %v", slices.Collect(maps.Keys(found)))
+	}
+	found := run("deploy", []string{"testenv"})
+	expectFinding(t, found, "testenv/aws/main.tf#aws_vpc.v", StatusPass)
+	expectFinding(t, found, "deploy/app.yaml#Deployment/web", StatusDrift, "app.kubernetes.io/part-of", "kintsugi.tier")
 }

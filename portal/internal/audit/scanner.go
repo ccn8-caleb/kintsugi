@@ -83,6 +83,8 @@ type scanner struct {
 	warnings []string
 
 	k8sChecked, tfChecked, containersChecked int
+	// tfUntaggable counts resources of types that take no tags (not checked).
+	tfUntaggable int
 }
 
 // RunScan checks the repository and containers against the rules.
@@ -143,8 +145,8 @@ func RunScan(ctx context.Context, opts Options) ReportPayload {
 		Environment: opts.Environment,
 		ExitCode:    exitCode,
 		DurationMs:  duration,
-		OutputTail: fmt.Sprintf("Checked %d Kubernetes objects, %d Terraform resources, %d containers: %d pass, %d drift, %d violations, %d warnings (%dms).",
-			s.k8sChecked, s.tfChecked, s.containersChecked,
+		OutputTail: fmt.Sprintf("Checked %d Kubernetes objects, %d Terraform resources%s, %d containers: %d pass, %d drift, %d violations, %d warnings (%dms).",
+			s.k8sChecked, s.tfChecked, untaggableNote(s.tfUntaggable), s.containersChecked,
 			counts[StatusPass], counts[StatusDrift], counts[StatusViolation], len(s.warnings), duration),
 		Source:         opts.Source,
 		Warnings:       s.warnings,
@@ -152,6 +154,13 @@ func RunScan(ctx context.Context, opts Options) ReportPayload {
 		Findings:       s.findings,
 		FleetSnapshots: []db.FleetSnapshotInput{},
 	}
+}
+
+func untaggableNote(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (and skipped %d whose types take no tags)", n)
 }
 
 // checkDocker evaluates docker_label rules against containers that belong to

@@ -1,26 +1,67 @@
 # Checks every push to master/development and every pull request:
 #   ui            – front-end unit tests, type-check (astro check) and build
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
+#   demo          – builds the public demo (UI + recorded API responses), checks it, browser-tests it
 #   monitoring    – Grafana dashboard generator (Go) tests, compose and Prometheus config checks
 #   openbao       – development OpenBao setup tool (Go) tests and compose check
 #   docker        – the production image builds (not pushed)
 #   vscode-bridge – the VSCode extension compiles and its unit tests pass
 #   e2e           – Playwright browser tests against the real portal
+#   changelog     – change files (changes/README.md); on master, the version gate
+#   tag           – on master, once every job passes, tags the release v<version>
+#   deploy-demo   – on master, once tagged, publishes the demo to GitHub Pages
+#
+# Every push to master is a release (decision 003): release.yml prepares the
+# version and changelog entry on the release pull request.
 name: CI
 
 on:
   push:
     branches: [master, development]
   pull_request:
+  # On master: rebuilds and redeploys the demo (its tag already exists, so the
+  # tag job has nothing to do).
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  BH_VERSION: v0.2.0
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the base branch, for the change-file check; tags, for the gate
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      # Every pull request into development adds a change file, which the
+      # release turns into the changelog entry. A "no changelog" label skips
+      # it, for changes nobody will notice; re-run the job after adding it.
+      - name: Check the change files
+        run: |
+          if [ "${{ github.base_ref }}" = development ] && [ "${{ contains(github.event.pull_request.labels.*.name, 'no changelog') }}" != true ]; then
+            bh changelog check --base "origin/${{ github.base_ref }}"
+          else
+            bh changelog check
+          fi
+      # Every push to master is a release, so it needs a version that hasn't
+      # been released yet. Fails before anything is tagged.
+      - name: Check the version is a new release
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: bh changelog tag --check "${{ github.sha }}" --version-file VERSION
+
   ui:
     runs-on: ubuntu-latest
     defaults:
@@ -85,6 +126,85 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./...
+
+  # The public demo's data (docs/design/delivery-data-and-public-demo.md §5):
+  # seed a throwaway database, scan the findings example and infra-nexus, and
+  # record every API response the demo's pages read. A change that breaks the
+  # recording fails here rather than at deploy.
+  # The public demo (docs/design/delivery-data-and-public-demo.md §5): the UI
+  # built with the demo layer, the recordings, the check for anything that
+  # looks real, and the browser tests against the static site. On master the
+  # site becomes the Pages artifact, which deploy-demo publishes once tagged.
+  demo:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portal
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kintsugi
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kintsugi"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # The build creates and drops its own database on this server.
+      DEMO_BUILD_DATABASE_URL: postgres://kintsugi:ci-only-password@localhost:5432/postgres?sslmode=disable
+      # The infra-nexus the demo scans: its podinfo labels (infra-nexus#29),
+      # not released yet. Move to the release tag once there is one.
+      INFRA_NEXUS_REF: 9b58d593f6db7a9ebe715e1c52ea4f56e72dbc20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: ccn8-caleb/infra-nexus
+          ref: ${{ env.INFRA_NEXUS_REF }}
+          path: infra-nexus
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: portal/go.mod
+          cache-dependency-path: portal/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/ui/package-lock.json
+      - run: npm ci
+        working-directory: portal/ui
+      - run: npm run build:demo # astro check + the UI with PUBLIC_KINTSUGI_DEMO=true, into ui/dist-demo
+        working-directory: portal/ui
+      - run: go run ./cmd/kintsugi-demo -infra-nexus ../infra-nexus -infra-nexus-ref "$INFRA_NEXUS_REF" -out ui/dist-demo/demo-api
+      - name: Nothing real-looking ships
+        run: go run ./cmd/kintsugi-demo -check ui/dist-demo
+      - run: npx playwright install --with-deps chromium
+        working-directory: portal/ui
+      - run: npm run test:e2e-demo
+        working-directory: portal/ui
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: demo-playwright-results
+          path: portal/ui/test-results
+          retention-days: 7
+      - name: Upload the site for Pages
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: portal/ui/dist-demo
+      - name: Upload the site
+        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-site
+          path: portal/ui/dist-demo
+          retention-days: 7
 
   monitoring:
     runs-on: ubuntu-latest
@@ -202,9 +322,66 @@ jobs:
       - name: Start a watched container
         run: docker run -d --name kintsugi-e2e-watched --label kintsugi.watch=true --label kintsugi.tier=edge nginx:alpine
       - run: npm run test:e2e # builds the UI, starts the portal, runs the tests
+      # The portal's own log, with every request (playwright.config.ts). The full
+      # file is in the playwright-results artifact.
+      - name: Show the end of the portal's log
+        if: failure()
+        run: tail -n 100 e2e-logs/server.log || echo "no server log"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-results
-          path: portal/ui/test-results
+          path: |
+            portal/ui/test-results
+            portal/ui/e2e-logs
           retention-days: 7
+
+  # Tags the release v<version> once every check passes on a push to master.
+  # Re-running is safe: an existing tag on this commit is left alone, and a
+  # tag is never moved.
+  tag:
+    needs: [changelog, ui, go, demo, monitoring, openbao, docker, vscode-bridge, e2e]
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    concurrency:
+      group: release-tag
+      cancel-in-progress: false
+    permissions:
+      contents: write # pushes the tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      - name: Tag the release
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bh changelog tag "$GITHUB_SHA" --version-file VERSION --name kintsugi
+
+  # Publishes the demo built by the demo job to GitHub Pages
+  # (kintsugi-demo.concatn8.com), once the release is tagged. In its own job:
+  # deploy-pages can miss an artifact uploaded moments earlier in the same job
+  # (actions/deploy-pages#451), and "Re-run failed jobs" then retries only
+  # this. Running CI on master by hand (workflow_dispatch) rebuilds the demo,
+  # so its dates, relative to the build, are current again.
+  deploy-demo:
+    needs: [demo, tag]
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

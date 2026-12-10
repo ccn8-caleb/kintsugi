@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -188,5 +189,27 @@ func TestFindingLines(t *testing.T) {
 		if lines[name] != line {
 			t.Errorf("%s: line %v, want %d (all: %v)", name, lines[name], line, lines)
 		}
+	}
+}
+
+func TestRuleExcludeInFiles(t *testing.T) {
+	raw := []byte("apiVersion: kintsugi/v1\nkind: PolicyRule\nid: labels\ndescription: d\nscope: k8s_label\nenvironment: all\nseverity: warn\n" +
+		"exclude:\n  kinds: [Kustomization]\n  namespaces: [\"[\"]\nrequire:\n  - key: a\n")
+	_, problems := ParseRule("labels.yaml", raw)
+	if len(problems) != 1 || !strings.Contains(problems[0], `exclude: "[" is not a valid glob`) {
+		t.Errorf("problems = %q", problems)
+	}
+
+	r, problems := ParseRule("labels.yaml", []byte(strings.Replace(string(raw), "  namespaces: [\"[\"]\n", "", 1)))
+	if len(problems) > 0 || !slices.Equal(r.Exclude.Kinds, []string{"Kustomization"}) {
+		t.Fatalf("rule %+v, problems %q", r, problems)
+	}
+	out, err := MarshalRule(r)
+	if err != nil || !strings.Contains(string(out), "exclude:\n  kinds:\n    - Kustomization\n") {
+		t.Errorf("marshalled:\n%s (%v)", out, err)
+	}
+	r.Exclude = Match{}
+	if out, _ := MarshalRule(r); strings.Contains(string(out), "exclude") {
+		t.Errorf("an empty exclude is written:\n%s", out)
 	}
 }

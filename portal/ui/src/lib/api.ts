@@ -152,6 +152,8 @@ export interface PolicyRule {
   severity: 'info' | 'warn' | 'block';
   enabled: boolean;
   match: { kinds?: string[]; names?: string[]; namespaces?: string[] };
+  /** Skips resources that would otherwise match (every filled list must match). */
+  exclude?: { kinds?: string[]; names?: string[]; namespaces?: string[] };
   require: { key: string; oneOf?: string[]; pattern?: string }[];
   revision?: string;
   file?: string;
@@ -178,6 +180,96 @@ export interface AuditLogPage {
   entries: AuditEntry[];
   /** Cursor for the next (older) page, or null at the end. */
   next: string | null;
+}
+
+// ---- Pipelines (bh run reports) ---------------------------------------------------
+
+export type PipelineOutcome = 'ok' | 'changes' | 'failed' | 'error';
+
+/** One pipeline run: the records of a repository sharing a CI pipeline (or one local bh run). */
+export interface PipelineRun {
+  repository: string;
+  runKey: string;
+  started: string;
+  /** First start to last finish. */
+  wallMs: number;
+  steps: number;
+  failed: number;
+  changes: number;
+  outcome: 'ok' | 'changes' | 'failed';
+  slowest: string;
+  slowestMs: number;
+  platform: string;
+  pipeline: string;
+  ref: string;
+  commit: string;
+  url: string;
+}
+
+export interface PipelineRunsPage {
+  runs: PipelineRun[];
+  repositories: string[];
+  /** Cursor for older runs, or null at the end. */
+  next: string | null;
+}
+
+/** One command a bh step ran. */
+export interface PipelineRecord {
+  name: string;
+  runId: string;
+  command: string[];
+  omittedArgs: number;
+  dir: string;
+  started: string;
+  durationMs: number;
+  exitCode: number;
+  outcome: PipelineOutcome;
+  signal: string;
+  error: string;
+  summary: Record<string, number>;
+  bhVersion: string;
+  job: string;
+}
+
+export interface PipelineRunDetail {
+  run: PipelineRun;
+  records: PipelineRecord[];
+}
+
+export interface PipelineStepStat {
+  name: string;
+  runs: number;
+  failed: number;
+  medianMs: number;
+  p90Ms: number;
+  /** Per run, oldest first. */
+  durations: number[];
+}
+
+export interface PipelineStepsResponse {
+  repository: string;
+  runs: number;
+  steps: PipelineStepStat[];
+}
+
+export function fetchPipelineRuns(opts: {
+  repository?: string;
+  failedOnly?: boolean;
+  before?: string | null;
+}): Promise<PipelineRunsPage | null> {
+  const params = new URLSearchParams();
+  if (opts.repository) params.set('repository', opts.repository);
+  if (opts.failedOnly) params.set('outcome', 'failed');
+  if (opts.before) params.set('before', opts.before);
+  return getJSON<PipelineRunsPage>(`/api/v1/pipelines?${params}`);
+}
+
+export function fetchPipelineRun(repository: string, runKey: string): Promise<PipelineRunDetail | null> {
+  return getJSON<PipelineRunDetail>(`/api/v1/pipelines/run?${new URLSearchParams({ repository, key: runKey })}`);
+}
+
+export function fetchPipelineSteps(repository: string): Promise<PipelineStepsResponse | null> {
+  return getJSON<PipelineStepsResponse>(`/api/v1/pipelines/steps?${new URLSearchParams({ repository })}`);
 }
 
 export interface Operator {

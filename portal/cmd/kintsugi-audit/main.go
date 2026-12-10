@@ -3,6 +3,9 @@
 //
 // Exit codes: 0 = no violations, 1 = violations found, 2 = could not run or
 // upload (portal unreachable, bad token, invalid response).
+//
+// `kintsugi-audit upload-bh-report [flags] [FILE]` uploads a build-helpers
+// run report instead (upload.go).
 package main
 
 import (
@@ -12,8 +15,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -25,6 +30,9 @@ import (
 const exitError = 2
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "upload-bh-report" {
+		os.Exit(uploadBhReport(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	env := flag.String("env", "development", "Target environment (development, staging, production)")
 	repo := flag.String("repo", "", "Repository root (default: current directory, or its parent when run inside portal/)")
 	portalURL := flag.String("portal", envOr("KINTSUGI_PORTAL_URL", "http://localhost:9500"), "Portal base URL")
@@ -32,6 +40,8 @@ func main() {
 	noDocker := flag.Bool("no-docker", false, "Skip Docker container checks")
 	printJSON := flag.Bool("json", false, "Print the full JSON report to stdout")
 	policies := flag.String("policies", "", "Policy rules directory (default: <repo>/"+audit.PoliciesDir+")")
+	k8sDir := flag.String("k8s-dir", defaultK8sDir, "Directory with Kubernetes manifests, relative to the repository root (. for all)")
+	tfDirs := flag.String("terraform-dirs", defaultTerraformDirs, "Comma-separated directories with Terraform files, relative to the repository root (. for all)")
 	flag.Parse()
 
 	root, err := repoRoot(*repo)
@@ -59,7 +69,25 @@ func main() {
 		fail("no usable policy rules in %s: %v", dir, loaded.Problems)
 	}
 
-	opts := audit.Options{RepoRoot: root, Environment: *env, Rules: loaded.Rules, RuleProblems: loaded.Problems, Source: "go-cli"}
+	// The defaults are skipped quietly when they don't exist (not every
+	// repository has both); a directory named on the command line must exist,
+	// so a typo can't turn into a scan that checks nothing and passes.
+	explicit := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	k8sRoot, err := scanDirs(root, *k8sDir, explicit["k8s-dir"])
+	if err != nil {
+		fail("-k8s-dir: %v", err)
+	}
+	if len(k8sRoot) != 1 {
+		fail("-k8s-dir: give one directory (got %q)", *k8sDir)
+	}
+	tfRoots, err := scanDirs(root, *tfDirs, explicit["terraform-dirs"])
+	if err != nil {
+		fail("-terraform-dirs: %v", err)
+	}
+
+	opts := audit.Options{RepoRoot: root, Environment: *env, Rules: loaded.Rules, RuleProblems: loaded.Problems, Source: "go-cli",
+		K8sRoot: k8sRoot[0], TerraformRoots: tfRoots}
 	if !*noDocker {
 		opts.Containers = docker.NewClientFromEnv().List
 	}
@@ -100,13 +128,21 @@ type portalClient struct {
 // call sends a JSON request and decodes a JSON response, turning non-2xx
 // responses into errors that include the portal's message.
 func (c *portalClient) call(ctx context.Context, method, path string, body, out any) error {
-	var reader io.Reader
+	var raw []byte
 	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
 			return err
 		}
-		reader = bytes.NewReader(raw)
+	}
+	return c.callRaw(ctx, method, path, raw, out)
+}
+
+// callRaw is call with a JSON body sent exactly as given (nil for none).
+func (c *portalClient) callRaw(ctx context.Context, method, path string, body []byte, out any) error {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reader)
 	if err != nil {
@@ -149,6 +185,42 @@ func repoRoot(flagValue string) (string, error) {
 		return filepath.Dir(wd), nil
 	}
 	return wd, nil
+}
+
+// Default scan directories, the same as the portal's own scans.
+const (
+	defaultK8sDir        = "gitops"
+	defaultTerraformDirs = "infra,terraform"
+)
+
+// scanDirs turns a comma-separated list of directories into slash-separated
+// paths relative to root, rejecting absolute paths and paths that leave the
+// repository. With mustExist, every directory has to exist under root.
+func scanDirs(root, list string, mustExist bool) ([]string, error) {
+	var dirs []string
+	for _, raw := range strings.Split(list, ",") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if filepath.IsAbs(raw) {
+			return nil, fmt.Errorf("%q: give a path relative to the repository root", raw)
+		}
+		dir := path.Clean(filepath.ToSlash(raw))
+		if !fs.ValidPath(dir) {
+			return nil, fmt.Errorf("%q is outside the repository", raw)
+		}
+		if mustExist {
+			if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir))); err != nil || !info.IsDir() {
+				return nil, fmt.Errorf("%q is not a directory in %s", raw, root)
+			}
+		}
+		dirs = append(dirs, dir)
+	}
+	if len(dirs) == 0 {
+		return nil, fmt.Errorf("no directories given")
+	}
+	return dirs, nil
 }
 
 func envOr(key, fallback string) string {

@@ -79,6 +79,8 @@ type DaemonStatus struct {
 type Client struct {
 	http    *http.Client
 	baseURL string
+	// address is where it connects, for people (DOCKER_HOST, or the default socket).
+	address string
 	// configErr is set when DOCKER_HOST can't be used; every List returns it.
 	configErr error
 
@@ -94,6 +96,9 @@ type Client struct {
 	sampler *Sampler
 }
 
+// Address says where the client connects, for the Integrations page.
+func (c *Client) Address() string { return c.address }
+
 // unsupportedError marks configuration this client can't handle.
 type unsupportedError struct{ msg string }
 
@@ -104,12 +109,14 @@ func (e *unsupportedError) Error() string { return e.msg }
 func NewClientFromEnv() *Client {
 	c := &Client{now: time.Now}
 	host := os.Getenv("DOCKER_HOST")
+	c.address = host
 	if host == "" {
 		sock := os.Getenv("DOCKER_SOCK_PATH")
 		if sock == "" {
 			sock = "/var/run/docker.sock"
 		}
 		host = "unix://" + sock
+		c.address = host + " (default)"
 	}
 
 	u, err := url.Parse(host)

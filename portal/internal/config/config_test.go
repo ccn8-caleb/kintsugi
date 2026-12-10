@@ -13,7 +13,7 @@ import (
 var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
-	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES",
+	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES", "LOG_REQUESTS", "PIPELINE_RETENTION_DAYS",
 	"OIDC_ISSUER_URL", "OIDC_PROVIDERS", "GRAFANA_ROOT_URL", "GRAFANA_URL",
 	"SECRETS_BACKEND", "SECRETS_PREFIX", "SECRETS_MAX_AGE_DAYS", "SSM_ENDPOINT", "OPENBAO_ADDR", "OPENBAO_TOKEN", "OPENBAO_TOKEN_FILE", "OPENBAO_MOUNT", "OPENBAO_NAMESPACE",
 }
@@ -113,6 +113,9 @@ func TestProductionDefaults(t *testing.T) {
 	if cfg.AuditRetention != 90*24*time.Hour || len(cfg.AuditComposeProjects) != 0 {
 		t.Errorf("audit defaults: retention %v, projects %v", cfg.AuditRetention, cfg.AuditComposeProjects)
 	}
+	if cfg.PipelineRetention != 400*24*time.Hour {
+		t.Errorf("pipeline retention default: %v", cfg.PipelineRetention)
+	}
 }
 
 func TestDevModeDefaults(t *testing.T) {
@@ -167,8 +170,10 @@ func TestInvalidSettings(t *testing.T) {
 		"proxy not an IP":             prodEnv(map[string]string{"TRUSTED_PROXIES": "traefik"}),
 		"proxy bad prefix":            prodEnv(map[string]string{"TRUSTED_PROXIES": "10.0.1.0/33"}),
 		"bad COOKIE_SECURE":           prodEnv(map[string]string{"COOKIE_SECURE": "maybe"}),
+		"bad LOG_REQUESTS":            prodEnv(map[string]string{"LOG_REQUESTS": "verbose"}),
 		"bad idle timeout":            prodEnv(map[string]string{"SESSION_IDLE_TIMEOUT": "-5m"}),
 		"bad retention":               prodEnv(map[string]string{"AUDIT_RETENTION_DAYS": "0"}),
+		"bad pipeline retention":      prodEnv(map[string]string{"PIPELINE_RETENTION_DAYS": "a year"}),
 		"relative disk path":          prodEnv(map[string]string{"METRICS_DISK_PATHS": "/,data"}),
 		"relative PUBLIC_URL":         prodEnv(map[string]string{"PUBLIC_URL": "portal.example.com"}),
 		"legacy single-provider vars": prodEnv(map[string]string{"OIDC_ISSUER_URL": "https://idp.example"}),

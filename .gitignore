@@ -2,6 +2,7 @@
 node_modules/
 .astro/
 portal/ui/dist/
+portal/ui/dist-demo/
 
 # Compiled Go binaries
 portal/portal
@@ -24,9 +25,12 @@ tools/vscode-bridge/out/
 # Playwright output
 portal/ui/test-results/
 portal/ui/playwright-report/
+portal/ui/e2e-logs/
 
 # Claude Code personal settings
 .claude/settings.local.json
 
 # Development OpenBao: unseal key, root token, portal token (infra/openbao/cmd/baosetup)
 infra/openbao/secrets/
+# Secrets engine plugin binaries, downloaded and verified by baosetup -cloud-engines
+infra/openbao/plugins/
