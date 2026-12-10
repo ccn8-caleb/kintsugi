@@ -1,0 +1,117 @@
+# Prepares a release on the pull request from development into master, as
+# build-helpers and infra-nexus do (decision 003). The version and changelog entries aren't written by
+# hand: every pull request into development adds a change file to changes/,
+# and this workflow turns them into the next version (VERSION) and its
+# CHANGELOG.md entry with bh changelog release, commits that to development
+# (which updates this pull request), and checks the result. Merging the pull
+# request releases it: check.yml runs the version gate and tags it.
+#
+# The entry's title is the pull request's title (without a leading
+# "Release:"), and its summary the first paragraph of the description. A
+# "minor" label bumps the minor version, for a milestone; a "maintenance"
+# label releases with no change files (CI or upkeep only). Change files that
+# reach development while the pull request is open join the same entry on
+# the next run, and each run that writes or grows the entry comments on the
+# pull request with it.
+name: Prepare release
+
+on:
+  pull_request:
+    branches: ["master"]
+    types: [opened, reopened, synchronize, labeled, ready_for_review]
+
+permissions:
+  contents: read
+
+env:
+  BH_VERSION: v0.2.0
+
+# One preparation at a time, so two runs never push competing commits.
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.head_ref == 'development' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      # Pushes the release commit to development.
+      contents: write
+      # Comments on the release pull request with what was prepared.
+      pull-requests: write
+    steps:
+      - name: Checkout development
+        uses: actions/checkout@v7
+        with:
+          ref: development
+          fetch-depth: 0 # tags, to tell released versions from unreleased ones
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      - name: Write the version and changelog entry
+        id: release
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          MINOR: ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}
+          MAINTENANCE: ${{ contains(github.event.pull_request.labels.*.name, 'maintenance') }}
+        run: |
+          summary=$(printf '%s\n' "$BODY" | tr -d '\r' | awk 'NF { p = 1 } p && !NF { exit } p')
+          args=(--version-file VERSION --title "$TITLE")
+          if [ -n "$summary" ]; then args+=(--summary "$summary"); fi
+          if [ "$MINOR" = true ]; then args+=(--minor); fi
+          if [ "$MAINTENANCE" = true ]; then args+=(--allow-empty); fi
+          before=$(cat VERSION)
+          had_entry=false
+          if grep -q "^## \[$before\]" CHANGELOG.md; then had_entry=true; fi
+          files=$(find changes -maxdepth 1 -name '*.md' ! -iname README.md | sort)
+          version=$(bh changelog release "${args[@]}")
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Release $version is already prepared."
+            exit 0
+          fi
+          # The comment for the pull request: what this run did, and the entry.
+          {
+            if [ "$before" != "$version" ] || [ "$had_entry" = false ]; then
+              echo "**Prepared release $version.** The entry below is now on \`development\`."
+            else
+              echo "**Release $version grew.** Change files merged into \`development\` after it was prepared joined its entry, so this release now ships more than when it was last reviewed."
+            fi
+            echo
+            if [ -n "$files" ]; then
+              echo "Change files taken: $(printf '%s\n' "$files" | sed 's/.*/`&`/' | paste -sd ' ' | sed 's/ /, /g')."
+            else
+              echo "No change files: a maintenance release."
+            fi
+            echo
+            awk -v v="$version" '$0 ~ "^## \\[" v "\\]" { p = 1; print; next } p && /^## \[/ { exit } p' CHANGELOG.md
+          } > "$RUNNER_TEMP/release-comment.md"
+          echo "comment=$RUNNER_TEMP/release-comment.md" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Release $version" -m "Version and changelog entry from the change files, by the Prepare release workflow."
+          git push origin HEAD:development
+          cat "$RUNNER_TEMP/release-comment.md" >> "$GITHUB_STEP_SUMMARY"
+      # Posted before the checks, so the reviewer sees what changed even if
+      # they fail. A new comment each time, so each change notifies.
+      - name: Comment on the pull request
+        if: steps.release.outputs.comment != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          bh github comment --pr ${{ github.event.pull_request.number }}
+          --repo ${{ github.repository }} --body-file "${{ steps.release.outputs.comment }}"
+      # A push made with this workflow's token starts no other workflows, so
+      # the release commit is checked here. It changes only VERSION,
+      # CHANGELOG.md and changes/, so these are the checks it can break; the
+      # full checks and the gate run again on the push to master, before the
+      # tag.
+      - name: Check the change files and changelog
+        run: bh changelog check
+      - name: Check the version is a new release
+        run: bh changelog tag --check --version-file VERSION

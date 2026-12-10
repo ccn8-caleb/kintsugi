@@ -8,6 +8,8 @@
 
 **Status:** early development. The operator portal works today; the Terraform and GitOps layers are planned. See [Project status](#project-status).
 
+**Version:** see [`VERSION`](./VERSION); what each release changed is in [`CHANGELOG.md`](./CHANGELOG.md).
+
 ---
 
 # What is Kintsugi?
