@@ -28,6 +28,8 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
 
 ## Decisions waiting on you
 
+- [ ] **Cloud hosting:** accept or change decision record `docs/decisions/001-host-the-portal-on-gcp-cloud-run-with-postgres-on-a-free-vm.md` (Draft), then answer the open questions in `docs/design/cloud-hosting-security.md` §7 (region, VM egress, emergency audit notes). The demo no longer depends on it (decision 002).
+- [ ] **Delivery data and public demo:** answer the open questions in `docs/design/delivery-data-and-public-demo.md` §8. Before the demo (phase 2): make the repository public, which also settles where it's hosted (GitHub Pages).
 - [ ] **Docker access outside local development:** put a read-only socket proxy in front of Docker (see `portal/README.md`, *Containers*).
 - [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security).
 - [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
@@ -49,6 +51,31 @@ Done 2026-11-23: CI passes on GitHub (all six jobs, including `monitoring` and t
 - Kubernetes label check: also check pod template labels of workloads (`spec.template.metadata.labels`).
 - Real fleet alignment: a cluster integration (e.g. read Flux `Kustomization` status with `kubectl`) that uploads snapshots via `/api/v1/cli/report`.
 - Policy rules editor in the portal (rules are only editable in the database today).
+
+## Cloud hosting progress
+
+See `docs/design/cloud-hosting-security.md` §6. Waiting on decision record 001. Phase 1 is worth doing anyway, cloud or not: it fixes the unencrypted TOTP secrets and the in-memory rate limits.
+
+| Phase | Status |
+|---|---|
+| 1. Portal changes: TOTP secrets encrypted at rest; `migrate` / `maintenance` subcommands; `MIGRATE_DATABASE_URL`, `DB_MIGRATE_ON_START`, `DB_MAX_CONNS`; rate limiters in Postgres; Docker and host features off when not configured | not started |
+| 2. Database roles: bootstrap SQL, `pg_hba.conf`, grants migration, append-only `audit_logs`, tests for the grants | not started |
+| 3. Infrastructure: Terraform for GCP (VPC, firewall, e2-micro Postgres, Secret Manager, Cloud Run service and jobs, Scheduler, backups, budget alert) | not started |
+| 4. Jobs: `jobs` table, `worker` subcommand, `/api/v1/jobs/{id}` | not started |
+
+## Delivery data and public demo progress
+
+See `docs/design/delivery-data-and-public-demo.md` §7. The demo is a static site with synthetic data and public infra-nexus scans (decision 002, 2026-12-10).
+
+| Phase | Status |
+|---|---|
+| 1. Pipelines: `bh run` report upload, `pipeline_records`, *Pipelines* page | not started (waits for a bh release with `bh run`) |
+| 2. Demo: recorded API responses, demo layer in the UI, scanner fixes for infra-nexus, Pages workflow | not started |
+| 3. Clusters from Flux (`kintsugi-audit fleet`), sample data removed | not started |
+| 4. infra-nexus module catalog and pin drift | not started |
+| 5. Template engine and policy check in the browser (WebAssembly) | not started |
+| 6. Delivery metrics from bh deploy records | not started (waits for bh) |
+| 7. Template blocks generated from infra-nexus modules | not started |
 
 ## Template builder progress
 
