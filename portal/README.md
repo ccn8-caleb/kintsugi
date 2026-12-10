@@ -74,9 +74,9 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 |---|---|
 | `cmd/server` | Entry point: loads config, connects to the database, starts the server |
 | `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal; `upload-bh-report` uploads `bh run` reports |
-| `cmd/kintsugi-demo` | Builds the public demo's recorded API responses (see *Public demo build*) |
+| `cmd/kintsugi-demo` | Builds the public demo's recorded API responses, and checks a built demo site (see *Public demo build*) |
 | `internal/pipeline` | Parses and checks `bh run` reports (schema 1) |
-| `internal/demo` | The demo's synthetic organisation (seeded through the API), its findings example repository, seeded containers and host metrics, and the recorder |
+| `internal/demo` | The demo's synthetic organisation (seeded through the API), its findings example repository, seeded containers and host metrics, the recorder and the site check |
 | `internal/config` | All settings, read once at startup (`config.go`, `oidc.go`) |
 | `internal/server` | HTTP server (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
 | `internal/server/routes.go` | Every API route in one table: pattern, who may call it, handler, and what the public demo does with it |
@@ -88,7 +88,7 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 | `internal/docker` | Reads containers labelled `kintsugi.watch=true` from the Docker socket |
 | `ui/src/pages` | One Astro page per route; `layouts/ControlTowerLayout.astro` is the shared frame |
 | `ui/src/scripts` | Per-page behaviour (`<page>.ts`) |
-| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode`; template builder: `catalog` (API client), `editor` (Monaco), `params` (forms and schema editor), `preview` |
+| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode`; template builder: `catalog` (API client), `editor` (Monaco), `params` (forms and schema editor), `preview`; public demo: `demo` (installs it in the page), `demo-api` (answers the API from the recordings) |
 | `ui/e2e` | Playwright browser tests |
 | `internal/templates` | Template engine (render + merge) and the starter blocks (`starter/`) |
 
@@ -174,23 +174,37 @@ Read access to the Docker socket is effectively root on that host. When the port
 
 ## Public demo build
 
-The public demo (`kintsugi-demo.concatn8.com`, [design](../docs/design/delivery-data-and-public-demo.md) §5) is the normal UI with recorded API responses and no server. `cmd/kintsugi-demo` makes the recordings:
+The public demo (`kintsugi-demo.concatn8.com`, [design](../docs/design/delivery-data-and-public-demo.md) §5) is the normal UI with recorded API responses and no server. To build and try it locally:
 
 ```sh
 git clone https://github.com/ccn8-caleb/infra-nexus ../../infra-nexus   # the public scan
+npm --prefix ui run build:demo                                          # the UI with the demo layer, into ui/dist-demo
 DEMO_BUILD_DATABASE_URL="postgres://kintsugi:$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)@localhost:5432/postgres?sslmode=disable" \
-  go run ./cmd/kintsugi-demo -infra-nexus ../../infra-nexus -out ui/dist/demo-api
+  go run ./cmd/kintsugi-demo -infra-nexus ../../infra-nexus -out ui/dist-demo/demo-api
+go run ./cmd/kintsugi-demo -check ui/dist-demo                          # nothing real-looking
+npm --prefix ui run test:e2e-demo                                       # browser tests; serves ui/dist-demo on :9595
 ```
 
-What it does:
+`node ui/e2e-demo/serve.mjs ui/dist-demo 9595` serves it on its own, the way GitHub Pages does.
+
+### Recording (`cmd/kintsugi-demo`)
 
 1. **Creates its own database.** It creates `kintsugi_demo_build_<random>` on the server in `DEMO_BUILD_DATABASE_URL`, runs the migrations and drops the database at the end. It refuses to go on if that database already holds tables, so it can't record a real one. `DEMO_BUILD_DATABASE_URL` only needs to be a server it may create databases on; it's a build setting, not a portal one, so it isn't in `.env.example`.
 2. **Starts the real server in process**, with seeded containers, stats, host metrics and secret-store metadata (`internal/demo/sources.go`; `server.UseSources`). Grafana and SSO are left unset.
 3. **Seeds an invented shop through the API** (`internal/demo/seed.go`), signed in as its admin, operator and viewer: environments, hosting cost, an invitation, a disabled user, an access token, policy scans, 60 pipeline runs, templates at each review stage, a policy change in review. The audit log is what those calls write; afterwards its timestamps are spread over three weeks. People are at `example.com`, `example.net` and `example.org`.
 4. **Scans with the real scanner:** the findings example (`internal/demo/example.go`, written to a temporary directory with this repository's `.kintsugi/policies`), which has one of each kind of finding on purpose, and the infra-nexus checkout.
-5. **Records every GET route whose demo mode is `record`** (`internal/server/routes.go`) as each role, with the query strings and IDs the pages request. It writes `<out>/<role>/index.json`, which maps each request to a file, and `<out>/manifest.json` with the build date, the infra-nexus commit and every route's demo mode. Requests are keyed by `demo.Key`: the path, then the query parameters sorted. The build fails if a `record` route got no successful response for any role.
+5. **Records every GET route whose demo mode is `record`** (`internal/server/routes.go`) as each role, with the query strings and IDs the pages request. It writes `<out>/<role>/index.json`, which maps each request to a file, and `<out>/manifest.json` with the build date, Kintsugi's `VERSION`, the infra-nexus commit, and every route's demo mode and access. Requests are keyed by `demo.Key`: the path, then the query parameters sorted. The build fails if a `record` route got no successful response for any role.
+6. **Records what the demo computes from a recording:** each role's pool of every summary card (for *Customize* on the Overview), and in `<out>/computed.json` each template's preview with its example values and each policy rule's dry-run, as the pages first send them.
 
-The build makes no outgoing connections. Anything but loopback is refused before a name is looked up, and an attempt fails the build, so a recording can't depend on, or reveal, where it was built. CI runs the build on every pull request (the `demo` job) and keeps the recordings as an artifact for a week.
+The build makes no outgoing connections. Anything but loopback is refused before a name is looked up, and an attempt fails the build, so a recording can't depend on, or reveal, where it was built.
+
+### In the browser (`ui/src/lib/demo.ts`, `demo-api.ts`)
+
+Built with `PUBLIC_KINTSUGI_DEMO=true`, every page loads the demo layer before its own scripts. It answers `/api/v1/*` from the recordings, as the role picked in the demo banner (admin at first). Template and block drafts with their review steps, dashboard cards and the container view are kept in the tab (`sessionStorage`), with matching audit log entries; *Undo my changes* forgets them. Users, tokens, settings, scans and policy changes answer *Not available in the demo*. A preview or dry-run with input the demo has no recording for says it runs on the server in a full install. The sign-in pages go to the Overview, and VSCode and Grafana links say what they'd do. A normal build doesn't contain the layer.
+
+### Checks and publishing
+
+The CI `demo` job does all of the above on every pull request: the build, `-check` (every email at an example domain, every IP address in a documentation or private range, every URL host on a short list, in the recordings and the HTML; the scripts are this repository's code and aren't searched), and the browser tests in `ui/e2e-demo/` (every page as every role with no request missing from the recordings, plus the kept, refused and computed requests). On master, `deploy-demo` publishes the site to GitHub Pages once the release is tagged. Running CI on master by hand (*Run workflow*) rebuilds it, so its dates are current again.
 
 ## Dashboard cards
 

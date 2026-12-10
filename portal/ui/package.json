@@ -7,7 +7,9 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "build:demo": "astro check && PUBLIC_KINTSUGI_DEMO=true astro build --outDir dist-demo",
+    "test:e2e-demo": "playwright test -c playwright.demo.config.ts"
   },
   "dependencies": {
     "astro": "^7.4.0",

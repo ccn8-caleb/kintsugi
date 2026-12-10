@@ -3,7 +3,8 @@
 // infra-nexus with the real scanner, and records every API response the
 // demo's pages read, for each role. See docs/design/delivery-data-and-public-demo.md §5.
 //
-//	DEMO_BUILD_DATABASE_URL=postgres://… go run ./cmd/kintsugi-demo -infra-nexus ../../infra-nexus -out ui/dist/demo-api
+//	DEMO_BUILD_DATABASE_URL=postgres://… go run ./cmd/kintsugi-demo -infra-nexus ../../infra-nexus -out ui/dist-demo/demo-api
+//	go run ./cmd/kintsugi-demo -check ui/dist-demo
 //
 // DEMO_BUILD_DATABASE_URL is a Postgres server it may create databases on;
 // the database it names is used only to create and drop
@@ -50,11 +51,24 @@ func main() {
 }
 
 func run() error {
-	out := flag.String("out", "ui/dist/demo-api", "where to write the recordings")
+	out := flag.String("out", "ui/dist-demo/demo-api", "where to write the recordings (inside the demo UI build)")
 	infraNexus := flag.String("infra-nexus", "", "a checkout of infra-nexus to scan (required)")
 	infraNexusRef := flag.String("infra-nexus-ref", "", "what the checkout is, e.g. v0.1.3 (default: git describe)")
-	kintsugiRoot := flag.String("kintsugi-root", "..", "this repository's root, for its policy rules")
+	kintsugiRoot := flag.String("kintsugi-root", "..", "this repository's root, for its policy rules and VERSION")
+	check := flag.String("check", "", "only check a built demo site (the UI build with the recordings) for anything that looks real, and exit")
 	flag.Parse()
+
+	if *check != "" {
+		problems, err := demo.CheckSite(*check)
+		if err != nil {
+			return err
+		}
+		if len(problems) > 0 {
+			return fmt.Errorf("%s has %d thing(s) that look real:\n  %s", *check, len(problems), strings.Join(problems, "\n  "))
+		}
+		fmt.Printf("%s: no real-looking emails, addresses or hosts\n", *check)
+		return nil
+	}
 
 	adminURL := os.Getenv("DEMO_BUILD_DATABASE_URL")
 	if adminURL == "" {
@@ -154,10 +168,18 @@ func run() error {
 	if err := os.RemoveAll(*out); err != nil {
 		return err
 	}
+	version, err := os.ReadFile(filepath.Join(*kintsugiRoot, "VERSION"))
+	if err != nil {
+		return err
+	}
 	manifest, err := demo.Record(clients, srv.DemoRoutes(), *out, demo.Manifest{
-		Built: now, InfraNexus: &demo.InfraNexusInfo{Ref: ref, Commit: commit},
+		Built: now, Version: strings.TrimSpace(string(version)),
+		InfraNexus: &demo.InfraNexusInfo{Ref: ref, Commit: commit},
 	})
 	if err != nil {
+		return err
+	}
+	if err := demo.RecordComputed(clients["admin"], *out); err != nil {
 		return err
 	}
 	if tried := attempts(); len(tried) > 0 {
