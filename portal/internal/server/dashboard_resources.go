@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
-	"github.com/ccn8-caleb/kintsugi/portal/internal/hostmetrics"
 )
 
 // statsInterval is how often per-container resource stats are sampled.
@@ -27,7 +26,7 @@ func (c *cardSources) resourceCard(id string, card *Card) bool {
 	case "host_storage":
 		c.hostStorageCard(card)
 	case "host_memory":
-		mem, err := hostmetrics.ReadMemory(c.s.cfg.HostProcPath)
+		mem, err := c.s.host.Memory()
 		if err != nil {
 			c.s.logger.Warn("host memory unavailable", "error", err)
 			card.Value, card.Detail, card.Tone = "—", "Not available on this host", "neutral"
@@ -37,7 +36,7 @@ func (c *cardSources) resourceCard(id string, card *Card) bool {
 		card.Detail = fmt.Sprintf("%s of %s used", humanBytes(mem.UsedBytes), humanBytes(mem.TotalBytes))
 		card.Tone = percentTone(mem.UsedPercent, memoryWarn, memoryFail)
 	case "host_load":
-		load, err := hostmetrics.ReadLoad(c.s.cfg.HostProcPath)
+		load, err := c.s.host.Load()
 		if err != nil {
 			c.s.logger.Warn("host load unavailable", "error", err)
 			card.Value, card.Detail, card.Tone = "—", "Not available on this host", "neutral"
@@ -152,7 +151,7 @@ func (c *cardSources) containerStatsCard(id string, card *Card) {
 }
 
 func (c *cardSources) hostStorageCard(card *Card) {
-	disks, errs := hostmetrics.Disks(c.s.cfg.MetricsDiskPaths)
+	disks, errs := c.s.host.Disks()
 	for _, err := range errs {
 		c.s.logger.Warn("disk usage unavailable", "error", err)
 	}

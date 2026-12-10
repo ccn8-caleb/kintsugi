@@ -64,6 +64,8 @@ npm --prefix ui run test:e2e
 
 In CI (`CI` set), the browser tests also log every request the portal receives (`LOG_REQUESTS=true`), with the portal's output in `ui/e2e-logs/server.log`. When a test fails, the e2e job prints the end of that log and uploads the file with the Playwright results. A request with a "request started" line and no "request finished" line got stuck in the portal; one with neither never reached it. Run `CI=1 npm --prefix ui run test:e2e` to get the same log locally.
 
+A new API route goes into the table in `internal/server/routes.go` with an access rule (public, session, viewer, operator, admin or CLI) and a demo mode. The router applies the access rule. Tests call every route as each caller it must turn away. `internal/server/testdata/routes.txt` lists every route's access rule and demo mode, so a change to who may call what shows in the diff. After a deliberate change, rewrite it with `go test ./internal/server -run TestRouteTableSnapshot -update-routes`. A new public route must also be added to `publicRoutes` in `routes_test.go`.
+
 Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The tests refuse to run against a database whose name doesn't contain `test`. The OIDC tests run against an in-process mock identity provider.
 
 ## Layout
@@ -74,7 +76,9 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 | `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal; `upload-bh-report` uploads `bh run` reports |
 | `internal/pipeline` | Parses and checks `bh run` reports (schema 1) |
 | `internal/config` | All settings, read once at startup (`config.go`, `oidc.go`) |
-| `internal/server` | HTTP routes (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
+| `internal/server` | HTTP server (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
+| `internal/server/routes.go` | Every API route in one table: pattern, who may call it, handler, and what the public demo does with it |
+| `internal/server/sources.go` | Interfaces the server reads containers and host metrics through (Docker and `/proc` in a real install, seeded data in the demo) |
 | `internal/server/demo.go` | **Placeholder data** shown with a *Sample data* badge in the UI |
 | `internal/db` | PostgreSQL access; `migrations/` are applied automatically at startup |
 | `internal/auth` | TOTP and token helpers |

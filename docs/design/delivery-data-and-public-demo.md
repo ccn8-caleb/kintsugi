@@ -178,7 +178,7 @@ build (CI, on push to master)                              static hosting
 
 1. **Refuses any database it didn't create.** It creates `kintsugi_demo_build_<random>` on the Postgres given in `DEMO_BUILD_DATABASE_URL`, and stops if that database has any tables before migrating. This is the guard against recording a real database. In CI the Postgres is a service container that exists only for the job.
 2. Runs the migrations and the seed, then the infra-nexus scan.
-3. **Starts the real server in process** (`httptest`). Docker and host metrics are read through new small interfaces (today `Server.docker` is a concrete `*docker.Client`), with seeded implementations for the demo. The secret store is already an interface (`internal/secrets.Store`). No outgoing requests: SSO off, no secret store, no Docker socket.
+3. **Starts the real server in process** (`httptest`). Docker and host metrics are read through small interfaces (`internal/server/sources.go`: `ContainerSource`, `StatsSource`, `HostSource`), and the build swaps in seeded implementations with `Server.UseSources`. The secret store is already an interface (`internal/secrets.Store`). No outgoing requests: SSO off, no secret store, no Docker socket.
 4. **Records every GET route once per role** (viewer, operator, admin), signed in through a session created in the database. It writes `ui/dist/demo-api/<role>/<path>.json` (query strings become part of the name).
 5. **Records POST responses for the inputs the demo offers:**
    - template preview for each published template with its stored example values;
@@ -195,7 +195,7 @@ build (CI, on push to master)                              static hosting
 - **GET:** answers from the current role's recorded file. A miss returns a 404 and logs it to the console; CI keeps misses from shipping (§5.6).
 - **Signing in:** none. The login and invite pages redirect to the Overview, and a **banner** on every page says *Demo: synthetic data and public scans of infra-nexus vX.Y.Z. Changes stay in this tab.* The banner has a **role switcher** (viewer / operator / admin), so a visitor can see what each role can do.
 - **Writes the demo keeps:** dashboard cards, container view, theme, and template and block drafts with their review steps (submit, request changes, publish). They're held in `sessionStorage` and gone when the tab closes. Each one also appends a matching entry to the visitor's audit log view, so the audit trail behaves as it does in the real portal.
-- **Writes the demo refuses:** users and invites, tokens, SSO, settings, audit runs, landing policy changes, generations. Each returns a 403 with *Not available in the demo*, which the UI shows through its existing error path.
+- **Writes the demo refuses:** users and invites, tokens, SSO, settings, audit runs, policy changes (drafting through landing; the dry-run and check still answer), generations. Each returns a 403 with *Not available in the demo*, which the UI shows through its existing error path.
 - **Computed from the visitor's own input** (a template preview with new values, a block render, a dry-run of an edited rule): answered from a recording when the request matches one, otherwise *This runs on the server in a full install*. Running the template engine and policy check in the browser (Go compiled to WebAssembly) is phase 5.
 - **Links out of the demo** (*Open in VSCode*, *Run in VSCode*, Grafana) are shown disabled, with a note saying what they do in a full install.
 
@@ -205,7 +205,7 @@ GitHub Pages from this repository, as for concatn8.com and reibun: build in one 
 
 ### 5.6 Checks (CI, on every pull request)
 
-- **Every GET route has a recording.** The routes move from inline `mux.HandleFunc` calls in `server.go` into a table that the router and a test both read. The test fails when a GET route has no recording and isn't on an explicit `notInDemo` list.
+- **Every GET route has a recording.** The routes are one table (`internal/server/routes.go`) that the router and the tests read. Each route has a demo mode: `record` (a GET recorded per role), `keep` (a write kept in the tab), `computed` (recorded for the inputs the demo offers), `refuse` or `absent` (sign-in, the CLI, the VSCode extension, downloads). The recorder fails when a `record` route has no recording, and `demo.ts` reads the modes from the manifest, so they're defined once. `testdata/routes.txt` lists every route's access rule and mode for review.
 - **The demo builds:** `kintsugi-demo` runs against a service-container Postgres, and an API change that breaks a recording fails the pull request, not the deploy.
 - **Nothing real-looking ships.** The built site is searched for patterns, not a list of real values (which would itself publish them): every email is at `example.com`, `example.net` or `example.org`; every IP address is in the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`); every hostname is `example.*`, `github.com` or the demo's own. Any other match fails the build.
 - **Playwright smoke test on the demo build:** every page loads in each role with no 404 from the demo layer. It reuses `e2e/`.
