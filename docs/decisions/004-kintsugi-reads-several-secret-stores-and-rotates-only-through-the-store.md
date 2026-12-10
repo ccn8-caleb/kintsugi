@@ -1,8 +1,8 @@
-# 004 Kintsugi reads several secret stores at once, and rotates only through the store's own mechanism
+# 004 Kintsugi reads several secret stores at once, and rotates only through the store's own mechanism, with a second approver
 
 ## Status
 
-Draft (2026-12-10). Extends the decisions in [`secrets-inventory.md`](../design/secrets-inventory.md) (2026-11-24): one store per portal, metadata only, no rotation in the portal. If decided, it replaces the first and narrows the third. Design: [`secrets-inventory.md` §5](../design/secrets-inventory.md#5-several-locations-planned-decision-004).
+Decided (2026-12-10): option C, amended by the owner (see *Decision*). Extends the decisions in [`secrets-inventory.md`](../design/secrets-inventory.md) (2026-11-24): one store per portal, metadata only, no rotation in the portal. It replaces the first and narrows the third. The file name keeps the title it was drafted under. Design: [`secrets-inventory.md` §5](../design/secrets-inventory.md#5-several-locations-planned-decision-004).
 
 ## Context
 
@@ -49,29 +49,59 @@ How each store fits B and C **[guess: each checked against provider docs before 
 
 ## Decision
 
-**Proposed: option C.** It's the only option that gives a real "rotate" button without Kintsugi holding values or broad write access. A store that can't rotate on its own keeps B's command. Not final until the owner decides; the questions below are the owner's.
+**Option C, amended by the owner.** It's the only option that gives a real "rotate" button without Kintsugi holding values or broad write access. A store that can't rotate on its own keeps B's command.
 
-- **Locations.** The portal reads a list of named locations, each a store type, where it is (region, vault, address), a prefix and how to get credentials. `SECRETS_BACKEND` keeps working as a single location, so existing setups don't change.
-- **Credentials** are never in the location list. Each location names a source: the provider's standard chain (AWS profile or role, Azure workload identity or `DefaultAzureCredential`, GCP application default credentials), an OpenBao token file, or short-lived cloud credentials issued by OpenBao's AWS and Azure engines, with Kintsugi set up as a `baosetup -consumer`.
+- **Locations.** The portal reads a list of named locations, each a store type, where it is (region, vault, address), a prefix and how to get credentials. Admins manage them in *Settings*. A deployment can also list them in a file, kept in Git; those show in *Settings* read-only. `SECRETS_BACKEND` keeps working as a single location, so existing setups don't change.
+- **Order is each user's.** The Configs & Secrets page lists the locations at the top, in the order each user chooses. The order is kept per user, as dashboard cards are. Locations start in the order an admin set.
+- **Credentials, either way.** Each location uses one of these:
+  - **The provider's own identity** where the portal runs: an AWS role or profile, Azure workload or managed identity, GCP application default credentials.
+  - **Short-lived cloud credentials from OpenBao's AWS and Azure engines**, with Kintsugi set up as a `baosetup -consumer`.
+  - **A credential an admin enters in *Settings*:** an access key, a client secret or a token.
+    - It's write-only: never shown again or sent to the browser.
+    - It's encrypted at rest with the same app-level encryption the cloud-hosting design plans for authenticator secrets.
+    - It isn't offered until that encryption exists.
+
+  *Settings* also shows, for each location, the least-privilege setup to create its reader identity: the IAM policy, the role assignment command, the OpenBao policy. Kintsugi doesn't create cloud identities itself, which would need admin rights in the cloud.
 - **Kubernetes Secrets aren't a location.** Kintsugi can't read them without being able to read values. It follows each `ExternalSecret` to the store it names instead, and, once the cluster integration exists, reads External Secrets Operator's sync status (the `ExternalSecret` objects, which hold no values).
-- **Rotation (C)** is per location, off by default, for the operator role, written to the audit log with the location, path and the store's request ID, and never with a value.
+- **Rotation (C)** is per location and off by default. It never carries a value.
+- **A second person approves each rotation by default.** An operator *requests* a rotation, and a different operator or admin *approves* it before Kintsugi starts it. The requester can't approve their own request. Admins can turn approval off in *Settings*, for teams of one; that change is confirmed and written to the audit log like the rotation itself.
+- **Both people confirm who they are, after a clear warning.** Whether or not approval is on, the requester sees a warning that rotation replaces the secret, and that services not set up to pick up the new value can fail. They confirm with a fresh authenticator code. The approver sees the same warning and confirms with their own code.
+  - **No authenticator:** an account without one confirms with its password.
+  - **SSO-only accounts** have no password in Kintsugi. They sign in again through their identity provider.
+- **Every step is written to the audit log:** request, approval or rejection, start, and the store's result. Each entry has the location, path and the store's request ID.
 
 ## Consequences
 
-- **Better:** one page shows every secret across stores, with real rotation dates where the store keeps them (Secrets Manager's last and next rotation, Key Vault's expiry). Secrets in other stores stop showing as *Missing in store*.
-- **Worse:** Kintsugi holds an identity in every store it reads, so it can see the names and dates of every secret on the platform. Names can be sensitive (they reveal what exists), so the read identities need the same care as the portal's other credentials. C gives the portal one write permission per location where it's turned on: a compromised portal could start rotations, which can break services whose rotation isn't set up well, but couldn't read or choose values.
-- **Next:** see the build order in the design (§5.7). Each new store is its own pull request, starting with checking its permission and API calls against the provider docs, and with a fake API in tests. Real-cloud checks are batched.
-- **Undo:** remove the extra locations. The rotation permission can be removed from a store without changing Kintsugi.
-
-**Questions for the owner:**
-
-1. Rotation: C (start the store's own rotation) or B (commands only)?
-2. Which stores, in which order? Proposed: several locations with today's stores first, then AWS Secrets Manager, Azure Key Vault and, if wanted, GCP Secret Manager.
-3. Should starting a rotation ask for a fresh authenticator code, as a second check?
-4. Credentials: the provider's own identity (workload identity, roles), or short-lived credentials from OpenBao's cloud engines?
+- **Better:**
+  - One page shows every secret across stores, with real rotation dates where the store keeps them: Secrets Manager's last and next rotation, Key Vault's expiry.
+  - Secrets in other stores stop showing as *Missing in store*.
+  - A rotation needs two people by default, so neither a single compromised account nor one person's mistake can start one.
+- **Worse:**
+  - Kintsugi holds an identity in every store it reads, so it can see the names and dates of every secret on the platform. Names can be sensitive (they reveal what exists), so the read identities need the same care as the portal's other credentials.
+  - Where rotation is turned on, the portal gets one write permission in that location. A compromised portal could start rotations, which can break services whose rotation isn't set up well, but it couldn't read or choose values.
+  - Credentials entered in *Settings* put long-lived keys in Kintsugi's database, encrypted. The provider's own identity, or OpenBao-issued credentials, avoid that and are recommended in *Settings*.
+- **Next:** the build order in the design (§5.7).
+  - Each new store is its own pull request. It starts by checking the store's permissions and API calls against the provider docs, and tests against a fake API. Real-cloud checks are batched.
+  - Credentials entered in *Settings* wait for app-level encryption (cloud-hosting design, phase 1).
+- **Undo:**
+  - Remove the extra locations.
+  - The rotation permission can be removed from a store without changing Kintsugi.
+  - Turning approval off is a setting.
 
 ## Input
 
 On 2026-12-10 the owner asked: "is it possible to track multiple configs and secret locations with Kintsugi? for example, giving a read-only and rotate feature similar to what it does for openbao for Azure Key Vault, AWS Secrets Manager, Kubernetes secrets, etc.?", then asked for a design update and this record.
+
+The draft asked four questions. The owner answered them the same day, before the record was merged:
+
+1. **Rotation:** "Option C, with the amendment that pushing a rotation from Kintsugi requires a secondary approver by default. You cannot push a rotation without someone else approving the rotation. This should be a setting that can be turned off for teams which may not have more than one person."
+2. **Store order:** "Stores can be listed in whichever order the user prefers. Currently the store is listed towards the top of the Configs & Secrets page. We can just add a function that allows us to edit the store order for a user's context." The question was about the order to *build* store types in. The owner answered about the order they're *shown* in, so the build order stays as proposed in the design (§5.7).
+3. **Confirmation:** "Yes, it should ask for a fresh authenticator code (or password if MFA is not enforced). It should also give a clear warning to the user regardless of whether secondary approval is necessary. When secondary approval is required, the approver must also enter their authenticator code (or password if MFA is not enforced)."
+4. **Credentials:** "Capability for either depending on how the Kintsugi portal has been setup. Perhaps giving an option to provision cloud credentials in the Admin settings."
+
+**[guess]** Three readings of those answers:
+- "Password if MFA is not enforced" doesn't cover SSO-only accounts, which have no password in Kintsugi. They sign in again through their identity provider instead.
+- "Provision cloud credentials in the Admin settings" is read as: choosing each location's credential source, entering a credential where one is needed, and showing the setup for its reader identity. It doesn't mean Kintsugi creating cloud identities.
+- Who may approve (an operator or admin other than the requester) wasn't specified.
 
 **[guess]** "Similar to what it does for openbao" is read as today's behaviour: metadata-only reads, and *Rotate* showing a command. Kintsugi doesn't rotate OpenBao secrets itself.

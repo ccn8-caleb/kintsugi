@@ -1,12 +1,12 @@
 # Configs & Secrets: real inventory (Phase 7)
 
-> **Status:** Built (Phase 7); several locations planned (§5, decision 004, Draft) · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §5](./portal-roadmap.md)
+> **Status:** Built (Phase 7); several locations decided, not built (§5, decision 004) · **Decided:** 2026-11-24 · **Related:** [`portal-roadmap.md` §5](./portal-roadmap.md)
 
 ## Decisions
 
 | Question | Decision |
 |---|---|
-| Secret store | **AWS SSM Parameter Store** first; **OpenBao** (open-source Vault fork, KV v2) as the alternative. The OpenBao backend also works against HashiCorp Vault's KV v2 API. One backend per portal, chosen by environment variables. Several at once is proposed in §5 (decision 004). |
+| Secret store | **AWS SSM Parameter Store** first; **OpenBao** (open-source Vault fork, KV v2) as the alternative. The OpenBao backend also works against HashiCorp Vault's KV v2 API. One backend per portal, chosen by environment variables. Several at once, with rotation through the store and a second approver: §5 (decision 004). |
 | What the portal reads | **Metadata only.** SSM: `DescribeParameters` (name, type, version, last modified, last modified by, description), never `GetParameter`. OpenBao: KV v2 `LIST` and `GET <mount>/metadata/...` (versions, created and updated times), never `<mount>/data/...`. The IAM policy / OpenBao policy can therefore deny value reads outright. |
 | Values on screen | Never for anything in the store. Config values are shown only where they are already in the repository in plain text (ConfigMap `data`, `.env.example` defaults, Compose `environment:` literals). |
 | Rotation in the portal | **Removed.** Today's *Rotate* only wrote an audit entry and discarded the value, which looked like rotation without being one. The portal stays write-free toward the store: each secret offers the CLI command to rotate it (`aws ssm put-parameter --overwrite …` / `bao kv put …`) in the command drawer, without the value. |
@@ -70,13 +70,16 @@ Settings → Integrations shows the backend, its reachability and how many entri
 
 ## 5. Several locations (planned, decision 004)
 
-> **Status:** Proposed in [decision 004](../decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md) (Draft, 2026-12-10). Nothing in this section is built. §1–4 describe what works today.
+> **Status:** Decided in [decision 004](../decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md) (2026-12-10). Nothing in this section is built. §1–4 describe what works today.
 
-Today the store layer is one backend. This section describes how it becomes several **locations**, each a store Kintsugi can list without reading values, and how rotation works for each.
+Today the store layer is one backend. This section describes how it becomes several **locations**, each a store Kintsugi can list without reading values. It also covers how each location gets its credentials, and how a rotation is requested, approved and started.
 
-### 5.1 Locations
+### 5.1 Locations and credentials
 
-A location is a name, a store type, where the store is, a prefix, and where its credentials come from. The list is in a file, because a list of structured entries doesn't fit environment variables. The file holds no secrets, so it can be committed with the deployment:
+A location is a name, a store type, where the store is, a prefix, and where its credentials come from. There are two ways to define them, and both can be used at once:
+
+- **In *Settings → Secret locations*** (admin). Each change is confirmed (§5.6) and written to the audit log. Locations are stored in the database (table `secret_locations`).
+- **In a file**, for deployments kept as code. Locations from the file show in *Settings* as read-only, marked *from file*. A name used in both is an error at start-up. The file holds no secrets, so it can be committed with the deployment:
 
 ```yaml
 # SECRETS_LOCATIONS_FILE, e.g. /etc/kintsugi/secret-locations.yaml
@@ -91,18 +94,44 @@ locations:
     type: aws-secretsmanager
     region: eu-west-1
     prefix: prod/
-    credentials: { awsProfile: kintsugi-reader }     # or roleArn, or the default chain
-    rotate: provider                                 # option C; omit for commands only
+    credentials: { awsRoleArn: "arn:aws:iam::111122223333:role/kintsugi-reader" }
+    rotate: provider                                 # §5.6; omit for commands only
   - name: azure-prod
     type: azure-keyvault
     vault: kv-prod-example
     credentials: { azure: default }                  # workload identity, managed identity, az login
 ```
 
-- **New settings:** `SECRETS_LOCATIONS_FILE` (path; empty means none), added to `portal/.env.example`.
-- **Existing settings keep working:** if `SECRETS_LOCATIONS_FILE` is empty, `SECRETS_BACKEND` and its settings make one location named after the backend. Setting both is an error at start-up, so it's never unclear which one applies.
-- **Validation at start-up:** names are unique; types are known; a credentials source is given where the type needs one. A location that fails to connect doesn't stop the portal: it shows as unreachable (§5.5).
-- **Credential sources:** the provider's standard chain, a named profile or role, a token file, or `openbao: <consumer>`: short-lived AWS or Azure credentials from OpenBao's cloud engines (`baosetup -consumer kintsugi`, see `infra/openbao/README.md`), renewed before they expire.
+- **New settings:** `SECRETS_LOCATIONS_FILE` (a path; empty means none). Add it to `portal/.env.example`.
+- **Existing settings keep working:** with no file and no locations in *Settings*, `SECRETS_BACKEND` and its settings make one location named after the backend. Setting `SECRETS_BACKEND` while other locations exist is an error at start-up, so it's never unclear which one applies.
+- **Checked when saved and at start-up:**
+  - names are unique;
+  - types are known;
+  - a credential source is given where the type needs one.
+
+  A location that fails to connect doesn't stop the portal: it shows as unreachable (§5.5).
+
+**Credential sources.** Each location picks one. Which ones are offered depends on how the portal is set up:
+
+| Source | What the admin gives | Notes |
+|---|---|---|
+| **The provider's own identity** (recommended) | Nothing, or an identifier: an AWS profile or role ARN to assume, an Azure client ID, a GCP service account to impersonate | Workload identity, managed identity, instance or task role, application default credentials. No key is stored anywhere. |
+| **OpenBao cloud engines** | The OpenBao location to use and the consumer name | Short-lived AWS or Azure credentials from `baosetup -consumer kintsugi` (`infra/openbao/README.md`), renewed before they expire. |
+| **Token file** | A path | For OpenBao, and for keys mounted by the platform (`/run/secrets/…`). |
+| **Entered credential** | An access key, client secret or token, pasted in *Settings* | See below. |
+
+An **entered credential** has these rules:
+- **Write-only:** once saved, it's never sent to the browser, logged or shown again. *Settings* shows only that it's set, when, and by whom.
+- **Encrypted at rest:** in the app, with AES-256-GCM and a key id stored next to each value. This is the encryption the cloud-hosting design (§5) plans for authenticator secrets, generalised to one app key. **Entered credentials aren't offered until that exists.**
+- **Its own age is a finding** (*Rotation due*, `SECRETS_MAX_AGE_DAYS`), so the key Kintsugi itself uses gets rotated too.
+
+**Setting up the reader identity.** For each location, *Settings* shows the least-privilege setup to create its identity, ready to copy:
+- the IAM policy JSON for Secrets Manager or SSM;
+- the `az role assignment create … --role "Key Vault Reader"` command;
+- the GCP role binding;
+- the OpenBao policy.
+
+With `rotate: provider` it adds the one rotation permission (§5.6). Kintsugi doesn't create cloud identities itself, which would need admin rights in the cloud.
 
 ### 5.2 Store types
 
@@ -141,30 +170,81 @@ As §2, plus, where the store keeps the dates:
 
 ### 5.5 API and UI
 
-- `GET /api/v1/secrets` (viewer) adds `location` to each store source and finding, and `locations[]` (name, type, where, reachable, entry count, last listed, warning) in place of today's single backend status.
-- The Configs & Secrets page gets a location column and filter. *Settings → Integrations* lists each location.
-- Each location is listed and cached on its own (60 seconds, as today). One failing location shows a warning, and the others still show.
+- **Inventory:** `GET /api/v1/secrets` (viewer) adds `location` to each store source and finding. In place of today's single backend status, it returns `locations[]`: name, type, where, reachable, entry count, last listed and any warning.
+- **Locations at the top of the page:** the Configs & Secrets page lists the locations at the top, where today's one store is, in **the user's own order**. *Reorder* (up and down, or drag, as the dashboard's *Customize*) saves it with `PUT /api/v1/me/secret-locations` (any signed-in user, their own order only). The order is stored per user, in the same way as dashboard cards. New locations go at the end, and a deleted location drops out. With no saved order, locations show in the admin's order.
+- **The inventory table** gets a location column and filter, and lists locations in the same order.
+- **Settings → Secret locations** (admin) manages locations and credentials (§5.1). *Settings → Integrations* lists each location's status.
+- **Caching:** each location is listed and cached on its own (60 seconds, as today). One failing location shows a warning, and the others still show.
 
 ### 5.6 Rotation
 
-- **Command (every location):** the drawer shows the CLI command for that store, without the value, as today:
-  - `aws secretsmanager put-secret-value --secret-id … --secret-string file:///dev/stdin`;
-  - `az keyvault secret set --vault-name … --name … --file /dev/stdin` **[guess: check that `--file` accepts `/dev/stdin`]**;
-  - `gcloud secrets versions add … --data-file=-`.
-- **Provider (`rotate: provider`, decision 004 option C):** a *Rotate now* button for entries the store can rotate itself (Secrets Manager with rotation configured, OpenBao database static roles).
-  - **Endpoint:** `POST /api/v1/secrets/rotate`, with `{location, path}` (operator). It sends no value and gets none back.
-  - **Location check:** it refuses a location without `rotate: provider`, or an entry the store says has no rotation set up.
-  - **Audit:** each call writes an audit entry with the location, path and the store's request ID.
-  - **Permission:** the location's identity needs only the rotate action (`secretsmanager:RotateSecret` on the prefix, plus whatever the provider requires to run the rotation function **[guess]**; OpenBao: `update` on `database/rotate-role/<prefix>*`).
-  - **Open question:** whether to ask for a fresh authenticator code first (decision 004, question 3).
+**Command (every location).** The drawer shows the CLI command for that store, without the value, as today:
+- `aws secretsmanager put-secret-value --secret-id … --secret-string file:///dev/stdin`;
+- `az keyvault secret set --vault-name … --name … --file /dev/stdin` **[guess: check that `--file` accepts `/dev/stdin`]**;
+- `gcloud secrets versions add … --data-file=-`.
+
+**Rotate now (locations with `rotate: provider`).** Kintsugi asks the store to rotate the secret itself: Secrets Manager with rotation configured, or OpenBao database static roles. No value is sent or received.
+
+**The flow.** With approval on (the default):
+
+```mermaid
+sequenceDiagram
+    actor R as Requester (operator)
+    actor A as Approver (another operator or admin)
+    participant K as Kintsugi
+    participant S as Store
+    R->>K: Rotate now → warning → confirm (fresh code)
+    K->>K: rotation request: pending (audit)
+    K-->>A: shown under Configs & Secrets → Rotation requests
+    A->>K: Approve → same warning → confirm (fresh code)
+    K->>S: start rotation (location's identity, no value)
+    S-->>K: request ID, result
+    K->>K: request: started → done / failed (audit)
+```
+
+- **Warning, always.** Before confirming, the requester sees what will happen, whether or not approval is on. The approver sees the same warning.
+  - It names the location, the secret and the store's rotation setup (function or role, last rotation).
+  - It says rotation replaces the secret, and that services not set up to pick up the new value can fail until they do.
+- **Confirming who you are.** Both people confirm each time with step-up:
+  - an account with an authenticator enters a fresh code;
+  - an account without one enters its password;
+  - an SSO-only account, which has no password in Kintsugi, signs in again through its identity provider and comes back to the action. **[guess: with `prompt=login`, which Authentik and Entra should support; check both]**
+
+  This is stricter than today's step-up for user administration, which lets an SSO-only user act within 10 minutes of signing in. A rotation always needs the fresh sign-in.
+- **Approval rules** (server-side, not only in the UI):
+  - The approver must be an operator or admin, and not the requester.
+  - Each secret can have only one open request.
+  - A request expires after 24 hours **[proposal]**.
+  - The approver can reject it, with a reason.
+  - The request is checked again when approved: is the location still set to `rotate: provider`, and does the store still say rotation is set up?
+- **Approval setting.** In *Settings → Secret locations* (admin), *Require a second approver for rotations* is on by default.
+  - Turning it off asks for the admin's step-up, is written to the audit log, and shows on the Configs & Secrets page ("Rotations need no second approver").
+  - With it off, the requester's confirmation starts the rotation at once.
+  - A deployment can pin it on with `SECRETS_ROTATION_APPROVAL=required`, so the setting can't be turned off from the portal. Add that variable to `portal/.env.example`.
+- **API:** rotation requests are stored in the `secret_rotation_requests` table, with status pending, approved, rejected, expired, started, done or failed.
+  - `POST /api/v1/secrets/rotations`, with `{location, path, confirm}` (operator). With approval on, it creates a request. With it off, it creates the request and starts the rotation.
+  - `GET /api/v1/secrets/rotations` (operator): open and recent requests.
+  - `POST /api/v1/secrets/rotations/{id}/approve`, with `{confirm}` (operator, not the requester).
+  - `POST /api/v1/secrets/rotations/{id}/reject`, with `{reason}` (operator).
+- **Audit:** every step is written to the audit log (requested, approved, rejected, expired, started, done, failed) with the location, path, both users and the store's request ID. Never a value.
+- **Permission** for the location's identity is only the rotate action:
+  - Secrets Manager: `secretsmanager:RotateSecret` on the prefix, plus whatever the provider requires to run the rotation function **[guess]**.
+  - OpenBao: `update` on `database/rotate-role/<prefix>*`.
 
 ### 5.7 Build order
 
 Each step is one pull request, with fake-API tests, `portal/.env.example`, `portal/README.md` and this section updated. Real-cloud checks are batched.
 
-1. **Locations:** `SECRETS_LOCATIONS_FILE`, today's two stores as locations, `location` in the API and UI, per-location status and caching, and `secretStoreRef` in the repository scan.
-2. **AWS Secrets Manager** (read, command).
-3. **Azure Key Vault** (read, command).
-4. **Rotate now** for Secrets Manager and OpenBao database static roles, if decision 004 settles on option C.
-5. **GCP Secret Manager**, if wanted.
-6. **External Secrets Operator sync status**, after the cluster integration (roadmap phase 3).
+1. **Locations:**
+   - `SECRETS_LOCATIONS_FILE`, with today's two stores as locations;
+   - `location` in the API and UI;
+   - per-location status and caching;
+   - each user's location order;
+   - `secretStoreRef` in the repository scan.
+2. **Settings → Secret locations:** add, edit and remove locations with the provider's own identity, OpenBao-issued credentials or a token file, plus the reader setup for each.
+3. **AWS Secrets Manager** (read, command).
+4. **Azure Key Vault** (read, command).
+5. **Rotate now:** requests, a second approver, step-up for both people (including the fresh SSO sign-in), the approval setting, for Secrets Manager and OpenBao database static roles.
+6. **Entered credentials,** once app-level encryption exists (cloud-hosting phase 1).
+7. **GCP Secret Manager**, if wanted.
+8. **External Secrets Operator sync status**, after the cluster integration (roadmap phase 3).
