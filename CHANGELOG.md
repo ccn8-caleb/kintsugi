@@ -21,7 +21,7 @@ The first versioned release of Kintsugi, with a public demo at kintsugi-demo.con
   dropped on the server in `DEMO_BUILD_DATABASE_URL`) with a synthetic organisation, seeded
   containers and host metrics, and real scans of infra-nexus, and writes every API response per
   role as files. It refuses a database that already has tables and any outgoing connection. See
-  "Public demo build" in `portal/README.md`. The demo site itself isn't published yet.
+  "Public demo build" in `portal/README.md`.
 - **`infra/openbao`: cloud secrets engines for other projects.** `baosetup -cloud-engines`
   downloads OpenBao's AWS and Azure secrets engine plugins at pinned, checksum-verified releases
   and mounts them. `-aws-root` and `-azure-root` read the engines' first credential from stdin and
