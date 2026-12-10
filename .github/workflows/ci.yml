@@ -1,11 +1,17 @@
 # Checks every push to master/development and every pull request:
 #   ui            – front-end unit tests, type-check (astro check) and build
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
+#   demo          – records the public demo's API responses (cmd/kintsugi-demo)
 #   monitoring    – Grafana dashboard generator (Go) tests, compose and Prometheus config checks
 #   openbao       – development OpenBao setup tool (Go) tests and compose check
 #   docker        – the production image builds (not pushed)
 #   vscode-bridge – the VSCode extension compiles and its unit tests pass
 #   e2e           – Playwright browser tests against the real portal
+#   changelog     – change files (changes/README.md); on master, the version gate
+#   tag           – on master, once every job passes, tags the release v<version>
+#
+# Every push to master is a release (decision 003): release.yml prepares the
+# version and changelog entry on the release pull request.
 name: CI
 
 on:
@@ -16,11 +22,42 @@ on:
 permissions:
   contents: read
 
+env:
+  BH_VERSION: v0.2.0
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the base branch, for the change-file check; tags, for the gate
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      # Every pull request into development adds a change file, which the
+      # release turns into the changelog entry. A "no changelog" label skips
+      # it, for changes nobody will notice; re-run the job after adding it.
+      - name: Check the change files
+        run: |
+          if [ "${{ github.base_ref }}" = development ] && [ "${{ contains(github.event.pull_request.labels.*.name, 'no changelog') }}" != true ]; then
+            bh changelog check --base "origin/${{ github.base_ref }}"
+          else
+            bh changelog check
+          fi
+      # Every push to master is a release, so it needs a version that hasn't
+      # been released yet. Fails before anything is tagged.
+      - name: Check the version is a new release
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: bh changelog tag --check "${{ github.sha }}" --version-file VERSION
+
   ui:
     runs-on: ubuntu-latest
     defaults:
@@ -262,3 +299,29 @@ jobs:
             portal/ui/test-results
             portal/ui/e2e-logs
           retention-days: 7
+
+  # Tags the release v<version> once every check passes on a push to master.
+  # Re-running is safe: an existing tag on this commit is left alone, and a
+  # tag is never moved.
+  tag:
+    needs: [changelog, ui, go, demo, monitoring, openbao, docker, vscode-bridge, e2e]
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    concurrency:
+      group: release-tag
+      cancel-in-progress: false
+    permissions:
+      contents: write # pushes the tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install bh
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@${{ env.BH_VERSION }}
+      - name: Tag the release
+        env:
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: bh changelog tag "$GITHUB_SHA" --version-file VERSION --name kintsugi

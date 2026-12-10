@@ -78,6 +78,8 @@ See `docs/design/delivery-data-and-public-demo.md` §7. The demo is a static sit
 | 6. Delivery metrics from bh deploy records | not started (waits for bh) |
 | 7. Template blocks generated from infra-nexus modules | not started |
 
+**Releases** (decision 003, 2026-12-10): the demo ships as the first release, 0.7.0. Before the first release pull request, add the `no changelog`, `minor` and `maintenance` labels to the repository (as on infra-nexus). Not done yet: show the version in the portal and the demo.
+
 ## Template builder progress
 
 See `docs/design/template-builder.md` §10 for the phases.
