@@ -152,6 +152,13 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/v1/cli/report", access: accessCLI, demo: demoAbsent, handler: s.handleCLIReport},
 		{pattern: "POST /api/v1/cli/pipeline-report", access: accessCLI, demo: demoAbsent, handler: s.handleCLIPipelineReport},
 
+		// GitHub repositories, pull requests and CI runs (decision 006). The
+		// demo has no GitHub data yet (design §11).
+		{pattern: "POST /api/v1/github/sync", access: accessOperator, demo: demoRefuse, handler: s.handleGitHubSync},
+		{pattern: "GET /api/v1/github/repositories", access: accessViewer, demo: demoAbsent, handler: s.handleListGitHubRepositories},
+		{pattern: "GET /api/v1/github/repositories/{owner}/{repo}", access: accessViewer, demo: demoAbsent, handler: s.handleGetGitHubRepository},
+		{pattern: "GET /api/v1/github/pull-requests", access: accessViewer, demo: demoAbsent, handler: s.handleListGitHubPullRequests},
+
 		// Pipelines (bh run reports)
 		{pattern: "GET /api/v1/pipelines", access: accessViewer, demo: demoRecord, handler: s.handleListPipelines},
 		{pattern: "GET /api/v1/pipelines/run", access: accessViewer, demo: demoRecord, handler: s.handleGetPipelineRun},

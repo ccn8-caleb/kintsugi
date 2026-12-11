@@ -25,6 +25,10 @@ PUT /api/v1/settings/hosting-cost                          admin                
 GET /api/v1/cli/policy-rules                               cli                    absent
 POST /api/v1/cli/report                                    cli                    absent
 POST /api/v1/cli/pipeline-report                           cli                    absent
+POST /api/v1/github/sync                                   operator               refuse
+GET /api/v1/github/repositories                            viewer                 absent
+GET /api/v1/github/repositories/{owner}/{repo}             viewer                 absent
+GET /api/v1/github/pull-requests                           viewer                 absent
 GET /api/v1/pipelines                                      viewer                 record
 GET /api/v1/pipelines/run                                  viewer                 record
 GET /api/v1/pipelines/steps                                viewer                 record

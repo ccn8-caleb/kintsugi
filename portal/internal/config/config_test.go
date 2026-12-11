@@ -14,6 +14,7 @@ var allVars = []string{
 	"KINTSUGI_DEV_MODE", "DEV_BYPASS_2FA", "PORT", "PUBLIC_URL", "DATABASE_URL",
 	"ADMIN_EMAIL", "ADMIN_PASSWORD", "ADMIN_TOTP_SECRET", "CLI_API_TOKEN",
 	"COOKIE_SECURE", "SESSION_IDLE_TIMEOUT", "AUDIT_COMPOSE_PROJECTS", "AUDIT_RETENTION_DAYS", "METRICS_DISK_PATHS", "HOST_PROC_PATH", "LISTEN_ADDR", "TRUSTED_PROXIES", "LOG_REQUESTS", "PIPELINE_RETENTION_DAYS",
+	"GITHUB_SOURCES_FILE", "GITHUB_SYNC_INTERVAL", "GITHUB_RETENTION_DAYS", "GITHUB_API_URL", "GITHUB_TOKEN_TEST",
 	"OIDC_ISSUER_URL", "OIDC_PROVIDERS", "GRAFANA_ROOT_URL", "GRAFANA_URL",
 	"SECRETS_BACKEND", "SECRETS_PREFIX", "SECRETS_MAX_AGE_DAYS", "SSM_ENDPOINT", "OPENBAO_ADDR", "OPENBAO_TOKEN", "OPENBAO_TOKEN_FILE", "OPENBAO_MOUNT", "OPENBAO_NAMESPACE",
 }
@@ -174,6 +175,10 @@ func TestInvalidSettings(t *testing.T) {
 		"bad idle timeout":            prodEnv(map[string]string{"SESSION_IDLE_TIMEOUT": "-5m"}),
 		"bad retention":               prodEnv(map[string]string{"AUDIT_RETENTION_DAYS": "0"}),
 		"bad pipeline retention":      prodEnv(map[string]string{"PIPELINE_RETENTION_DAYS": "a year"}),
+		"bad GitHub interval":         prodEnv(map[string]string{"GITHUB_SYNC_INTERVAL": "-1"}),
+		"bad GitHub retention":        prodEnv(map[string]string{"GITHUB_RETENTION_DAYS": "0"}),
+		"GitHub API over http":        prodEnv(map[string]string{"GITHUB_API_URL": "http://api.github.com"}),
+		"missing sources file":        prodEnv(map[string]string{"GITHUB_SOURCES_FILE": "/nonexistent/github-sources.json"}),
 		"relative disk path":          prodEnv(map[string]string{"METRICS_DISK_PATHS": "/,data"}),
 		"relative PUBLIC_URL":         prodEnv(map[string]string{"PUBLIC_URL": "portal.example.com"}),
 		"legacy single-provider vars": prodEnv(map[string]string{"OIDC_ISSUER_URL": "https://idp.example"}),
@@ -299,5 +304,35 @@ func TestGrafanaURLName(t *testing.T) {
 		if err != nil || cfg.GrafanaURL != c.want {
 			t.Errorf("%v: %q %v, want %q", c.vars, cfg.GrafanaURL, err, c.want)
 		}
+	}
+}
+
+func TestGitHubSettings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sources.json")
+	if err := os.WriteFile(path, []byte(`{"sources": [{"name": "public", "token_env": "GITHUB_TOKEN_TEST", "repositories": ["o/r"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setEnv(t, prodEnv(nil))
+	cfg, err := load(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.GitHubSources) != 0 || cfg.GitHubSyncInterval != 10*time.Minute || cfg.GitHubRetention != 365*24*time.Hour ||
+		cfg.GitHubAPIURL != "https://api.github.com" {
+		t.Fatalf("defaults: %+v %v %v %v", cfg.GitHubSources, cfg.GitHubSyncInterval, cfg.GitHubRetention, cfg.GitHubAPIURL)
+	}
+
+	setEnv(t, prodEnv(map[string]string{"GITHUB_SOURCES_FILE": path, "GITHUB_SYNC_INTERVAL": "0"}))
+	if _, err := load(t); err == nil || !strings.Contains(err.Error(), "GITHUB_TOKEN_TEST is not set") {
+		t.Fatalf("token unset: %v", err)
+	}
+	setEnv(t, prodEnv(map[string]string{"GITHUB_SOURCES_FILE": path, "GITHUB_SYNC_INTERVAL": "0", "GITHUB_TOKEN_TEST": "tok"}))
+	cfg, err = load(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.GitHubSources) != 1 || cfg.GitHubSources[0].Token != "tok" || cfg.GitHubSyncInterval != 0 {
+		t.Fatalf("sources: %+v %v", cfg.GitHubSources, cfg.GitHubSyncInterval)
 	}
 }

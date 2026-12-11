@@ -14,6 +14,7 @@ import (
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/github"
 )
 
 const sessionCookie = "kintsugi_session"
@@ -40,6 +41,8 @@ type Server struct {
 	sso []*ssoProvider
 	// secretsCache holds the Configs & Secrets inventory and the secret store client.
 	secretsCache secretsCache
+	// github syncs repositories from GitHub (nil when GITHUB_SOURCES_FILE is unset).
+	github *github.Syncer
 }
 
 // New builds the server. When OIDC is configured it runs provider discovery,
@@ -61,6 +64,14 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		secretStore, s.secretsCache.storeErr = unavailableStore{name: cfg.SecretsBackend}, err
 	}
 	s.secretsCache.store = secretStore
+	if len(cfg.GitHubSources) > 0 {
+		gh, err := github.NewSyncer(cfg.GitHubSources, cfg.GitHubAPIURL, nil, store, logger, cfg.GitHubRetention)
+		if err != nil {
+			return nil, fmt.Errorf("GitHub sync: %w", err)
+		}
+		s.github = gh
+		logger.Info("GitHub sync enabled", "sources", len(cfg.GitHubSources), "interval", cfg.GitHubSyncInterval)
+	}
 	for _, pc := range cfg.OIDCProviders {
 		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
 		if err != nil {
@@ -135,6 +146,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 
 	go s.runMaintenance(ctx)
 	go s.sampler.Run(ctx)
+	go s.runGitHubSync(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -184,6 +196,11 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Error("failed to prune pipeline records", "error", err)
 			} else if n > 0 {
 				s.logger.Info("pruned pipeline records", "records", n)
+			}
+			if n, err := s.store.PruneGitHub(ctx, s.cfg.GitHubRetention); err != nil {
+				s.logger.Error("failed to prune GitHub data", "error", err)
+			} else if n > 0 {
+				s.logger.Info("pruned GitHub data", "rows", n)
 			}
 			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
 				s.logger.Error("failed to delete expired OIDC login states", "error", err)
