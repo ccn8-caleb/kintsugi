@@ -116,4 +116,4 @@ Record here, and update the README's status table when both pass.
 | `amr` values seen | | n/a |
 | `email` claim present | | Yes for a licensed user with a mailbox (optional claim `email`); empty for a cloud-only user with no mailbox |
 | `prompt=login` honoured | | Yes: Microsoft asked for credentials again, and the sign-in completed |
-| Problems found (and pull requests) | | 1. An invitation was accepted when the ID token had no `email` claim (security). 2. The "sign in again" refusal after 10 minutes was shown in the *Invite a User* card, not next to the change (UI). Both fixed in #21. |
+| Problems found (and pull requests) | | 1. An invitation was accepted when the ID token had no `email` claim (security). 2. The "sign in again" refusal after 10 minutes was shown in the *Invite a User* card, not next to the change (UI). Both fixed in #21, and both fixes re-checked live with the same tenant on 2026-12-11. |
