@@ -253,8 +253,9 @@ func parseIDClaims(idToken *oidc.IDToken, subjectClaim string) (idClaims, error)
 	return c, nil
 }
 
-// acceptInviteViaSSO links the provider identity to the invited account. If the
-// provider reports an email, it must match the invitation.
+// acceptInviteViaSSO links the provider identity to the invited account. The
+// provider must report an email, and it must match the invitation: without one
+// the portal can't tell whether the person signing in is the one invited.
 func (s *Server) acceptInviteViaSSO(w http.ResponseWriter, r *http.Request, p *ssoProvider, inviteHash string, claims idClaims) *db.User {
 	ctx := r.Context()
 	inv, err := s.store.GetOpenInviteByHash(ctx, inviteHash)
@@ -262,7 +263,12 @@ func (s *Server) acceptInviteViaSSO(w http.ResponseWriter, r *http.Request, p *s
 		s.ssoFail(w, r, p, "invite_invalid", "invite no longer valid at SSO callback", err)
 		return nil
 	}
-	if claims.email != "" && !strings.EqualFold(claims.email, inv.Email) {
+	if claims.email == "" {
+		s.ssoFail(w, r, p, "invite_email_missing",
+			fmt.Sprintf("ID token has no email claim; cannot check it against the invitation for %q", inv.Email), nil)
+		return nil
+	}
+	if !strings.EqualFold(claims.email, inv.Email) {
 		s.ssoFail(w, r, p, "invite_email_mismatch",
 			fmt.Sprintf("SSO email %q does not match invitation for %q", claims.email, inv.Email), nil)
 		return nil

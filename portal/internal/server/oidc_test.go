@@ -197,6 +197,16 @@ func TestSSOInviteEmailMismatch(t *testing.T) {
 	expectStatus(t, "invite still open", env.client().do("POST", "/api/v1/invites/open", map[string]string{"token": token}), http.StatusOK)
 }
 
+// An ID token without an email can't be checked against the invitation, so the
+// invitation is refused and stays open (Entra users without a mailbox send none).
+func TestSSOInviteWithoutEmailIsRefused(t *testing.T) {
+	env, m := ssoEnv(t)
+	token := inviteToken(t, env, "noemail-"+auth.RandomToken()[:6]+"@test.local", roleViewer)
+	r, _ := ssoSignIn(t, env.client(), m, "mock", claimUser{idpUser(""), map[string]any{"email": nil}}, token)
+	expectSSOResult(t, "no email claim", r, "/login?sso_error=invite_email_missing")
+	expectStatus(t, "invite still open", env.client().do("POST", "/api/v1/invites/open", map[string]string{"token": token}), http.StatusOK)
+}
+
 func TestSSOStateIsBoundAndSingleUse(t *testing.T) {
 	env, m := ssoEnv(t)
 	email := "state-" + auth.RandomToken()[:6] + "@test.local"
