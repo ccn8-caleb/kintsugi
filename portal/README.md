@@ -186,7 +186,9 @@ Use fine-grained personal access tokens, read-only. For public repositories, one
 
 Each sync reads, per repository: the repository and its latest release and tag; branches, with how far each is ahead of and behind the default branch; how many commits `development` has that `master` doesn't; pull requests updated since the last sync plus every open one, with their review state; and the Actions runs (with jobs) and commit statuses on open pull requests and on the default, `development` and `master` heads. Repeated requests are conditional (`If-None-Match`), which GitHub doesn't count against the 5,000-an-hour limit, and a sync stops early with fewer than 200 requests left. A failed step keeps what the earlier steps read and shows the error on the repository.
 
-Syncs run every `GITHUB_SYNC_INTERVAL` minutes (a minute after start first), and on request:
+Syncs run every `GITHUB_SYNC_INTERVAL` minutes (a minute after start first). An admin can change the interval under **Settings → GitHub**: a slider from off to once a day that shows, for each source, the requests an hour it would use against the token's limit (the average of each repository's last 10 syncs, counting only what GitHub counts: 304s are free). It warns past half the limit, since a GitHub account's tokens and tools share it, and the portal refuses an interval that would leave fewer than 200 requests an hour for syncs people ask for (`PUT /api/v1/settings/github-sync`, admin, audited as `settings.github_sync_interval`; `{"intervalMinutes": null}` returns to the default).
+
+Syncs also run on request:
 
 ```sh
 curl -X POST -H "Authorization: Bearer $KINTSUGI_TOKEN" -d '{"repositories": ["OWNER/REPO"]}' \

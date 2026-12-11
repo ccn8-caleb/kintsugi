@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
@@ -43,6 +44,11 @@ type Server struct {
 	secretsCache secretsCache
 	// github syncs repositories from GitHub (nil when GITHUB_SOURCES_FILE is unset).
 	github *github.Syncer
+	// githubInterval is the scheduled sync interval in minutes (0 = off):
+	// GITHUB_SYNC_INTERVAL, or the admin's setting. githubWake tells the
+	// schedule it changed.
+	githubInterval atomic.Int64
+	githubWake     chan struct{}
 }
 
 // New builds the server. When OIDC is configured it runs provider discovery,
@@ -50,11 +56,12 @@ type Server struct {
 func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) (*Server, error) {
 	s := &Server{
 		cfg: cfg, store: store, logger: logger, ui: ui,
-		logins:    newLoginGuard(),
-		invites:   newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
-		genTokens: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
-		started:   time.Now(),
-		host:      procHost{procDir: cfg.HostProcPath, diskPaths: cfg.MetricsDiskPaths},
+		logins:     newLoginGuard(),
+		invites:    newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		genTokens:  newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		started:    time.Now(),
+		githubWake: make(chan struct{}, 1),
+		host:       procHost{procDir: cfg.HostProcPath, diskPaths: cfg.MetricsDiskPaths},
 	}
 	dockerClient := docker.NewClientFromEnv()
 	s.docker, s.sampler = dockerClient, dockerClient.NewSampler(statsInterval)
@@ -64,6 +71,7 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		secretStore, s.secretsCache.storeErr = unavailableStore{name: cfg.SecretsBackend}, err
 	}
 	s.secretsCache.store = secretStore
+	s.githubInterval.Store(int64(cfg.GitHubSyncInterval / time.Minute))
 	if len(cfg.GitHubSources) > 0 {
 		gh, err := github.NewSyncer(cfg.GitHubSources, cfg.GitHubAPIURL, nil, store, logger, cfg.GitHubRetention)
 		if err != nil {

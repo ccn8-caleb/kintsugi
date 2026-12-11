@@ -22,6 +22,8 @@ GET /api/v1/environments                                   viewer               
 PUT /api/v1/settings/environments                          admin                  refuse
 GET /api/v1/settings/hosting-cost                          viewer                 record
 PUT /api/v1/settings/hosting-cost                          admin                  refuse
+GET /api/v1/settings/github-sync                           viewer                 record
+PUT /api/v1/settings/github-sync                           admin                  refuse
 GET /api/v1/cli/policy-rules                               cli                    absent
 POST /api/v1/cli/report                                    cli                    absent
 POST /api/v1/cli/pipeline-report                           cli                    absent

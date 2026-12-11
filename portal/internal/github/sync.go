@@ -18,9 +18,9 @@ const (
 	maxRef   = 255
 )
 
-// lowRateLimit: below this many requests left, a sync stops early, leaving
+// ReserveRequests: below this many requests left, a sync stops early, leaving
 // room for syncs people ask for (design §4.4).
-const lowRateLimit = 200
+const ReserveRequests = 200
 
 // Store keeps the synced copy (internal/db implements it).
 type Store interface {
@@ -137,10 +137,13 @@ type Result struct {
 	Repository    string    `json:"repository"`
 	StartedAt     time.Time `json:"startedAt"`
 	Trigger       string    `json:"trigger"` // schedule or request
+	Initial       bool      `json:"initial"` // nothing stored yet: this sync reads everything
 	RequestedBy   string    `json:"-"`
 	DurationMS    int64     `json:"durationMs"`
 	Requests      int64     `json:"requests"`
+	NotModified   int64     `json:"notModified"`   // of Requests, answered 304: free
 	RateRemaining int64     `json:"rateRemaining"` // -1 when GitHub didn't say
+	RateLimit     int64     `json:"rateLimit"`     // requests an hour; -1 when GitHub didn't say
 	Pulls         int       `json:"pullRequests"`  // pull requests updated in the copy
 	Runs          int       `json:"runs"`          // runs updated in the copy
 	Error         string    `json:"error,omitempty"`
@@ -286,7 +289,7 @@ func (s *Syncer) syncRepo(ctx context.Context, t Target, trigger, by string) Res
 
 	c := s.clients[t.Source]
 	start := s.now()
-	before := c.Requests()
+	before, beforeNM := c.Requests(), c.NotModified()
 	snap := Snapshot{Repo: RepoInfo{FullName: t.Repo, Source: t.Source}}
 	prev, err := s.store.GitHubState(ctx, t.Repo)
 	if err == nil {
@@ -295,11 +298,12 @@ func (s *Syncer) syncRepo(ctx context.Context, t Target, trigger, by string) Res
 	snap.Result = Result{
 		Repository: t.Repo, StartedAt: start, Trigger: trigger, RequestedBy: by,
 		DurationMS: s.now().Sub(start).Milliseconds(), Requests: c.Requests() - before,
-		RateRemaining: c.RateRemaining(), Pulls: len(snap.Pulls), Runs: len(snap.Runs),
+		NotModified: c.NotModified() - beforeNM, RateRemaining: c.RateRemaining(), RateLimit: c.RateLimit(), Pulls: len(snap.Pulls), Runs: len(snap.Runs),
 	}
 	if err != nil {
 		snap.Result.Error = err.Error()
 	}
+	snap.Result.Initial = prev.PullsSince.IsZero() && len(prev.Branches) == 0
 	if serr := s.store.SaveGitHubSync(ctx, snap); serr != nil {
 		s.logger.Error("github: saving sync", "repository", t.Repo, "error", serr)
 		if snap.Result.Error == "" {
@@ -484,7 +488,7 @@ func (s *Syncer) collect(ctx context.Context, c *Client, repo string, prev State
 }
 
 func (s *Syncer) checkRate(c *Client) error {
-	if left := c.RateRemaining(); left >= 0 && left < lowRateLimit {
+	if left := c.RateRemaining(); left >= 0 && left < ReserveRequests {
 		return fmt.Errorf("stopped early: %d GitHub requests left this hour, kept for syncs people ask for", left)
 	}
 	return nil

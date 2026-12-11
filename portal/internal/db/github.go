@@ -159,14 +159,12 @@ func (s *Store) SaveGitHubSync(ctx context.Context, snap github.Snapshot) error 
 				r.FullName, run.ID, run.Workflow, run.Event, run.HeadSHA, run.HeadBranch, run.FromFork,
 				run.Status, run.Conclusion, run.HTMLURL, started, run.UpdatedAt, jobs)
 		}
-		var rate *int64
-		if res.RateRemaining >= 0 {
-			rate = &res.RateRemaining
-		}
 		batch.Queue(`
-			INSERT INTO github_sync_results (repository, started_at, trigger, requested_by, duration_ms, requests, error, rate_remaining)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			r.FullName, res.StartedAt, res.Trigger, res.RequestedBy, res.DurationMS, res.Requests, res.Error, rate)
+			INSERT INTO github_sync_results (repository, started_at, trigger, requested_by, duration_ms, requests,
+			    not_modified, initial, error, rate_remaining, rate_limit)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			r.FullName, res.StartedAt, res.Trigger, res.RequestedBy, res.DurationMS, res.Requests,
+			res.NotModified, res.Initial, res.Error, known(res.RateRemaining), known(res.RateLimit))
 		return tx.SendBatch(ctx, batch).Close()
 	})
 }
@@ -448,4 +446,54 @@ func (s *Store) PruneGitHub(ctx context.Context, retention time.Duration) (int64
 		total += tag.RowsAffected()
 	}
 	return total, nil
+}
+
+// known is nil for GitHub's "didn't say" (-1).
+func known(n int64) *int64 {
+	if n < 0 {
+		return nil
+	}
+	return &n
+}
+
+// GitHubSyncCost is what recent syncs of one repository cost.
+type GitHubSyncCost struct {
+	Repository string
+	Source     string
+	Syncs      int // syncs averaged (the last 10 that worked)
+	// OnlyInitial: the only syncs so far are first syncs, which read
+	// everything; later ones cost less. Else first syncs aren't averaged.
+	OnlyInitial bool
+	Counted     float64 // requests GitHub counted per sync (304s excluded)
+	Total       float64 // all requests per sync: the cost if every answer had changed
+	RateLimit   int64   // the token's requests an hour, 0 when unknown
+}
+
+// GitHubSyncCosts averages each repository's last 10 syncs that worked,
+// leaving out first syncs once there are later ones.
+func (s *Store) GitHubSyncCosts(ctx context.Context) ([]GitHubSyncCost, error) {
+	rows, err := s.pool.Query(ctx, `
+		WITH ok AS (
+			SELECT repository, requests, not_modified, rate_limit, initial, started_at,
+			       BOOL_AND(initial) OVER (PARTITION BY repository) AS only_initial
+			FROM github_sync_results WHERE error = ''
+		), recent AS (
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY repository ORDER BY started_at DESC) AS n
+			FROM ok WHERE only_initial OR NOT initial
+		)
+		SELECT r.full_name, r.source, COUNT(x.repository), COALESCE(BOOL_AND(x.only_initial), FALSE),
+		       COALESCE(AVG(x.requests - x.not_modified), 0)::FLOAT8, COALESCE(AVG(x.requests), 0)::FLOAT8,
+		       COALESCE(MAX(x.rate_limit), 0)::BIGINT
+		FROM github_repositories r
+		LEFT JOIN recent x ON x.repository = r.full_name AND x.n <= 10
+		GROUP BY r.full_name, r.source
+		ORDER BY r.full_name`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (GitHubSyncCost, error) {
+		var c GitHubSyncCost
+		err := row.Scan(&c.Repository, &c.Source, &c.Syncs, &c.OnlyInitial, &c.Counted, &c.Total, &c.RateLimit)
+		return c, err
+	})
 }

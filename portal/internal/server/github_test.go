@@ -175,3 +175,77 @@ func TestGitHubSyncErrorIsStored(t *testing.T) {
 		t.Fatalf("repository after a failed sync: %v", rep)
 	}
 }
+
+func TestGitHubSyncIntervalSetting(t *testing.T) {
+	env, _, repo := githubEnv(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _ = env.store.DeleteSetting(ctx, githubIntervalKey) })
+	admin := env.client()
+	adminEmail := env.createUser(roleAdmin, testTOTPSecret)
+	admin.mustLogin(adminEmail, testTOTPSecret)
+	viewer := env.client()
+	viewer.mustLogin(env.createUser(roleViewer, testTOTPSecret), testTOTPSecret)
+	operator := env.client()
+	operator.mustLogin(env.createUser(roleOperator, testTOTPSecret), testTOTPSecret)
+
+	// Not synced yet: one repository, assumed to cost assumedRequestsPerRepo.
+	r := viewer.do("GET", "/api/v1/settings/github-sync", nil)
+	expectStatus(t, "get", r, http.StatusOK)
+	if r.Body["enabled"] != true || r.Body["fromSetting"] != false || r.Body["intervalMinutes"] != float64(0) {
+		t.Fatalf("get: %s", r.Raw) // githubEnv leaves GITHUB_SYNC_INTERVAL at 0
+	}
+	src := r.Body["sources"].([]any)[0].(map[string]any)
+	if src["repositories"] != float64(1) || src["measured"] != float64(0) || src["countedPerSync"] != float64(assumedRequestsPerRepo) ||
+		src["rateLimit"] != float64(assumedRateLimit) || src["rateLimitSeen"] != false {
+		t.Fatalf("source before a sync: %v", src)
+	}
+
+	expectStatus(t, "viewer put", viewer.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 10}), http.StatusForbidden)
+	expectStatus(t, "operator put", operator.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 10}), http.StatusForbidden)
+	expectStatus(t, "too long", admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 1441}), http.StatusBadRequest)
+	expectStatus(t, "negative", admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": -1}), http.StatusBadRequest)
+
+	r = admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 15})
+	expectStatus(t, "set 15", r, http.StatusOK)
+	if r.Body["intervalMinutes"] != float64(15) || r.Body["fromSetting"] != true || env.srv.githubInterval.Load() != 15 {
+		t.Fatalf("after set: %s", r.Raw)
+	}
+	var audit string
+	if err := env.pool.QueryRow(ctx, `
+		SELECT metadata::text FROM audit_logs WHERE action = 'settings.github_sync_interval' AND actor_email = $1
+		ORDER BY created_at DESC LIMIT 1`, adminEmail).Scan(&audit); err != nil || !strings.Contains(audit, `"to": 15`) {
+		t.Fatalf("audit: %q %v", audit, err)
+	}
+
+	// Measured syncs: 500 requests, 100 of them free 304s, so 400 counted
+	// each: 12,000 an hour every 2 minutes (over 4,800 usable), 4,800 every 5.
+	for i := 0; i < 3; i++ {
+		if _, err := env.pool.Exec(ctx, `
+			INSERT INTO github_repositories (full_name, source) VALUES ($1, 'test') ON CONFLICT DO NOTHING;`, repo); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.pool.Exec(ctx, `
+			INSERT INTO github_sync_results (repository, started_at, trigger, duration_ms, requests, not_modified, rate_limit)
+			VALUES ($1, NOW() - make_interval(mins => $2), 'schedule', 1000, 500, 100, 5000)`, repo, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r = viewer.do("GET", "/api/v1/settings/github-sync", nil)
+	src = r.Body["sources"].([]any)[0].(map[string]any)
+	if src["measured"] != float64(1) || src["countedPerSync"] != float64(400) || src["worstPerSync"] != float64(500) || src["rateLimitSeen"] != true {
+		t.Fatalf("measured source: %v", src)
+	}
+	r = admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 2})
+	expectStatus(t, "over the limit", r, http.StatusBadRequest)
+	if !strings.Contains(r.Raw, "12000 requests an hour") || env.srv.githubInterval.Load() != 15 {
+		t.Fatalf("refusal: %s", r.Raw)
+	}
+	expectStatus(t, "within the limit", admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 5}), http.StatusOK)
+	expectStatus(t, "off", admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": 0}), http.StatusOK)
+
+	r = admin.do("PUT", "/api/v1/settings/github-sync", map[string]any{"intervalMinutes": nil})
+	expectStatus(t, "back to the default", r, http.StatusOK)
+	if r.Body["fromSetting"] != false || r.Body["intervalMinutes"] != r.Body["defaultMinutes"] {
+		t.Fatalf("after reset: %s", r.Raw)
+	}
+}

@@ -1885,6 +1885,52 @@ td.num {
   color: var(--text-primary);
 }
 
+/* Settings → GitHub: the interval slider and each token's share of its rate limit. */
+#github-interval {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.rate-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -0.25rem;
+}
+
+.rate-estimate {
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.rate-source {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.rate-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--bg-well);
+  overflow: hidden;
+}
+
+.rate-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ok);
+}
+
+.rate-bar.warn > span {
+  background: var(--warn);
+}
+
+.rate-bar.over > span {
+  background: var(--danger);
+}
+
 .integrations dd {
   margin: 0;
   line-height: 1.6;

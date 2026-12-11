@@ -146,6 +146,8 @@ func (s *Server) routes() []route {
 		{pattern: "PUT /api/v1/settings/environments", access: accessAdmin, demo: demoRefuse, handler: s.handleSetEnvironments},
 		{pattern: "GET /api/v1/settings/hosting-cost", access: accessViewer, demo: demoRecord, handler: s.handleGetHostingCost},
 		{pattern: "PUT /api/v1/settings/hosting-cost", access: accessAdmin, demo: demoRefuse, handler: s.handleSetHostingCost},
+		{pattern: "GET /api/v1/settings/github-sync", access: accessViewer, demo: demoRecord, handler: s.handleGetGitHubSyncSettings},
+		{pattern: "PUT /api/v1/settings/github-sync", access: accessAdmin, demo: demoRefuse, handler: s.handleSetGitHubSyncSettings},
 
 		// Uploads from the kintsugi-audit CLI
 		{pattern: "GET /api/v1/cli/policy-rules", access: accessCLI, demo: demoAbsent, handler: s.handleCLIPolicyRules},

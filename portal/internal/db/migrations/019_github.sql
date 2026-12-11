@@ -81,8 +81,11 @@ CREATE TABLE IF NOT EXISTS github_sync_results (
     requested_by TEXT NOT NULL DEFAULT '',    -- the user's email for a requested sync
     duration_ms BIGINT NOT NULL,
     requests INT NOT NULL,                    -- calls made to GitHub (cached answers included)
+    not_modified INT NOT NULL DEFAULT 0,      -- of those, answered 304: GitHub doesn't count them
+    initial BOOLEAN NOT NULL DEFAULT FALSE,   -- the repository's first sync: reads everything, so costs most
     error TEXT NOT NULL DEFAULT '',
-    rate_remaining INT                        -- GitHub's X-RateLimit-Remaining after the sync
+    rate_remaining INT,                       -- GitHub's X-RateLimit-Remaining after the sync
+    rate_limit INT                            -- GitHub's X-RateLimit-Limit (requests an hour)
 );
 
 CREATE INDEX IF NOT EXISTS idx_github_sync_results_repo ON github_sync_results (repository, started_at DESC);

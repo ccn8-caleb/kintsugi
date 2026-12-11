@@ -43,6 +43,12 @@ func (s *Store) Setting(ctx context.Context, key string, dst any) (found bool, e
 	return true, json.Unmarshal(raw, dst)
 }
 
+// DeleteSetting removes a portal setting (back to its default).
+func (s *Store) DeleteSetting(ctx context.Context, key string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM portal_settings WHERE key = $1`, key)
+	return err
+}
+
 // SetSetting stores a portal setting.
 func (s *Store) SetSetting(ctx context.Context, key string, value any, actor string) error {
 	raw, err := json.Marshal(value)

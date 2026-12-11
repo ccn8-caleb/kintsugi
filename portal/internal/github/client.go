@@ -38,7 +38,9 @@ type Client struct {
 	cache map[string]cached
 
 	requests      atomic.Int64
+	notModified   atomic.Int64 // 304s: free, GitHub doesn't count them
 	rateRemaining atomic.Int64 // -1 until GitHub has said
+	rateLimit     atomic.Int64 // X-RateLimit-Limit, -1 until GitHub has said
 }
 
 type cached struct {
@@ -61,11 +63,18 @@ func NewClient(apiURL, token string, hc *http.Client) (*Client, error) {
 	}
 	c := &Client{base: base, token: token, http: hc, cache: map[string]cached{}}
 	c.rateRemaining.Store(-1)
+	c.rateLimit.Store(-1)
 	return c, nil
 }
 
 // Requests is how many calls the client has made.
 func (c *Client) Requests() int64 { return c.requests.Load() }
+
+// NotModified is how many of them GitHub answered 304 (not counted against the limit).
+func (c *Client) NotModified() int64 { return c.notModified.Load() }
+
+// RateLimit is GitHub's X-RateLimit-Limit (requests an hour) from the last answer, or -1.
+func (c *Client) RateLimit() int64 { return c.rateLimit.Load() }
 
 // RateRemaining is GitHub's X-RateLimit-Remaining from the last answer, or -1.
 func (c *Client) RateRemaining() int64 { return c.rateRemaining.Load() }
@@ -128,7 +137,11 @@ func (c *Client) get(ctx context.Context, path string, v any) (string, error) {
 	if n, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Remaining"), 10, 64); err == nil {
 		c.rateRemaining.Store(n)
 	}
+	if n, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Limit"), 10, 64); err == nil {
+		c.rateLimit.Store(n)
+	}
 	if resp.StatusCode == http.StatusNotModified && havePrev {
+		c.notModified.Add(1)
 		return prev.link, json.Unmarshal(prev.body, v)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

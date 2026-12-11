@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -28,18 +29,36 @@ const (
 const githubOffMessage = "GitHub sync is off: set GITHUB_SOURCES_FILE (see portal/.env.example)"
 
 // runGitHubSync syncs every repository a minute after start, then every
-// GITHUB_SYNC_INTERVAL.
+// interval (GITHUB_SYNC_INTERVAL, or Settings → GitHub). The wait restarts
+// when an admin changes the interval; 0 waits for a change.
 func (s *Server) runGitHubSync(ctx context.Context) {
-	if s.github == nil || s.cfg.GitHubSyncInterval <= 0 {
+	if s.github == nil {
 		return
 	}
-	timer := time.NewTimer(time.Minute)
-	defer timer.Stop()
+	s.loadGitHubInterval(ctx)
+	wait, synced := time.Minute, false
 	for {
+		var tick <-chan time.Time
+		var timer *time.Timer
+		if s.githubInterval.Load() > 0 {
+			timer = time.NewTimer(wait)
+			tick = timer.C
+		}
 		select {
 		case <-ctx.Done():
+			if timer != nil {
+				timer.Stop()
+			}
 			return
-		case <-timer.C:
+		case <-s.githubWake:
+			if timer != nil {
+				timer.Stop()
+			}
+			if synced { // else the first sync stays a minute after start
+				wait = time.Duration(s.githubInterval.Load()) * time.Minute
+			}
+			continue
+		case <-tick:
 		}
 		syncCtx, cancel := context.WithTimeout(ctx, githubSyncTimeout)
 		results, err := s.github.SyncAll(syncCtx)
@@ -55,7 +74,7 @@ func (s *Server) runGitHubSync(ctx context.Context) {
 		} else {
 			s.logger.Info("github: scheduled sync finished", "repositories", len(results))
 		}
-		timer.Reset(s.cfg.GitHubSyncInterval)
+		wait, synced = time.Duration(s.githubInterval.Load())*time.Minute, true
 	}
 }
 
@@ -197,4 +216,209 @@ func (s *Server) handleListGitHubPullRequests(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"pullRequests": pulls})
+}
+
+// ---- Settings → GitHub: the sync interval against the rate limit ----------------
+
+const githubIntervalKey = "github_sync_interval"
+
+// maxGitHubInterval is the longest interval: a day.
+const maxGitHubInterval = 24 * 60
+
+// Until GitHub has answered a sync, the estimate assumes its documented
+// limit for a personal access token, and this many counted requests per
+// repository per sync (a first sync of a small repository; later ones are
+// mostly free 304s).
+const (
+	assumedRateLimit       = 5000
+	assumedRequestsPerRepo = 15
+)
+
+type githubIntervalSetting struct {
+	Minutes int `json:"minutes"`
+}
+
+// loadGitHubInterval applies the admin's saved interval, if any.
+func (s *Server) loadGitHubInterval(ctx context.Context) {
+	var v githubIntervalSetting
+	found, err := s.store.Setting(ctx, githubIntervalKey, &v)
+	if err != nil {
+		s.logger.Error("github: reading the sync interval setting", "error", err)
+		return
+	}
+	if found && v.Minutes >= 0 && v.Minutes <= maxGitHubInterval {
+		s.githubInterval.Store(int64(v.Minutes))
+	}
+}
+
+// githubBudget is one source's estimated cost per sync, which the settings
+// page multiplies by syncs an hour and holds against the token's limit.
+type githubBudget struct {
+	Source       string `json:"source"`
+	Repositories int    `json:"repositories"`
+	// Measured is how many of them have syncs to average; the others are
+	// assumed to cost what the measured ones do (or assumedRequestsPerRepo).
+	Measured int `json:"measured"`
+	// FirstSyncsOnly: some measured repositories have only had their first
+	// sync, which reads everything, so the estimate is high.
+	FirstSyncsOnly int `json:"firstSyncsOnly"`
+	// CountedPerSync: requests GitHub counts per sync of every repository
+	// (304s excluded). WorstPerSync: if every answer had changed.
+	CountedPerSync float64 `json:"countedPerSync"`
+	WorstPerSync   float64 `json:"worstPerSync"`
+	RateLimit      int64   `json:"rateLimit"`
+	RateLimitSeen  bool    `json:"rateLimitSeen"`
+}
+
+// hourly is the source's counted requests an hour at interval minutes.
+func (b githubBudget) hourly(minutes int) float64 {
+	if minutes <= 0 {
+		return 0
+	}
+	return b.CountedPerSync * 60 / float64(minutes)
+}
+
+// usable is the part of the limit scheduled syncs may use: the rest is kept
+// for syncs people ask for.
+func (b githubBudget) usable() float64 { return float64(b.RateLimit - github.ReserveRequests) }
+
+func (s *Server) githubBudgets(ctx context.Context) ([]githubBudget, error) {
+	costs, err := s.store.GitHubSyncCosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bySource := map[string][]db.GitHubSyncCost{}
+	for _, c := range costs {
+		bySource[c.Source] = append(bySource[c.Source], c)
+	}
+	out := []githubBudget{}
+	for _, src := range s.cfg.GitHubSources {
+		b := githubBudget{Source: src.Name, RateLimit: assumedRateLimit}
+		listed := map[string]bool{}
+		for _, r := range src.Repositories {
+			listed[strings.ToLower(r)] = true
+		}
+		var counted, worst float64
+		for _, c := range bySource[src.Name] {
+			if !src.AllAccessible && !listed[strings.ToLower(c.Repository)] {
+				continue // no longer in the list
+			}
+			if src.AllAccessible {
+				b.Repositories++
+			}
+			if c.RateLimit > 0 {
+				b.RateLimit, b.RateLimitSeen = c.RateLimit, true
+			}
+			if c.Syncs > 0 {
+				b.Measured++
+				if c.OnlyInitial {
+					b.FirstSyncsOnly++
+				}
+				counted += c.Counted
+				worst += c.Total
+			}
+		}
+		if !src.AllAccessible {
+			b.Repositories = len(src.Repositories)
+		}
+		perCounted, perWorst := float64(assumedRequestsPerRepo), float64(assumedRequestsPerRepo)
+		if b.Measured > 0 {
+			perCounted, perWorst = counted/float64(b.Measured), worst/float64(b.Measured)
+		}
+		unmeasured := float64(b.Repositories - b.Measured)
+		b.CountedPerSync = counted + unmeasured*perCounted
+		b.WorstPerSync = worst + unmeasured*perWorst
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func (s *Server) githubSyncSettings(ctx context.Context) (map[string]any, error) {
+	budgets, err := s.githubBudgets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var saved githubIntervalSetting
+	fromSetting, err := s.store.Setting(ctx, githubIntervalKey, &saved)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"enabled":         s.github != nil,
+		"intervalMinutes": s.githubInterval.Load(),
+		"defaultMinutes":  int(s.cfg.GitHubSyncInterval / time.Minute),
+		"fromSetting":     fromSetting,
+		"maxMinutes":      maxGitHubInterval,
+		"reserve":         github.ReserveRequests,
+		"sources":         budgets,
+	}, nil
+}
+
+// handleGetGitHubSyncSettings returns the sync interval and each source's
+// estimated cost, for the slider.
+func (s *Server) handleGetGitHubSyncSettings(w http.ResponseWriter, r *http.Request) {
+	resp, err := s.githubSyncSettings(r.Context())
+	if err != nil {
+		s.serverError(w, "load GitHub sync settings", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleSetGitHubSyncSettings sets the interval ({"intervalMinutes": n}, 0 =
+// schedule off) or returns to GITHUB_SYNC_INTERVAL ({"intervalMinutes": null}).
+// An interval whose estimate goes over a token's usable limit is refused.
+func (s *Server) handleSetGitHubSyncSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IntervalMinutes *int `json:"intervalMinutes"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "body must be {\"intervalMinutes\": minutes} or {\"intervalMinutes\": null}")
+		return
+	}
+	minutes := int(s.cfg.GitHubSyncInterval / time.Minute)
+	if req.IntervalMinutes != nil {
+		minutes = *req.IntervalMinutes
+	}
+	if minutes < 0 || minutes > maxGitHubInterval {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("the interval must be 0 (off) to %d minutes", maxGitHubInterval))
+		return
+	}
+	budgets, err := s.githubBudgets(r.Context())
+	if err != nil {
+		s.serverError(w, "estimate GitHub requests", err)
+		return
+	}
+	for _, b := range budgets {
+		if h := b.hourly(minutes); h > b.usable() {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf(
+				"every %d minutes, source %q would use about %.0f requests an hour, more than the %.0f its token can spare (%d an hour, %d kept for syncs people ask for)",
+				minutes, b.Source, h, b.usable(), b.RateLimit, github.ReserveRequests))
+			return
+		}
+	}
+	actor := userFrom(r).Email
+	before := s.githubInterval.Load()
+	if req.IntervalMinutes == nil {
+		err = s.store.DeleteSetting(r.Context(), githubIntervalKey)
+	} else {
+		err = s.store.SetSetting(r.Context(), githubIntervalKey, githubIntervalSetting{Minutes: minutes}, actor)
+	}
+	if err != nil {
+		s.serverError(w, "save GitHub sync interval", err)
+		return
+	}
+	s.githubInterval.Store(int64(minutes))
+	select {
+	case s.githubWake <- struct{}{}:
+	default:
+	}
+	s.recordAudit(r, actor, "settings.github_sync_interval", "portal", "all",
+		map[string]any{"from": before, "to": minutes, "default": req.IntervalMinutes == nil})
+	resp, err := s.githubSyncSettings(r.Context())
+	if err != nil {
+		s.serverError(w, "load GitHub sync settings", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }

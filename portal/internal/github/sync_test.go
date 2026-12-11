@@ -199,8 +199,8 @@ func TestSecondSyncAsksOnlyForWhatChanged(t *testing.T) {
 	f.Repos["o/r"] = sampleRepo()
 	store := newMemStore()
 	s := newSyncer(t, f, store)
-	if _, err := s.SyncAll(context.Background()); err != nil {
-		t.Fatal(err)
+	if first, err := s.SyncAll(context.Background()); err != nil || !first[0].Initial {
+		t.Fatalf("first sync: %v %+v", err, first)
 	}
 	f.Mu.Lock()
 	compares := f.Requests["/repos/o/r/compare/development...feat/x"]
@@ -209,7 +209,7 @@ func TestSecondSyncAsksOnlyForWhatChanged(t *testing.T) {
 	f.Mu.Unlock()
 
 	results, err := s.Sync(context.Background(), []string{"O/R"}, "someone@example.test")
-	if err != nil || len(results) != 1 || results[0].Error != "" || results[0].Trigger != "request" {
+	if err != nil || len(results) != 1 || results[0].Error != "" || results[0].Trigger != "request" || results[0].Initial {
 		t.Fatalf("second sync: %v %+v", err, results)
 	}
 	f.Mu.Lock()
