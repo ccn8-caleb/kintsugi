@@ -1,3 +1,6 @@
+# Prometheus for Kintsugi (examples/platform-services): cAdvisor feeds the
+# kintsugi-containers dashboard the portal links to.
+
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -18,22 +21,3 @@ scrape_configs:
       - source_labels: [name]
         regex: ""
         action: drop
-
-  - job_name: node
-    static_configs:
-      - targets: ["node-exporter:9100"]
-        labels:
-          instance: docker-host
-
-  # Apps that publish their own metrics. Prometheus must share a network with
-  # each one: add that network to the prometheus service in compose.yaml
-  # (see README.md → "App metrics"). Uncomment as you enable them.
-  #
-  # - job_name: authentik
-  #   static_configs:
-  #     - targets: ["authentik-server-1:9300"]
-  #
-  # - job_name: gitea
-  #   metrics_path: /metrics
-  #   static_configs:
-  #     - targets: ["gitea:3000"]

@@ -62,7 +62,7 @@ Minimum permissions: SSM `ssm:DescribeParameters` only. OpenBao: `path "<mount>/
 
 Settings → Integrations shows the backend, its reachability and how many entries it lists.
 
-**Local development:** [`infra/openbao`](../../infra/openbao/README.md) runs an OpenBao server with a metadata-only portal policy and seed data (`go run ./cmd/baosetup`).
+**Local development:** any OpenBao or Vault server works: the [example stack](../../examples/platform-services/README.md), or a dev server (`bao server -dev`); [`platform-requirements.md`](../platform-requirements.md#secret-store) has the policy.
 
 ## 4. API
 
@@ -116,7 +116,7 @@ locations:
 | Source | What the admin gives | Notes |
 |---|---|---|
 | **The provider's own identity** (recommended) | Nothing, or an identifier: an AWS profile or role ARN to assume, an Azure client ID, a GCP service account to impersonate | Workload identity, managed identity, instance or task role, application default credentials. No key is stored anywhere. |
-| **OpenBao cloud engines** | The OpenBao location to use and the consumer name | Short-lived AWS or Azure credentials from `baosetup -consumer kintsugi` (`infra/openbao/README.md`), renewed before they expire. |
+| **OpenBao cloud engines** | The OpenBao location to use and the consumer name | Short-lived AWS or Azure credentials from OpenBao's AWS or Azure secrets engine, through a role set up for Kintsugi, renewed before they expire. |
 | **Token file** | A path | For OpenBao, and for keys mounted by the platform (`/run/secrets/…`). |
 | **Entered credential** | An access key, client secret or token, pasted in *Settings* | See below. |
 

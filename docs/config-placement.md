@@ -93,4 +93,4 @@ The grouping is a **suggestion** drawn from names and declarations. Names ending
 
 - [The Twelve-Factor App: Config](https://12factor.net/config)
 - [`secrets-inventory.md`](./design/secrets-inventory.md): how Kintsugi's Configs & Secrets inventory works
-- [`infra/openbao/README.md`](../infra/openbao/README.md): the development secret store
+- [`platform-requirements.md`](./platform-requirements.md): the secret stores Kintsugi reads, and the permissions it needs

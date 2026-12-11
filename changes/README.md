@@ -14,7 +14,7 @@ running Kintsugi or using its CLI, VSCode bridge or demo. Name it after the chan
 - The sections are `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed` and
   `### Security`, each with list items; nothing goes before the first heading.
 - Start each item with the part it's about (Portal, `kintsugi-audit`, VSCode bridge, Demo,
-  `infra/monitoring`, ...).
+  docs, ...).
 - **A change that needs the user to act says so** with **Breaking:** and what to change: a
   renamed setting, a migration to run, a policy file to update. In 0.x it can ship in a patch
   release, so the changelog is where users learn it.
