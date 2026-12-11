@@ -49,7 +49,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 }
 
 // grafanaContainersDashboard is the path of the per-container dashboard. The
-// uid is fixed in infra/monitoring/dashboards/containers.go (ContainersUID).
+// uid is part of what Kintsugi needs from Grafana (docs/platform-requirements.md).
 const grafanaContainersDashboard = "/d/kintsugi-containers"
 
 // handleMe returns the signed-in user, for the page header on every page.

@@ -21,7 +21,8 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
           <h3 class="section-heading">Invite a User</h3>
           <p class="muted intro">
             Creates a one-time link (valid 24 hours). The new user sets their own password and authenticator;
-            you never see their credentials. Every change here asks for your authenticator code.
+            you never see their credentials. Every change here asks you to confirm: with your authenticator
+            code, or, if you sign in only with single sign-on, a sign-in in the last 10 minutes.
           </p>
           <form id="invite-form" class="btn-row invite-form">
             <label class="field grow invite-email">
@@ -58,6 +59,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
               <tbody id="users-tbody"></tbody>
             </table>
           </div>
+          <p id="users-error" class="form-error" hidden></p>
         </section>
 
         <section class="card">
@@ -77,6 +79,7 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
               <tbody id="invites-tbody"></tbody>
             </table>
           </div>
+          <p id="links-error" class="form-error" hidden></p>
         </section>
       </div>
   </section>

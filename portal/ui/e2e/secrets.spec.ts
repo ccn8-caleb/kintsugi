@@ -37,6 +37,7 @@ test('configs & secrets: repository and runtime inventory, no values', async ({ 
   await expect(page.locator('#kintsugi-modal')).toContainText('portal/.env.example');
   await expect(page.locator('#kintsugi-modal')).not.toContainText('value written here');
   await expect(page.locator('#kintsugi-modal')).toContainText('Should live: in the secret store');
+  await expect(page.locator('#modal-submit-btn')).toBeHidden(); // read-only: only the ✕ closes it
   await page.screenshot({ path: 'test-results/screens/secrets-details.png' });
   await page.keyboard.press('Escape');
   await page.screenshot({ path: 'test-results/screens/secrets.png', fullPage: true });

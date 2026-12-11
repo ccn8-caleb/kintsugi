@@ -29,16 +29,16 @@ The motto for this project is, "We learn from our former failures. Through perse
 
 | Component | Status | What it does today |
 |---|---|---|
-| **Portal** ([`portal/`](./portal)) | ✅ Working | Operator dashboard (Go API + Astro UI). Sign-in with password + authenticator or SSO (Authentik, Microsoft 365); invitation-only accounts with viewer / operator / admin roles; audit log; policy scan of repo manifests and Docker labels; live view of local Docker containers; customizable summary cards with real metrics (containers, host capacity and disk, policy, scans, users, templates, estimated hosting cost); template builder. |
+| **Portal** ([`portal/`](./portal)) | ✅ Working | Operator dashboard (Go API + Astro UI). Sign-in with password + authenticator or SSO (Authentik, Microsoft 365; Microsoft 365 verified against a real tenant, Authentik only against a fake provider so far, see [`docs/sso-verification.md`](./docs/sso-verification.md)); invitation-only accounts with viewer / operator / admin roles; audit log; policy scan of repo manifests and Docker labels; live view of local Docker containers; customizable summary cards with real metrics (containers, host capacity and disk, policy, scans, users, templates, estimated hosting cost); template builder. |
 | **`kintsugi-audit` CLI** ([`portal/cmd/kintsugi-audit`](./portal/cmd/kintsugi-audit)) | ✅ Working | Checks Kubernetes labels, Terraform tags and Docker labels against the repository's policy rules (`.kintsugi/policies/`), locally or in CI, and uploads the results. Exits non-zero on violations. |
 | **Pipelines** | ✅ Working | Takes the JSON reports of [build-helpers](https://github.com/ccn8-caleb/build-helpers)' `bh run` from CI or local runs (`kintsugi-audit upload-bh-report`) and shows each run's steps, outcomes and tool summaries, plus which steps are slowest and fail most over the last 30 runs. |
 | **Public demo** ([`portal/cmd/kintsugi-demo`](./portal/cmd/kintsugi-demo), [design](./docs/design/delivery-data-and-public-demo.md)) | 🟡 Built, not live yet | The portal as a static site on GitHub Pages (`kintsugi-demo.concatn8.com`): synthetic data and public scans of infra-nexus, answered in the browser from recorded API responses, with a role switcher. Goes live with release 0.7.0. |
 | **VSCode bridge** ([`tools/vscode-bridge/`](./tools/vscode-bridge)) | ✅ Working | Lets the portal open repo files and run CLI commands in VSCode (each command asks for confirmation). |
-| **Cluster, config and secret panels** | 🟡 Sample data | Shown in the portal with a *Sample data* badge until the cluster, config and secret-store integrations exist. Secret rotation is recorded in the audit log only. |
+| **Configs & Secrets** ([design](./docs/design/secrets-inventory.md)) | ✅ Working | Compares what the repository declares, what running containers use and what one secret store holds (OpenBao or Vault KV v2, or AWS SSM; [what it needs](./docs/platform-requirements.md#secret-store)), reading metadata only. *Rotate* shows the store's CLI command; the value is typed in your terminal, never in the portal. Several stores at once (AWS Secrets Manager, Azure Key Vault…), with rotation through the store and a second approver, is decided but not built ([decision 004](./docs/decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md)). |
+| **Cluster panels** | 🟡 Sample data | The Clusters page and the Overview's infrastructure panel show sample data, with a *Sample data* badge, until the cluster integration exists. |
 | **Template builder** | 🟡 Partly working | In-app editor with drag-and-drop building blocks for Terraform, Kubernetes, GitHub Actions and configuration files; operators draft, admins publish; parameter forms with live preview and policy check. Writing generated files into your repo (via the VSCode bridge) is not built yet. |
-| **Monitoring** ([`infra/monitoring/`](./infra/monitoring)) | ✅ Working | Grafana + Prometheus + cAdvisor + node-exporter for the Docker host: provisioned dashboards for every container and the host. Authentik sign-in is configured but not yet tested. |
-| **Secret store for development** ([`infra/openbao/`](./infra/openbao)) | ✅ Working | OpenBao (open-source Vault fork) with auto-unseal, a metadata-only portal policy and seed data, for the Configs & Secrets page. AWS SSM is supported for real deployments. |
-| **Cloud foundation** (`infra/`, Terraform; besides `infra/monitoring` and `infra/openbao`) | ⏳ Planned | — |
+| **Grafana links** | ✅ Working | Each container on *Platform Containers* and the *Overview* links to its Grafana dashboard, and *Settings → Integrations* checks that Grafana answers. It needs Grafana, with Prometheus collecting container metrics from cAdvisor ([what it needs](./docs/platform-requirements.md#monitoring); [example stack](./examples/platform-services/README.md)). |
+| **Cloud foundation** (`infra/`, Terraform) | ⏳ Planned | — |
 | **Cluster state** (`gitops/`, Flux) | ⏳ Planned | — |
 | **FinOps** (cost estimation, off-hours scaling) | ⏳ Planned | — |
 
@@ -52,6 +52,8 @@ npm run dev           # starts Postgres, builds the UI, runs the server in dev m
 ```
 
 Open <http://localhost:9500> and sign in as `admin@kintsugi.local` / `kintsugi-dev` with code `000000`. Details, configuration and tests: [`portal/README.md`](./portal/README.md). Sign-in and SSO setup: [`docs/authentication.md`](./docs/authentication.md).
+
+For *Configs & Secrets* and the Grafana links, the portal reads a secret store and Grafana ([what it needs](./docs/platform-requirements.md)). If you don't run them, [`examples/platform-services`](./examples/platform-services/README.md) starts OpenBao, Grafana, Prometheus and cAdvisor with one `docker compose up`.
 
 ## Repository layout
 

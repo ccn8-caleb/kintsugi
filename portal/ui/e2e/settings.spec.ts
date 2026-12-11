@@ -113,3 +113,37 @@ test('access tokens: create (shown once), use from a tool, revoke', async ({ pag
   await tool.dispose();
   noErrors();
 });
+
+test('users: an admin asked to sign in again sees why, next to the change', async ({ page }) => {
+  // The server's answer when an SSO-only admin signed in more than 10 minutes ago
+  // (stepup.go). Faked here: the e2e admin has an authenticator.
+  const noErrors = watchForErrors(page, [/403/]);
+  await signIn(page);
+  await page.route('**/api/v1/admin/users', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.users.push({
+      id: 'e2e-other', email: 'other@kintsugi.local', role: 'viewer', disabled: false, hasPassword: false,
+      totpEnabled: false, providers: [], lastLoginAt: null, createdAt: new Date().toISOString(),
+    });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/v1/admin/users/e2e-other', (route) =>
+    route.fulfill({ status: 403, json: { error: 'sign in again to confirm this action', code: 'reauth_required' } })
+  );
+
+  await page.goto('/settings#users');
+  const role = page.locator('select[data-role-for="e2e-other"]');
+  await role.selectOption('operator');
+  await page.fill('#modal-confirm-code', '000000');
+  await page.click('#modal-submit-btn');
+
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog).toContainText('Sign in again to continue');
+  await expect(dialog).toContainText('this change was not made');
+  await page.screenshot({ path: 'test-results/screens/settings-users-sign-in-again.png', fullPage: true });
+  await page.click('#modal-cancel-btn');
+  await expect(role).toHaveValue('viewer');
+  await expect(page.locator('#admin-error')).toBeHidden(); // not in the Invite a User card
+  noErrors();
+});

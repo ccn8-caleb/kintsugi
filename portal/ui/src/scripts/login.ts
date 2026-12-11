@@ -18,6 +18,7 @@ const SSO_ERRORS: Record<string, string> = {
   mfa_required: 'Your identity provider did not confirm multi-factor authentication. Sign in with MFA and try again.',
   invite_invalid: 'That invitation link is invalid, expired or already used. Ask an administrator for a new one.',
   invite_email_mismatch: 'The SSO account you used does not match the email on the invitation.',
+  invite_email_missing: 'Your identity provider did not send an email address, so the invitation could not be checked. Ask an administrator.',
   identity_taken: 'That SSO account is already linked to a different Kintsugi user.',
   provider_error: 'The identity provider reported an error or the sign-in was cancelled.',
   state_mismatch: 'The sign-in could not be verified. Please start again from this page.',
