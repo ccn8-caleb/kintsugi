@@ -4,7 +4,7 @@ A checklist for testing the portal's SSO against real identity providers. The au
 
 Set up each provider first as described in [`authentication.md`](./authentication.md). Then work through the checks for that provider, and record the results at the end.
 
-**Status:** not yet verified with either provider (2026-12-10).
+**Status:** Microsoft 365 verified on 2026-12-11, with two problems found (see [Results](#results)). Authentik not yet verified.
 
 ## Before you start
 
@@ -52,6 +52,7 @@ Do these once for Authentik (`<id>` = `authentik`) and once for Microsoft 365 (`
 - [ ] **Wrong email:** invite `someone-else@example.org`, open that link, and sign in as user B.
   - **Expected:** `invite_email_mismatch`.
   - **Microsoft:** this only works if the ID token includes `email`. A user without a mailbox may have no email claim, and then the portal can't compare. Note which happened.
+  - **Seen on 2026-12-11:** a cloud-only user with no mailbox sends an empty `email` claim. The portal then skips the comparison and **accepts the invitation as that user**. This is a known problem, to be fixed so the portal refuses an invitation when the claim is missing.
 - [ ] **Disabled:** as the admin, disable user A, then sign in as user A.
   - **Expected:** `not_linked`. Enable user A again afterwards.
 
@@ -59,6 +60,7 @@ Do these once for Authentik (`<id>` = `authentik`) and once for Microsoft 365 (`
 
 - [ ] **Make user A an admin.** As user A, sign in again, then within 10 minutes change another user's role. **Expected:** it works without an authenticator code, because SSO-only accounts are checked by how recently they signed in. **[guess]** The confirmation prompt may still appear; leave the code empty.
 - [ ] **Wait more than 10 minutes** and try again. **Expected:** "sign in again to confirm this action".
+  - **Seen on 2026-12-11:** the server refuses the change (403 `reauth_required`), as it should. But the message appears in the *Invite a User* card instead of next to the change, and the role dropdown goes back to its old value without comment, so it looks like nothing happened. Look for the message there until this is fixed.
 
 ### MFA
 
@@ -84,9 +86,11 @@ Decision 004 makes SSO-only users sign in again before a secret rotation, by sen
 
 ### Microsoft 365 only
 
-- [ ] **Assignment required:** set *Enterprise applications → Kintsugi Portal → Properties → Assignment required? = Yes*, and don't assign user A.
-  - **Expected:** sign-in fails with `provider_error`.
-  - Assign user A again afterwards.
+- [ ] **Assignment required:** set *Enterprise applications → Kintsugi Portal → Properties → Assignment required? = Yes*, then sign in as user B, who isn't assigned.
+  - Entra assigns the user who first consents to the app automatically, so user A is usually already assigned. Check *Users and groups* before relying on that.
+  - **Expected:** Microsoft refuses the sign-in with `AADSTS50105`. It usually shows this on its own error page and never returns to the portal, so the portal logs nothing. Check *Entra → Sign-in logs* for the app instead.
+  - If Microsoft does return to the portal, the portal shows `provider_error`.
+  - Keep assignment required on in production, and assign the users or groups who should have access.
 - [ ] **Expired or wrong secret:** change `OIDC_MICROSOFT_CLIENT_SECRET` to a wrong value, restart and sign in.
   - **Expected:** `exchange_failed`. Put the right value back.
 - [ ] **Note the secret's expiry date** for rotation.
@@ -103,10 +107,10 @@ Record here, and update the README's status table when both pass.
 
 | | Authentik | Microsoft 365 |
 |---|---|---|
-| Date | | |
-| Provider version or tenant type | | |
-| All checks passed | | |
+| Date | | 2026-12-11 |
+| Provider version or tenant type | | Entra ID, free tenant, security defaults on |
+| All checks passed | | Yes, except the two problems below |
 | `amr` values seen | | n/a |
-| `email` claim present | | |
-| `prompt=login` honoured | | |
-| Problems found (and pull requests) | | |
+| `email` claim present | | Yes for a licensed user with a mailbox (optional claim `email`); empty for a cloud-only user with no mailbox |
+| `prompt=login` honoured | | Yes: Microsoft asked for credentials again, and the sign-in completed |
+| Problems found (and pull requests) | | 1. An invitation is accepted when the ID token has no `email` claim (security; fix pull request to follow). 2. The "sign in again" refusal after 10 minutes is shown in the *Invite a User* card, not next to the change (UI; fix pull request to follow). |
