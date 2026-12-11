@@ -32,6 +32,8 @@ test('platform containers: compact table, details modal, Grafana links', async (
   const modal = page.locator('#kintsugi-modal');
   await expect(modal).toBeVisible();
   await expect(page.locator('#modal-title')).toHaveText(name);
+  await expect(page.locator('#modal-cancel-x')).toBeVisible();
+  await expect(page.locator('#modal-submit-btn')).toBeHidden(); // read-only: only the ✕ closes it
   for (const heading of ['Resources', 'Container']) {
     await expect(modal.locator('.detail-section h4', { hasText: heading })).toBeVisible();
   }
