@@ -39,11 +39,38 @@ const ROLES: Role[] = ['viewer', 'operator', 'admin'];
 let me: Operator | null = null;
 let data: UsersResponse | null = null;
 
-const errorEl = document.getElementById('admin-error') as HTMLParagraphElement;
+/** Each card has its own error line, so a message shows next to the action that failed. */
+type ErrorSpot = 'invite' | 'users' | 'links';
+const ERROR_IDS: Record<ErrorSpot, string> = { invite: 'admin-error', users: 'users-error', links: 'links-error' };
 
-function showError(message: string | null): void {
-  errorEl.hidden = !message;
-  errorEl.textContent = message ?? '';
+/** Clears every card's error, then shows message (if any) in the given card. */
+function showError(spot: ErrorSpot, message: string | null): void {
+  for (const [key, id] of Object.entries(ERROR_IDS)) {
+    const el = document.getElementById(id) as HTMLParagraphElement | null;
+    if (!el) continue;
+    const text = key === spot ? message : null;
+    el.hidden = !text;
+    el.textContent = text ?? '';
+  }
+}
+
+/**
+ * The server wants a recent sign-in (SSO accounts without an authenticator must
+ * have signed in within the last 10 minutes). Explains why and offers to sign
+ * out, so the admin can sign in again and repeat the change.
+ */
+async function askToSignInAgain(): Promise<void> {
+  const again = await openConfirmModal({
+    title: 'Sign in again to continue',
+    description:
+      'You signed in more than 10 minutes ago, so this change was not made. ' +
+      'For your security, sign in again with your identity provider, then repeat the change.',
+    confirmLabel: 'Sign In Again',
+    requireCode: false,
+  });
+  if (again === null) return;
+  await fetch('/api/v1/auth/logout', { method: 'POST' });
+  window.location.href = '/login';
 }
 
 async function load(): Promise<void> {
@@ -63,6 +90,7 @@ async function load(): Promise<void> {
  * parsed JSON body on success, or null if cancelled/failed.
  */
 async function confirmAndSend(
+  spot: ErrorSpot,
   confirm: { title: string; description: string; confirmLabel: string; danger?: boolean },
   method: string,
   url: string,
@@ -72,7 +100,7 @@ async function confirmAndSend(
   const code = await openConfirmModal({ ...confirm, requireCode: hasTotp });
   if (code === null) return null;
 
-  showError(null);
+  showError(spot, null);
   const res = await fetch(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -81,9 +109,9 @@ async function confirmAndSend(
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
     if (json.code === 'reauth_required') {
-      showError('For your security, sign out and sign in again before making this change.');
+      await askToSignInAgain();
     } else {
-      showError(typeof json.error === 'string' ? json.error : `Request failed (HTTP ${res.status})`);
+      showError(spot, typeof json.error === 'string' ? json.error : `Request failed (HTTP ${res.status})`);
     }
     return null;
   }
@@ -175,6 +203,7 @@ function bindRowActions(current: UsersResponse): void {
       if (!user) return;
       const next = select.value as Role;
       const ok = await confirmAndSend(
+        'users',
         {
           title: `Change role — ${user.email}`,
           description: `Change role from ${user.role} to ${next}. This takes effect on their next request.`,
@@ -195,6 +224,7 @@ function bindRowActions(current: UsersResponse): void {
       if (!user) return;
       const disabling = !user.disabled;
       const ok = await confirmAndSend(
+        'users',
         {
           title: `${disabling ? 'Disable' : 'Enable'} — ${user.email}`,
           description: disabling
@@ -215,6 +245,7 @@ function bindRowActions(current: UsersResponse): void {
       const user = userById(btn.dataset.reset);
       if (!user) return;
       const result = await confirmAndSend(
+        'users',
         {
           title: `Reset sign-in — ${user.email}`,
           description:
@@ -241,6 +272,7 @@ function bindRowActions(current: UsersResponse): void {
       const user = userById(btn.dataset.delete);
       if (!user) return;
       const ok = await confirmAndSend(
+        'users',
         {
           title: `Delete — ${user.email}`,
           description:
@@ -258,13 +290,13 @@ function bindRowActions(current: UsersResponse): void {
 
   document.querySelectorAll<HTMLButtonElement>('button[data-revoke]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      showError(null);
+      showError('links', null);
       const res = await fetch(`/api/v1/admin/invites/${encodeURIComponent(btn.dataset.revoke ?? '')}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
-        showError(json.error ?? `Revoke failed (HTTP ${res.status})`);
+        showError('links', json.error ?? `Revoke failed (HTTP ${res.status})`);
       }
       await load();
     });
@@ -279,6 +311,7 @@ document.getElementById('invite-form')?.addEventListener('submit', async (e) => 
   if (!email) return;
 
   const result = await confirmAndSend(
+    'invite',
     {
       title: 'Create invitation',
       description: `Invite ${email} as ${role}.`,
