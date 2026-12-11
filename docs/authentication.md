@@ -19,6 +19,8 @@ ${PUBLIC_URL}/api/v1/auth/oidc/<provider-id>/callback
 
 All settings are environment variables; see [`portal/.env.example`](../portal/.env.example).
 
+To test a provider end to end after setting it up, follow [`sso-verification.md`](./sso-verification.md). Microsoft 365 was verified with a real tenant on 2026-12-11. Authentik hasn't been verified with a real sign-in yet: its automated tests use a fake provider.
+
 ---
 
 ## Authentik
@@ -94,7 +96,7 @@ In the [Microsoft Entra admin center](https://entra.microsoft.com): **Identity �
 Then, in the new registration:
 
 - **Certificates & secrets → New client secret.** Copy the **Value** (not the Secret ID). Secrets expire (24 months at most), so add the expiry date to your calendar and rotate the secret before it lapses.
-- **Token configuration → Add optional claim → ID → `email`** (recommended). When the ID token includes an email, the portal checks that it matches the invitation's email.
+- **Token configuration → Add optional claim → ID → `email`** (required for invitations). The portal accepts an invitation only when the ID token's email matches the invitation's email. Entra sends an email only for users with a mailbox (a license with Exchange Online), so invite users who have one. Users without one are refused with `invite_email_missing`.
 - **API permissions:** the default *Microsoft Graph → User.Read* is enough. `openid`, `email` and `profile` are requested at sign-in.
 
 ### 2. Restrict who can sign in (recommended)
@@ -148,9 +150,10 @@ Failed SSO sign-ins send the user back to the login page with a short message. T
 |---|---|
 | `not_linked` | The SSO account isn't linked to a Kintsugi user, or the user is disabled. Send an invitation or a Reset Sign-in link. |
 | `invite_email_mismatch` | The provider's email for this account differs from the invitation's email. |
+| `invite_email_missing` | The ID token has no email, so the invitation can't be checked. On Entra, add the optional `email` claim, and check that the user has a mailbox. |
 | `identity_taken` | That SSO account is already linked to a different Kintsugi user. |
 | `mfa_required` | `REQUIRED_AMR` is set and the token's `amr` claim lacks it (see the log line for what was sent). |
 | `invalid_token` | Signature, issuer, audience or nonce check failed, or the subject claim is missing. On Authentik, check that a Signing Key is set. On Entra, check that `SUBJECT_CLAIM=oid` and that the issuer is tenant-specific. |
 | `exchange_failed` | Wrong client secret, expired Entra secret, or a redirect URI mismatch. |
 | `state_mismatch` / `expired` | The sign-in took longer than 10 minutes, was replayed, or was started in another browser. Start again. |
-| `provider_error` | The provider refused or the user cancelled. In Entra, this is also what "Assignment required" produces for unassigned users. |
+| `provider_error` | The provider refused or the user cancelled. Entra usually refuses unassigned users ("Assignment required") on its own page with `AADSTS50105` instead, without returning to the portal; Entra's sign-in logs show it. |
