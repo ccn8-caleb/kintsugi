@@ -6,6 +6,38 @@ Every release bumps the patch number; the minor number only moves for a mileston
 development: settings, policy files and the API may change in any release, so read the entries
 since the version you run before upgrading. An item that needs you to change something says so.
 
+## [0.7.1] — 2026-12-11 — Microsoft 365 SSO verified, and the platform services moved out
+
+Single sign-on with Microsoft 365 is now verified against a real Entra tenant, with two fixes it turned up: an invitation now needs an email from the provider, and the "sign in again" refusal is a clear dialog. Kintsugi no longer ships its owner's monitoring and OpenBao stacks: it documents what it needs from these services, and gives an example Compose stack for anyone without them. Read-only pop-ups have one close button. Two changes are breaking: Microsoft 365 invitations need the optional `email` claim and a user with a mailbox, and anyone running `infra/monitoring` or `infra/openbao` from a Kintsugi checkout must run them from elsewhere first.
+
+### Added
+
+- Docs: `docs/platform-requirements.md`, what Kintsugi needs from a secret store (OpenBao or
+  Vault KV v2, or AWS SSM, with metadata-only permissions), from monitoring (Grafana with the
+  `kintsugi-containers` dashboard, fed by Prometheus and cAdvisor) and from Docker.
+- `examples/platform-services`: a Docker Compose stack with OpenBao (a metadata-only token
+  for the portal) and Grafana, Prometheus and cAdvisor (the `kintsugi-containers` dashboard),
+  for trying Kintsugi without your own. Each is a profile, so you start only what you lack;
+  CI checks it against the portal's requirements.
+
+### Changed
+
+- **Portal: read-only pop-ups have one close button.** The container and secret details pop-ups close with the ✕ at the top or Escape; the bottom *Close* button that repeated the ✕ is gone. Pop-ups that ask for a choice keep their buttons, and one-time link pop-ups keep *Done*.
+- **Portal: the Users & Access refusal after 10 minutes is now a dialog.** When an admin who signs in only with single sign-on signed in more than 10 minutes ago, a *Sign in again to continue* dialog explains that the change wasn't made and offers to sign out. Before, the message appeared in the *Invite a User* card. Errors from the Users and Pending Links tables also now show in those cards.
+
+### Removed
+
+- `infra/monitoring` and `infra/openbao`: the owner's development monitoring stack (Grafana,
+  Prometheus, cAdvisor, node-exporter) and OpenBao server are no longer part of Kintsugi.
+  **Breaking:** if you ran either stack from a Kintsugi checkout, run it from elsewhere before
+  upgrading, with the same Compose project name (`kintsugi-monitoring`, `kintsugi-openbao`) so
+  its volumes are kept. Or switch to `examples/platform-services` (new volumes; your entries
+  and Grafana settings don't carry over).
+
+### Security
+
+- **Portal: an SSO invitation now needs an email from the provider.** Accepting an invitation through single sign-on is refused with `invite_email_missing` when the ID token has no email. Before, the portal skipped the email check and accepted the invitation as whoever signed in. **Breaking:** on Microsoft 365, add the optional `email` ID claim to the app registration, and invite only users with a mailbox. See `docs/authentication.md`.
+
 ## [0.7.0] — 2026-12-10 — Kintsugi 0.7.0
 
 The first versioned release of Kintsugi, with a public demo at kintsugi-demo.concatn8.com. The demo is the portal built as a static site, with synthetic data and public scans of infra-nexus. This release also adds the Pipelines page, which shows bh run reports, and fixes to the scanner and the OpenBao setup.
