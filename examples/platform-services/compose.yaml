@@ -1,0 +1,154 @@
+# Platform services for Kintsugi, for when you don't already run them: a secret store
+# (OpenBao) and monitoring (Grafana, Prometheus, cAdvisor). Each meets what the portal
+# needs (docs/platform-requirements.md); use only the ones you lack.
+#
+#   cd examples/platform-services
+#   cp .env.example .env              # set the two values it asks for
+#   docker compose up -d              # COMPOSE_PROFILES in .env picks the services
+#
+# Then point the portal at them (README.md). Single host, plain HTTP on 127.0.0.1:
+# a starting point, not a production setup.
+name: kintsugi-platform
+
+x-watched: &watched
+  kintsugi.watch: "true"
+  kintsugi.tier: "platform"
+
+services:
+  # --- Secret store (profile: secrets) ---------------------------------------
+  openbao:
+    profiles: [secrets]
+    image: openbao/openbao:2.7.3
+    container_name: kintsugi-openbao
+    restart: unless-stopped
+    labels: *watched
+    # The first start creates the static seal's key on the data volume; every start
+    # after unseals with it, so a restart needs nobody to type unseal keys.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        umask 077;
+        [ -s /openbao/file/unseal.key ] || head -c 32 /dev/urandom > /openbao/file/unseal.key;
+        exec docker-entrypoint.sh server
+    ports:
+      - "127.0.0.1:${OPENBAO_PORT:-8200}:8200"
+    volumes:
+      - openbao-data:/openbao/file
+      - ./openbao/config.hcl:/openbao/config/config.hcl:ro
+    healthcheck:
+      # 0: initialized and unsealed; 2: sealed or not initialized yet.
+      test: ["CMD", "bao", "status", "-address=http://127.0.0.1:8200"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+
+  # Runs once per `up`: initializes OpenBao the first time, then makes sure the KV
+  # engine, the portal's metadata-only policy and token, and an example entry exist.
+  openbao-setup:
+    profiles: [secrets]
+    image: openbao/openbao:2.7.3
+    container_name: kintsugi-openbao-setup
+    restart: "no"
+    entrypoint: ["sh", "/setup.sh"]
+    environment:
+      BAO_ADDR: http://openbao:8200
+    volumes:
+      - openbao-data:/openbao/file
+      - ./openbao/setup.sh:/setup.sh:ro
+    depends_on:
+      openbao:
+        condition: service_started
+
+  # The bao CLI as the store's admin, for adding and changing entries:
+  #   docker compose run --rm bao kv put -mount=secret kintsugi/my-app/API_KEY value=-
+  # (type the value, then Ctrl-D). Never started by `up`.
+  bao:
+    profiles: [cli]
+    image: openbao/openbao:2.7.3
+    entrypoint: ["sh", "/bao-admin.sh"]
+    environment:
+      BAO_ADDR: http://openbao:8200
+    volumes:
+      - openbao-data:/openbao/file:ro
+      - ./openbao/bao-admin.sh:/bao-admin.sh:ro
+
+  # --- Monitoring (profile: monitoring) --------------------------------------
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.2.6
+    container_name: kintsugi-grafana
+    restart: unless-stopped
+    labels: *watched
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3300}:3000"
+    environment:
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-http://localhost:3300}"
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env (see .env.example)}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+  # Not published: only Grafana queries it.
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.15.1
+    container_name: kintsugi-prometheus
+    restart: unless-stopped
+    labels: *watched
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+    volumes:
+      - prometheus-data:/prometheus
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+  # Per-container CPU, memory, network and disk I/O from the host's cgroups.
+  # Not published: only Prometheus scrapes it.
+  cadvisor:
+    profiles: [monitoring]
+    image: ghcr.io/google/cadvisor:v0.60.6
+    container_name: kintsugi-cadvisor
+    restart: unless-stopped
+    labels: *watched
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --enable_metrics=cpu,diskIO,memory,network,oom_event
+      # Only these container labels become Prometheus labels (container_label_*).
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service,kintsugi.tier,kintsugi.watch
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    # Reading /dev/kmsg (out-of-memory kill events) needs CAP_SYSLOG; this avoids
+    # running cAdvisor privileged.
+    devices:
+      - /dev/kmsg
+    cap_add:
+      - SYSLOG
+
+volumes:
+  openbao-data:
+  grafana-data:
+  prometheus-data:

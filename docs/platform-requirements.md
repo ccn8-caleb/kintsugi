@@ -7,6 +7,9 @@ missing, and the rest of the portal works.
 *Settings → Integrations* shows each one's state: whether it's set, whether the portal reaches
 it, and what it found.
 
+**Don't run them yet?** [`examples/platform-services`](../examples/platform-services/README.md)
+starts OpenBao, Grafana, Prometheus and cAdvisor with Docker Compose, set up for the portal.
+
 | Kintsugi feature | Needs | Settings |
 |---|---|---|
 | *Configs & Secrets*: the store layer | A secret store: OpenBao or HashiCorp Vault (KV v2), or AWS Systems Manager Parameter Store | `SECRETS_BACKEND` and the store's settings ([below](#secret-store)) |
@@ -40,10 +43,10 @@ path "secret/metadata/apps/*" {
 Nothing more is needed: Kintsugi never reads `secret/data/...`. Rotation is done with the
 store's own CLI, which *Rotate* shows; the value is typed in your terminal, never in the portal.
 
-**For local development,** any OpenBao or Vault server works. A dev server
-(`bao server -dev`, or `vault server -dev`) starts unsealed in memory, with KV version 2 at
-`secret/`. Put a few entries under the prefix and give the portal a token with the policy
-above.
+**For local development,** any OpenBao or Vault server works: the
+[example stack](../examples/platform-services/README.md), or a dev server (`bao server -dev`, or
+`vault server -dev`), which starts unsealed in memory with KV version 2 at `secret/`. Put a
+few entries under the prefix and give the portal a token with the policy above.
 
 ## Monitoring
 

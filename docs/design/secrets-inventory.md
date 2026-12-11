@@ -62,7 +62,7 @@ Minimum permissions: SSM `ssm:DescribeParameters` only. OpenBao: `path "<mount>/
 
 Settings → Integrations shows the backend, its reachability and how many entries it lists.
 
-**Local development:** any OpenBao or Vault server works, a dev server (`bao server -dev`) included; [`platform-requirements.md`](../platform-requirements.md#secret-store) has the policy.
+**Local development:** any OpenBao or Vault server works: the [example stack](../../examples/platform-services/README.md), or a dev server (`bao server -dev`); [`platform-requirements.md`](../platform-requirements.md#secret-store) has the policy.
 
 ## 4. API
 

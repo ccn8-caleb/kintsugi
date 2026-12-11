@@ -2,6 +2,7 @@
 #   ui            – front-end unit tests, type-check (astro check) and build
 #   go            – gofmt, go vet, tests (with PostgreSQL and the race detector), build
 #   demo          – builds the public demo (UI + recorded API responses), checks it, browser-tests it
+#   platform-example – examples/platform-services starts and meets the portal's requirements
 #   docker        – the production image builds (not pushed)
 #   vscode-bridge – the VSCode extension compiles and its unit tests pass
 #   e2e           – Playwright browser tests against the real portal
@@ -204,6 +205,29 @@ jobs:
           path: portal/ui/dist-demo
           retention-days: 7
 
+  platform-example:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/platform-services
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prometheus config
+        run: >-
+          docker run --rm --entrypoint promtool
+          -v "$PWD/prometheus:/etc/prometheus:ro"
+          prom/prometheus:v3.15.1 check config /etc/prometheus/prometheus.yml
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          sed -i "s/^GRAFANA_ADMIN_PASSWORD=.*/GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)/" .env
+          docker compose config -q
+          docker compose up -d
+      - run: ./smoke-test.sh
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -288,7 +312,7 @@ jobs:
   # Re-running is safe: an existing tag on this commit is left alone, and a
   # tag is never moved.
   tag:
-    needs: [changelog, ui, go, demo, docker, vscode-bridge, e2e]
+    needs: [changelog, ui, go, demo, platform-example, docker, vscode-bridge, e2e]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     concurrency:
       group: release-tag

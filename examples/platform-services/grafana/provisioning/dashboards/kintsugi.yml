@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: kintsugi
+    folder: Kintsugi
+    type: file
+    disableDeletion: true
+    # Provisioned from grafana/dashboards: changes made in the UI are not kept.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

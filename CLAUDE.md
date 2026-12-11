@@ -2,8 +2,9 @@
 
 A multi-environment cloud and Kubernetes platform. Today that's the operator portal
 (Go API + Astro UI in `portal/`), the `kintsugi-audit` policy CLI and the VSCode bridge. It
-reads the secret store and monitoring you already run, and ships neither
-([docs/platform-requirements.md](docs/platform-requirements.md)). The Terraform and GitOps
+reads the secret store and monitoring you already run
+([docs/platform-requirements.md](docs/platform-requirements.md)); `examples/platform-services`
+is a starter Compose stack that meets those requirements, checked in CI against them. The Terraform and GitOps
 layers are planned. What works and what's sample data: [README.md, "Project status"](README.md#project-status).
 
 Follow the AI build rules in the private repository `ccn8-caleb/org-philosophy`

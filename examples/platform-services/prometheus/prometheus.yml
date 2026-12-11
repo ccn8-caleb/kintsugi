@@ -1,0 +1,23 @@
+# Prometheus for Kintsugi (examples/platform-services): cAdvisor feeds the
+# kintsugi-containers dashboard the portal links to.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: cadvisor
+    # cAdvisor stamps its own sample times, which stops Prometheus from marking
+    # series stale: a removed container would linger in queries for 5 minutes.
+    honor_timestamps: false
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      # Keep Docker containers only (drops the per-cgroup system slices).
+      - source_labels: [name]
+        regex: ""
+        action: drop

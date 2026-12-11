@@ -37,7 +37,7 @@ The motto for this project is, "We learn from our former failures. Through perse
 | **Configs & Secrets** ([design](./docs/design/secrets-inventory.md)) | ✅ Working | Compares what the repository declares, what running containers use and what one secret store holds (OpenBao or Vault KV v2, or AWS SSM; [what it needs](./docs/platform-requirements.md#secret-store)), reading metadata only. *Rotate* shows the store's CLI command; the value is typed in your terminal, never in the portal. Several stores at once (AWS Secrets Manager, Azure Key Vault…), with rotation through the store and a second approver, is decided but not built ([decision 004](./docs/decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md)). |
 | **Cluster panels** | 🟡 Sample data | The Clusters page and the Overview's infrastructure panel show sample data, with a *Sample data* badge, until the cluster integration exists. |
 | **Template builder** | 🟡 Partly working | In-app editor with drag-and-drop building blocks for Terraform, Kubernetes, GitHub Actions and configuration files; operators draft, admins publish; parameter forms with live preview and policy check. Writing generated files into your repo (via the VSCode bridge) is not built yet. |
-| **Grafana links** | ✅ Working | Each container on *Platform Containers* and the *Overview* links to its Grafana dashboard, and *Settings → Integrations* checks that Grafana answers. Kintsugi ships no monitoring: it needs Grafana, with Prometheus collecting container metrics from cAdvisor ([what it needs](./docs/platform-requirements.md#monitoring)). |
+| **Grafana links** | ✅ Working | Each container on *Platform Containers* and the *Overview* links to its Grafana dashboard, and *Settings → Integrations* checks that Grafana answers. It needs Grafana, with Prometheus collecting container metrics from cAdvisor ([what it needs](./docs/platform-requirements.md#monitoring); [example stack](./examples/platform-services/README.md)). |
 | **Cloud foundation** (`infra/`, Terraform) | ⏳ Planned | — |
 | **Cluster state** (`gitops/`, Flux) | ⏳ Planned | — |
 | **FinOps** (cost estimation, off-hours scaling) | ⏳ Planned | — |
@@ -52,6 +52,8 @@ npm run dev           # starts Postgres, builds the UI, runs the server in dev m
 ```
 
 Open <http://localhost:9500> and sign in as `admin@kintsugi.local` / `kintsugi-dev` with code `000000`. Details, configuration and tests: [`portal/README.md`](./portal/README.md). Sign-in and SSO setup: [`docs/authentication.md`](./docs/authentication.md).
+
+For *Configs & Secrets* and the Grafana links, the portal reads a secret store and Grafana ([what it needs](./docs/platform-requirements.md)). If you don't run them, [`examples/platform-services`](./examples/platform-services/README.md) starts OpenBao, Grafana, Prometheus and cAdvisor with one `docker compose up`.
 
 ## Repository layout
 
