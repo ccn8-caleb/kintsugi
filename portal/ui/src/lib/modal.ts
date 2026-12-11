@@ -191,16 +191,17 @@ export interface InfoModal {
 }
 
 /**
- * Shows read-only content in the wide modal with a single Close button.
+ * Shows read-only content in the wide modal. It closes with the ✕ at the top
+ * or Escape; the bottom button row is hidden, as it would only repeat the ✕.
  * The body is escaped HTML from the html`` template tag.
  */
 export function openInfoModal(opts: { title: string; description: string; body: SafeHtml }): InfoModal {
-  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, cancelBtn, closeXBtn } = getModalElements();
+  const { dialog, form, titleEl, descEl, fieldsEl, submitBtn, closeXBtn } = getModalElements();
+  const actions = submitBtn.parentElement as HTMLElement;
 
   titleEl.textContent = opts.title;
   descEl.textContent = opts.description;
-  submitBtn.textContent = 'Close';
-  cancelBtn.style.display = 'none';
+  actions.hidden = true;
   form.classList.add('wide');
   setHtml(fieldsEl, opts.body);
 
@@ -211,7 +212,7 @@ export function openInfoModal(opts: { title: string; description: string; body: 
     if (!open) return;
     open = false;
     fieldsEl.innerHTML = '';
-    cancelBtn.style.display = '';
+    actions.hidden = false;
     form.classList.remove('wide');
     form.onsubmit = null;
     closeXBtn.onclick = null;
