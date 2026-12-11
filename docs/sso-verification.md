@@ -4,7 +4,7 @@ A checklist for testing the portal's SSO against real identity providers. The au
 
 Set up each provider first as described in [`authentication.md`](./authentication.md). Then work through the checks for that provider, and record the results at the end.
 
-**Status:** Microsoft 365 verified on 2026-12-11, with two problems found (see [Results](#results)). Authentik not yet verified.
+**Status:** Microsoft 365 verified on 2026-12-11. The two problems it found are fixed (see [Results](#results)). Authentik not yet verified.
 
 ## Before you start
 
@@ -52,7 +52,9 @@ Do these once for Authentik (`<id>` = `authentik`) and once for Microsoft 365 (`
 - [ ] **Wrong email:** invite `someone-else@example.org`, open that link, and sign in as user B.
   - **Expected:** `invite_email_mismatch`.
   - **Microsoft:** this only works if the ID token includes `email`. A user without a mailbox may have no email claim, and then the portal can't compare. Note which happened.
-  - **Seen on 2026-12-11:** a cloud-only user with no mailbox sends an empty `email` claim. The portal then skips the comparison and **accepts the invitation as that user**. This is a known problem, to be fixed so the portal refuses an invitation when the claim is missing.
+- [ ] **No email:** invite someone, open that link, and sign in as an account that sends no email (on Microsoft, a user without a mailbox such as user B).
+  - **Expected:** `invite_email_missing`, and the invitation stays open.
+  - Before the fix (seen on 2026-12-11), the portal skipped the comparison and accepted the invitation as that account.
 - [ ] **Disabled:** as the admin, disable user A, then sign in as user A.
   - **Expected:** `not_linked`. Enable user A again afterwards.
 
@@ -60,7 +62,8 @@ Do these once for Authentik (`<id>` = `authentik`) and once for Microsoft 365 (`
 
 - [ ] **Make user A an admin.** As user A, sign in again, then within 10 minutes change another user's role. **Expected:** it works without an authenticator code, because SSO-only accounts are checked by how recently they signed in. **[guess]** The confirmation prompt may still appear; leave the code empty.
 - [ ] **Wait more than 10 minutes** and try again. **Expected:** "sign in again to confirm this action".
-  - **Seen on 2026-12-11:** the server refuses the change (403 `reauth_required`), as it should. But the message appears in the *Invite a User* card instead of next to the change, and the role dropdown goes back to its old value without comment, so it looks like nothing happened. Look for the message there until this is fixed.
+  - The *Sign in again to continue* dialog explains that the change wasn't made, and offers to sign you out. The role stays as it was.
+  - Before the fix (seen on 2026-12-11), the server refused correctly, but the message appeared in the *Invite a User* card and the dropdown went back without comment.
 
 ### MFA
 
@@ -109,8 +112,8 @@ Record here, and update the README's status table when both pass.
 |---|---|---|
 | Date | | 2026-12-11 |
 | Provider version or tenant type | | Entra ID, free tenant, security defaults on |
-| All checks passed | | Yes, except the two problems below |
+| All checks passed | | Yes, after fixing the two problems below |
 | `amr` values seen | | n/a |
 | `email` claim present | | Yes for a licensed user with a mailbox (optional claim `email`); empty for a cloud-only user with no mailbox |
 | `prompt=login` honoured | | Yes: Microsoft asked for credentials again, and the sign-in completed |
-| Problems found (and pull requests) | | 1. An invitation is accepted when the ID token has no `email` claim (security; fix pull request to follow). 2. The "sign in again" refusal after 10 minutes is shown in the *Invite a User* card, not next to the change (UI; fix pull request to follow). |
+| Problems found (and pull requests) | | 1. An invitation was accepted when the ID token had no `email` claim (security). 2. The "sign in again" refusal after 10 minutes was shown in the *Invite a User* card, not next to the change (UI). Both fixed in #21. |
