@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft (2026-12-11), for the owner's review. Design: [`github-repositories.md`](../design/github-repositories.md). Extends the import plan in [`delivery-data-and-public-demo.md` §2.2](../design/delivery-data-and-public-demo.md#22-getting-reports-in) from the demo build to the portal.
+Decided (2026-12-11): option D, starting with public repositories only. The owner settled the design's open questions with their defaults (design §11). Design: [`github-repositories.md`](../design/github-repositories.md). Extends the import plan in [`delivery-data-and-public-demo.md` §2.2](../design/delivery-data-and-public-demo.md#22-getting-reports-in) from the demo build to the portal.
 
 ## Context
 
@@ -44,10 +44,10 @@ Constraints:
 
 ## Decision
 
-Option D, proposed:
+Option D:
 
 - **Sources.** `GITHUB_SOURCES_FILE` names a JSON file listing sources. Each has a name, the environment variable holding its token, and either `"repositories": [...]` or `"all_accessible": true` (every repository the token can read, minus an optional `exclude`). The portal reads tokens from the environment, like its other secrets; their values belong in the secret store ([`config-placement.md`](../config-placement.md)), never in the file or the repository. Entering them in *Settings* waits for encrypted application secrets, as in decision 004.
-- **Read-only, fine-grained tokens:** *Metadata*, *Contents*, *Pull requests* and *Actions*, all read, plus *Commit statuses* read for CI that reports statuses. Fine-grained tokens can't call the Checks API, so the state of a pull request's checks comes from the Actions API (workflow runs and jobs for its head commit).
+- **Public repositories first, with a token granted nothing.** Every read the sync makes works on a public repository without any grant; only downloading an artifact needs a signed-in caller (checked 2026-12-11). So the first token can't read any private repository. Private repositories come later, one at a time, each with its own token limited to them: *Metadata*, *Contents*, *Pull requests*, *Actions* and *Commit statuses*, all read. Fine-grained tokens can't call the Checks API, so the state of a pull request's checks comes from the Actions API (workflow runs and jobs for its head commit).
 - **Sync.** A scheduled sync every `GITHUB_SYNC_INTERVAL` (default 10 minutes), and `POST /api/v1/github/sync` for operators and personal access tokens with the operator role, optionally limited to some repositories. One sync per repository at a time, conditional requests (ETags) to spare the rate limit, and an audit entry for each requested sync.
 - **What's kept:** repositories, branches (ahead and behind the default branch), pull requests (open, and closed or merged for `GITHUB_RETENTION_DAYS`, default 365) with their review state and CI state, releases and tags, and each sync's result. No code, diffs, pull request bodies or comments.
 - **Real pipeline data:** for finished workflow runs, an artifact named `bh-report` is downloaded and stored through the same parser as uploads (`received_via = import`). Only runs from the repository itself, never from a fork, and with size limits. Kintsugi's and build-helpers' CI then run their steps through `bh run --report` and upload that artifact. The artifact name is Kintsugi's convention; nothing Kintsugi-specific goes into bh.
@@ -56,7 +56,7 @@ Option D, proposed:
 ## Consequences
 
 - **Better:** one page for work across every repository; Pipelines gets real data from real CI; Kintsugi is tested daily by its owner and by Claude; Claude can check what's open and what was done through the API instead of asking.
-- **Worse:** the portal makes outbound calls to GitHub and holds tokens that can read private repositories' contents. A sync spends rate limit (about 250 requests per full sync of 12 repositories before ETags, against 5,000 an hour; [design §4.4](../design/github-repositories.md#44-rate-limit)). Untrusted text from public pull requests reaches the UI, so it's always treated as text.
+- **Worse:** the portal makes outbound calls to GitHub and holds a token. With public repositories only, the token can read nothing that isn't public; adding a private repository gives it read access to that repository's code. A sync spends rate limit (about 250 requests per full sync of 12 repositories before ETags, against 5,000 an hour; [design §4.4](../design/github-repositories.md#44-rate-limit)). Untrusted text from public pull requests reaches the UI, so it's always treated as text.
 - **Next:** the public demo could show the public repositories' real pull request data, as decision 002 allows public data (open question in the design).
 - **Undo:** unset `GITHUB_SOURCES_FILE`. The page then says GitHub isn't configured; the stored copy stays until retention removes it, or the tables are dropped by a later migration.
 

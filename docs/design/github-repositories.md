@@ -1,6 +1,6 @@
 # Design: Repositories, pull requests and CI runs from GitHub
 
-**Status:** draft, waiting on decision [006](../decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md) · **Owner:** portal · **Last updated:** 2026-12-11
+**Status:** decided, being built · decision [006](../decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md) · **Owner:** portal · **Last updated:** 2026-12-11
 
 The portal syncs a copy of what's happening in a set of GitHub repositories: open pull requests and their checks, branches, what's waiting to be released, and the `bh` reports their CI saves. A *Repositories* page shows it, *Pipelines* gets real data from it, and Claude sessions read and refresh it through the API as they open pull requests. Why it works this way: decision 006.
 
@@ -12,6 +12,8 @@ The portal syncs a copy of what's happening in a set of GitHub repositories: ope
 | Which repositories | **Sources**: a token plus either all the repositories it can read or a named list; several sources allowed (owner 2026-12-11) |
 | Scope of the first version | **Pull requests and branches together with real Pipelines data** from CI artifacts (owner 2026-12-11) |
 | Process | **This design and decision 006 first**, reviewed as a docs pull request, then built in the order of §10 (owner 2026-12-11) |
+| Which repositories first | **Public repositories only**, with a token that's granted no repositories, so it can't read anything private. Private repositories are added later, one at a time, each by choice (owner 2026-12-11, §2) |
+| The open questions | Settled with the defaults in §11 so the build can start (owner 2026-12-11: "I just want to get the GitHub pipeline and PR visibility working"); each can change later |
 
 ---
 
@@ -44,11 +46,11 @@ Fine-grained personal access tokens, read-only. Permissions are from GitHub's ta
 | `GET /repos/{o}/{r}/actions/runs/{id}/artifacts` and `…/artifacts/{id}/zip` | the `bh-report` artifact (§6) | Actions: read |
 | `GET /repos/{o}/{r}/commits/{sha}/status` | CI outside GitHub Actions that reports commit statuses | Commit statuses: read |
 
-So a token needs **Metadata, Contents, Pull requests, Actions and Commit statuses, all read-only**, and nothing else.
+So a token for **private** repositories needs **Metadata, Contents, Pull requests, Actions and Commit statuses, all read-only**, and nothing else. A token for **public** repositories needs no repository permissions at all (next list).
 
 - **No Checks API.** GitHub's token limitations say fine-grained tokens can't call it, so check runs (`/commits/{ref}/check-runs`) are out. GitHub Actions results come from the Actions API instead, which gives the same pass/fail per workflow and job. Checks from other GitHub Apps aren't seen. None of the repositories uses one today.
 - **Contents: read can read code.** The portal never asks for file contents, but the token could. This is the main reason the token is kept to the repositories it needs, and why it isn't a classic token (whose `repo` scope also grants write).
-- **Public repositories:** GitHub says fine-grained tokens "always include read-only access to all public repositories". **[guess]** Whether every call above works on a public repository the token wasn't granted isn't stated per endpoint. Checked against the real API before the build pull request, and the README then says exactly which grants public repositories need.
+- **Public repositories need no grants.** GitHub says fine-grained tokens "always include read-only access to all public repositories". Checked on 2026-12-11 against this repository with no token at all: every call in the table answered `200` except the artifact download, which answered `401`, since GitHub only serves artifacts to a signed-in caller. So the token for public repositories is a fine-grained token with *Repository access: Public repositories*, granted nothing, and that's what the first version uses. **[guess]** That such a token is accepted for the artifact download is checked when the owner has made one.
 - **Expiry:** fine-grained tokens expire after 1 to 366 days, or never if the account allows it. A sync that gets `401` marks the source *token expired or revoked* and keeps the last copy.
 
 ## 3. Configuration
@@ -228,11 +230,13 @@ One pull request each, in this order:
 6. **build-helpers' CI** does the same (in build-helpers).
 7. **Claude's token and routine** (§8): no code; a note in the owner's notes once it works.
 
-## 11. Open questions
+## 11. Questions, settled
 
-1. **Sources:** one fine-grained token for `ccn8-caleb` covering the 12 repositories in scope (excluding the others), or a token per group, such as public and private?
-2. **Sync interval:** 10 minutes, or shorter while sessions are active?
-3. **History:** keep closed and merged pull requests for 365 days, or for good (they're small)?
-4. **Claude's user:** a separate "Claude" portal user with the operator role, so the audit log tells its syncs apart, or a token on the owner's account?
-5. **Demo:** show the public repositories' real pull requests and CI in the static demo (§7.3)?
-6. **Other GitHub Apps' checks:** if a repository later uses a GitHub App that reports check runs, the Actions API won't show them. Accept that, or add a GitHub App with Checks: read then?
+Settled with these defaults on 2026-12-11 so the build could start; each can change later:
+
+1. **Sources:** one fine-grained token for the owner's public repositories, granted no repositories (§2). Private repositories later, one at a time, with their own token and explicit list.
+2. **Sync interval:** 10 minutes, plus a sync on request after each pull request.
+3. **History:** closed and merged pull requests kept 365 days.
+4. **Claude's user:** a separate portal user with the operator role, so the audit log tells its syncs apart.
+5. **Demo:** not in the first version (§7.3).
+6. **Other GitHub Apps' checks:** accepted as not shown; Actions runs and commit statuses are.
