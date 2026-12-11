@@ -1,13 +1,11 @@
 # Next steps (working list)
 
-Things that can be done by hand, in roughly this order. Kept up to date at the end of each work session.
+Things that can be done by hand, in roughly this order. Kept up to date at the end of each work session. It lists work on the project; nothing here describes a particular deployment.
 
 ## Verify what's built
 
 CI passes on GitHub (last checked on the 0.7.1 release, 2026-12-11).
 
-- [x] **Portal container updated to 0.7.1** (2026-12-11): rebuilt with `docker compose --profile container up -d --build portal`; migration `018` applied on start, and *Configs & Secrets* reads OpenBao again. The database was backed up first, outside the repository.
-- [ ] **Before exposing the portal through Traefik** (`kintsugi.concatn8.net`, `--profile container`): sign in as your own admin and **disable `admin@kintsugi.local`** on *Users & Access* (its password and authenticator secret are public in `portal/internal/config/config.go`). The container is already out of dev mode with secrets in the gitignored `portal/.env.container` (created 2026-11-23). Then start Traefik (`~/docker-hosts/traefik`), add DNS for `kintsugi.` and `grafana.concatn8.net` if not covered by a wildcard, and set `GRAFANA_ROOT_URL=https://grafana.concatn8.net` + `GRAFANA_COOKIE_SECURE=true` in the dev-tools `monitoring/.env`.
 - [ ] **Install the VSCode extension 0.2.0** (`tools/vscode-bridge/README.md`): `npm run package` there, then `code --install-extension kintsugi-bridge-0.2.0.vsix` in a terminal of your **Remote-SSH** window. Its review screen and the single-undo write have no automated tests: try it once the Use page has the *Open in VSCode* button.
 - [ ] **Set up the summary cards:** on the Overview, **⚙ Customize** → pick cards, and (as admin) enter the hosting cost: average power draw of all your hosts in watts (a smart plug or UPS readout is easiest), electricity price per kWh, currency, and fixed monthly costs (internet, hardware financing, colo).
 - [ ] **Try the resource cards:** add *Container CPU/memory/network/disk I/O*, *Host storage/memory/load*. Container cards say "Collecting…" for ~15 s after a restart. If your hosts have more than one disk worth watching, set `METRICS_DISK_PATHS` (see `portal/.env.example`). Check the thresholds suit you (storage 80/90%, memory 85/95%, load 1/2 per CPU; constants in `portal/internal/server/dashboard_resources.go`).
@@ -21,10 +19,6 @@ CI passes on GitHub (last checked on the 0.7.1 release, 2026-12-11).
   - Command drawer: Logs/Stats/Inspect switching on a container, Copy, Run in VSCode
   - Theme toggle, mobile layout (narrow window: menu button, bottom dock)
 - [ ] **Verify SSO with Authentik:** set it up following `docs/authentication.md` (check the **Signing Key** setting), then work through `docs/sso-verification.md` and record the results there. Microsoft 365 was verified on 2026-12-11.
-- [ ] **Monitoring stack** (the private `dev-tools` repository's `monitoring/`, running on this machine since 2026-11-23): sign in at `http://localhost:3300` as `admin`; the password is in its `.env` (gitignored, generated). Look at the *Kintsugi → Docker containers* and *Docker host* dashboards. Then:
-  - **Grafana sign-in through Authentik:** follow dev-tools' `monitoring/README.md` → *Sign in with Authentik* (not tested yet; the group claim mapping is the part most likely to need adjusting).
-  - Decide how Grafana should be reached (loopback only today; `GRAFANA_BIND=0.0.0.0` or your reverse proxy), and set `GRAFANA_ROOT_URL` to match.
-  - Add `/home` to Kintsugi's `METRICS_DISK_PATHS` (it is a separate disk; Grafana shows it, the portal's storage card only watches `/`).
 - [ ] **`npm --prefix portal/ui audit fix`**: a moderate Astro advisory, for features this site doesn't use. Rebuild and click through afterwards.
 
 ## Decisions waiting on you
@@ -38,7 +32,7 @@ CI passes on GitHub (last checked on the 0.7.1 release, 2026-12-11).
 - [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
 
 - [ ] **Try the template builder:** *Templates* → **+ New template**, drag blocks from the palette onto *Drop a block here*, bind parameters in the inspector, save, submit, publish (as admin), then **Use**. Also try **+ New block**. Screenshots from the browser tests are in `portal/ui/test-results/screens/` after `npm --prefix portal/ui run test:e2e`.
-- [ ] **One-time setup for browser tests locally:** `docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e` (already done on this machine) and `npx --prefix portal/ui playwright install chromium`.
+- [ ] **One-time setup for browser tests locally:** `docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e` and `npx --prefix portal/ui playwright install chromium`.
 
 ## Builder polish (noticed in screenshots, not done)
 
@@ -83,10 +77,9 @@ See `docs/design/delivery-data-and-public-demo.md` §7. The demo is a static sit
 **Demo go-live** (done 2026-12-10):
 
 - [x] *Settings → Pages*: source **GitHub Actions**, custom domain `kintsugi-demo.concatn8.com`.
-- [x] DNS for `kintsugi-demo`, proxied by Cloudflare. Cloudflare redirects `http://` to `https://` (checked 2026-12-11).
+- [x] DNS for `kintsugi-demo`, served over HTTPS.
 - [x] `master` allowed in *Settings → Environments → github-pages*.
 - [x] Kintsugi 0.7.0 released; `deploy-demo` published the demo.
-- [ ] **Check Cloudflare's SSL/TLS mode for the zone is *Full*,** so the hop from Cloudflare to GitHub Pages is HTTPS too. GitHub's own *Enforce HTTPS* is off: behind Cloudflare's proxy, GitHub can't issue its certificate. **[guess]** Not checked: the mode is only visible in Cloudflare.
 
 **After the demo is live:** the demo scans infra-nexus at a pinned commit, `INFRA_NEXUS_REF` in `.github/workflows/ci.yml` (9b58d59, the merge of infra-nexus#29), so its banner names a commit, not a version. No infra-nexus release contains that commit yet, and its `development` has since moved to the module layout (infra-nexus#30–#37, merged; no release yet on 2026-12-11), which the scanner hasn't been run against. Once infra-nexus releases the split, move the pin to the release tag in its own pull request: run the scanner against the new layout, fix what it misses, and re-record the demo.
 
