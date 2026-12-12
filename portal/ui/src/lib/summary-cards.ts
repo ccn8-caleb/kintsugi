@@ -63,42 +63,44 @@ function meter(m: Meter | undefined): SafeHtml | null {
   if (!m) return null;
   const bad = m.bad ?? 0;
   if (m.count && m.count <= MAX_SEGMENTS) {
-    return html`<div class="stat-meter segments" aria-hidden="true">${Array.from({ length: m.count }, (_, i) => html`<i class="${i >= m.count! - bad ? 'bad' : 'good'}"></i>`)}</div>`;
+    return html`<span class="stat-meter segments" aria-hidden="true">${Array.from({ length: m.count }, (_, i) => html`<i class="${i >= m.count! - bad ? 'bad' : 'good'}"></i>`)}</span>`;
   }
   if (m.count) {
-    return html`<div class="stat-meter" aria-hidden="true"><i class="good" style="${width(m.percent)}"></i><i class="bad" style="${width(100 - m.percent)}"></i></div>`;
+    return html`<span class="stat-meter" aria-hidden="true"><i class="good" style="${width(m.percent)}"></i><i class="bad" style="${width(100 - m.percent)}"></i></span>`;
   }
-  return html`<div class="stat-meter" aria-hidden="true"><i style="${width(m.percent)}"></i></div>`;
+  return html`<span class="stat-meter" aria-hidden="true"><i style="${width(m.percent)}"></i></span>`;
 }
 
 // The name sits in a chip, so its dashes and digits don't run into the text. It
 // shortens with … rather than widen the card; the title has it in full.
 const subject = (s: Subject | undefined) =>
   s
-    ? html`<div class="stat-subject"><span class="stat-subject-label">${s.label}</span> <code title="${s.name}">${s.name}</code> <span class="stat-subject-value">${s.value}</span></div>`
+    ? html`<span class="stat-subject"><span class="stat-subject-label">${s.label}</span> <code title="${s.name}">${s.name}</code> <span class="stat-subject-value">${s.value}</span></span>`
     : null;
 
-const detail = (c: SummaryCard) => (c.detail ? html`<div class="stat-detail">${c.detail}</div>` : null);
+const detail = (c: SummaryCard) => (c.detail ? html`<span class="stat-detail">${c.detail}</span>` : null);
 
+// Cards are buttons: clicking one opens its details over the page (data-open-card).
+// Spans, not divs, because a button may only hold phrasing content.
 const tile = (c: SummaryCard, withMeter: boolean) => html`
-  <div class="stat-tile tone-${c.tone}" data-card="${c.id}">
-    <div class="stat-label">${c.title}</div>
-    <div class="stat-value">${c.value}</div>
+  <button type="button" class="stat-tile tone-${c.tone}" id="card-${c.id}" data-card="${c.id}" data-open-card="${c.id}" aria-haspopup="dialog">
+    <span class="stat-label">${c.title}</span>
+    <span class="stat-value">${c.value}</span>
     ${withMeter ? meter(c.meter) : null}
     ${subject(c.subject)}
     ${detail(c)}
-    ${STATE[c.tone] ? html`<div class="stat-state">${STATE[c.tone]}</div>` : null}
-  </div>
+    ${STATE[c.tone] ? html`<span class="stat-state">${STATE[c.tone]}</span>` : null}
+  </button>
 `;
 
 const row = (c: SummaryCard) => html`
-  <div class="stat-row tone-${c.tone}" data-card="${c.id}">
-    <div class="stat-label">${c.title}</div>
-    <div class="stat-value">${c.value}</div>
+  <button type="button" class="stat-row tone-${c.tone}" id="card-${c.id}" data-card="${c.id}" data-open-card="${c.id}" aria-haspopup="dialog">
+    <span class="stat-label">${c.title}</span>
+    <span class="stat-value">${c.value}</span>
     ${meter(c.meter)}
     ${subject(c.subject)}
     ${detail(c)}
-  </div>
+  </button>
 `;
 
 function attention(cards: SummaryCard[]): SafeHtml {
@@ -107,7 +109,7 @@ function attention(cards: SummaryCard[]): SafeHtml {
   return html`
     <section class="card stat-attention ${list[0].tone === 'fail' ? 'tone-fail' : 'tone-warn'}">
       <h3>${list.length === 1 ? '1 thing needs attention' : `${list.length} things need attention`}</h3>
-      <ul>${list.map((c) => html`<li class="tone-${c.tone}"><span><strong>${c.title}:</strong> ${c.value}${c.detail ? ` · ${c.detail}` : null}</span></li>`)}</ul>
+      <ul>${list.map((c) => html`<li class="tone-${c.tone}"><button type="button" id="attention-${c.id}" data-open-card="${c.id}" aria-haspopup="dialog"><strong>${c.title}:</strong> ${c.value}${c.detail ? ` · ${c.detail}` : null}</button></li>`)}</ul>
     </section>
   `;
 }

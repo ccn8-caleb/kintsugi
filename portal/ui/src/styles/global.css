@@ -493,6 +493,32 @@ a.brand-lockup:hover {
   grid-area: 1 / 2;
 }
 
+/* Cards and attention items are buttons that open their details. */
+.stat-tile,
+.stat-row,
+.stat-attention li button {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.stat-row,
+.stat-attention li button {
+  border: 0;
+  background: none;
+}
+
+.stat-tile:hover {
+  border-color: var(--rim-hover);
+}
+
+.stat-row:hover .stat-label,
+.stat-attention li button:hover {
+  text-decoration: underline;
+}
+
 /* A word and a shape back up the colour. */
 .stat-state {
   display: flex;
@@ -581,6 +607,10 @@ a.brand-lockup:hover {
 
 .stat-group {
   padding-bottom: 0.4rem;
+}
+
+.stat-attention li button {
+  padding: 0;
 }
 
 .stat-row {
@@ -1057,6 +1087,7 @@ pre {
     min-height: 44px;
   }
 
+  .stat-attention li button,
   .link-button {
     min-height: 44px;
     display: inline-flex;
@@ -1927,6 +1958,57 @@ td.num {
 
 .detail-section > p {
   margin: 0.5rem 0 0;
+}
+
+/* A card's details: its figure, then the items behind it. */
+.card-figure {
+  display: grid;
+  gap: 0.25rem;
+  --tone: var(--text-primary);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.card-figure code {
+  margin: 0 0.3rem;
+  padding: 0.05rem 0.4rem;
+  background: var(--bg-well);
+  border-radius: 5px;
+}
+
+.card-figure.tone-warn { --tone: var(--warn); }
+.card-figure.tone-fail { --tone: var(--danger); }
+
+.detail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.86rem;
+}
+
+.detail-list li {
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.detail-list li + li {
+  border-top: 1px solid var(--rim-side);
+}
+
+.detail-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.detail-item > :first-child {
+  min-width: 0;
+}
+
+.detail-item > :last-child {
+  flex: none;
+  max-width: 55%;
 }
 
 .stat-grid {

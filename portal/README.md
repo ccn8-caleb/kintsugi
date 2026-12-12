@@ -280,6 +280,8 @@ Each user picks up to 12 summary cards on the Overview (**Customize**), their or
 | Meters (default) | Quiet, plus a small bar on values with a limit: percentages, and items with how many are in trouble |
 | Grouped | What needs attention as a list, then the figures by topic, in the order of the user's cards |
 
+Clicking a card opens what's behind it in a pop-up, without leaving the page. A container card (CPU, memory, network, disk I/O) opens the container it names, with the same live details as on Platform Containers. The others list the items behind the number, such as failing findings, pipeline runs or open pull requests, or explain the figure if that's all there is.
+
 The choice is saved to the account (`PUT /api/v1/me/dashboard` with `view`, `cards` or both). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
 
 | Card | Source |

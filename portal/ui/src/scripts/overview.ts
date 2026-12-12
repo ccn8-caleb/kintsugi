@@ -1,9 +1,31 @@
 // portal/ui/src/scripts/overview.ts — the Control Tower summary page.
-import { fetchMe, fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
-import { fetchDashboard, openDashboardSettings, renderSummary, type Dashboard } from '../lib/dashboard';
+import {
+  fetchAuditFindings,
+  fetchAuditLog,
+  fetchMe,
+  fetchOpenPullRequests,
+  fetchOverview,
+  fetchPipelineRuns,
+  getSelectedEnv,
+  matchesEnv,
+  onViewChange,
+  type OverviewResponse,
+} from '../lib/api';
+import {
+  auditLogBody,
+  cardBody,
+  containersBody,
+  costBody,
+  findingsBody,
+  pipelineRunsBody,
+  pullRequestsBody,
+  scansBody,
+} from '../lib/card-details';
+import { fetchDashboard, fetchHostingCost, openDashboardSettings, renderSummary, type Dashboard } from '../lib/dashboard';
 import { showCommandDrawer } from '../lib/drawer';
 import { environmentName } from '../lib/environments';
-import { html, setHtml } from '../lib/html';
+import { html, setHtml, type SafeHtml } from '../lib/html';
+import { openInfoModal, type InfoModal } from '../lib/modal';
 import {
   alignmentTone,
   byContainerUrgency,
@@ -18,7 +40,10 @@ import {
   type Tone,
 } from '../lib/status';
 import type { WatchedContainer } from '../lib/api';
+import type { SummaryCard } from '../lib/summary-cards';
 import { buildVscodeFileUri } from '../lib/vscode';
+import { fetchWorkloads, type Workload, type WorkloadsReport } from '../lib/workloads';
+import { containerDetails } from './views/details';
 
 let state: OverviewResponse | null = null;
 
@@ -115,7 +140,7 @@ function render(): void {
   );
 }
 
-/** Overview icon: fill shows the state, the ring shows the healthcheck; links to the container's details. */
+/** Overview icon: fill shows the state, the ring shows the healthcheck; opens the container's details (the link is for a new tab). */
 function containerIcon(c: WatchedContainer) {
   const tone: Tone = containerTone(c);
   const stopped = c.state === 'exited' || c.state === 'dead';
@@ -124,6 +149,7 @@ function containerIcon(c: WatchedContainer) {
     <a
       class="container-icon tone-${tone} health-${c.health ?? 'none'}${stopped ? ' is-stopped' : ''}"
       href="/containers?container=${encodeURIComponent(c.name)}"
+      data-container-name="${c.name}"
       title="${label}"
       aria-label="${label}"
     >
@@ -155,6 +181,120 @@ byId('customize-summary-btn').addEventListener('click', async () => {
     renderSummary(byId('summary-cards'), dashboard);
   }
 });
+
+// ---- Details over the page: what's behind a card, and one container ----
+
+let workloads: WorkloadsReport | null = null;
+/** The id of what opened the pop-up. A refresh may have replaced the element since. */
+let opener = '';
+
+/** The browser returns focus by itself unless the opener was redrawn meanwhile. */
+function restoreFocus(): void {
+  if (document.activeElement === document.body) document.getElementById(opener)?.focus();
+}
+
+const container = containerDetails(() => workloads, restoreFocus);
+
+/** Opens the pop-up at once, then fills it. `fill` gets the modal and whether the user has closed it. */
+function openWhileLoading(title: string, description: string, first: SafeHtml, fill: (modal: InfoModal, closed: () => boolean) => Promise<void>): void {
+  const modal = openInfoModal({ title, description, body: first });
+  let closed = false;
+  modal.closed.then(() => {
+    closed = true;
+    restoreFocus();
+  });
+  fill(modal, () => closed).catch((err: Error) => modal.update(html`${first}<p class="form-error">Could not load the details: ${err.message}</p>`));
+}
+
+async function loadWorkloads(): Promise<Workload[]> {
+  workloads = await fetchWorkloads();
+  return workloads?.workloads ?? [];
+}
+
+function openContainer(name: string): void {
+  openWhileLoading(name, 'Container details', html`<p class="muted">Loading…</p>`, async (modal, closed) => {
+    const w = (await loadWorkloads()).find((x) => x.name === name);
+    if (closed()) return;
+    if (!w) return modal.update(html`<p class="muted">This container is no longer running or no longer labelled kintsugi.watch=true.</p>`);
+    modal.close();
+    container.open(w.id);
+  });
+}
+
+/** The items behind a card, or undefined when the figure is all there is. */
+async function behindCard(c: SummaryCard): Promise<SafeHtml | undefined> {
+  switch (c.id) {
+    case 'containers':
+      return containersBody(await loadWorkloads(), 'state');
+    case 'host_memory':
+    case 'container_memory':
+      return containersBody(await loadWorkloads(), 'memory');
+    case 'host_load':
+    case 'container_cpu':
+    case 'container_network':
+    case 'container_disk_io':
+      return containersBody(await loadWorkloads(), 'cpu');
+    case 'policy_violations':
+    case 'compliance': {
+      const data = await fetchAuditFindings();
+      return data ? findingsBody(data) : undefined;
+    }
+    case 'last_scan':
+      return scansBody((await fetchAuditFindings())?.runs ?? []);
+    case 'pipelines':
+      return pipelineRunsBody((await fetchPipelineRuns({}))?.runs ?? [], Number(c.value) || 0);
+    case 'pull_requests':
+      return pullRequestsBody((await fetchOpenPullRequests())?.pullRequests ?? []);
+    case 'audit_events':
+    case 'sign_ins': {
+      const page = await fetchAuditLog('all');
+      return page ? auditLogBody(page.entries, Number(c.value) || 0, c.id === 'sign_ins', page.next !== null) : undefined;
+    }
+    case 'monthly_cost': {
+      const r = await fetchHostingCost();
+      if (!r.ok) throw new Error(r.error ?? 'unknown error');
+      return r.data.configured ? costBody(r.data.cost, r.data.energyKwh) : undefined;
+    }
+  }
+  return undefined;
+}
+
+function openCard(id: string): void {
+  const c = dashboard?.cards.find((x) => x.id === id);
+  if (!c) return;
+  // These name the one container that matters, so go straight to it.
+  if (id.startsWith('container_') && c.subject) return openContainer(c.subject.name);
+  const about = dashboard?.catalog.find((x) => x.id === id)?.description ?? '';
+  openWhileLoading(c.title, about, cardBody(c, undefined), async (modal) => {
+    const [behind, me] = await Promise.all([behindCard(c), fetchMe()]);
+    modal.update(cardBody(c, me?.role, behind));
+  });
+}
+
+byId('summary-cards').addEventListener('click', (e) => {
+  const el = (e.target as Element).closest<HTMLElement>('[data-open-card]');
+  if (!el?.dataset.openCard) return;
+  opener = el.id;
+  openCard(el.dataset.openCard);
+});
+byId('watched-containers-grid').addEventListener('click', (e) => {
+  const icon = (e.target as Element).closest<HTMLElement>('[data-container-name]');
+  // Ctrl, ⌘ and Shift still open the Containers page in a tab or window.
+  if (!icon?.dataset.containerName || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  opener = '';
+  openContainer(icon.dataset.containerName);
+});
+// A card's list of containers: each name opens that container instead.
+byId('kintsugi-modal').addEventListener('click', (e) => {
+  const name = (e.target as Element).closest<HTMLElement>('[data-open-container]')?.dataset.openContainer;
+  if (!name) return;
+  byId('modal-cancel-x').click();
+  container.open(name);
+});
+setInterval(() => {
+  if (container.isOpen() && document.visibilityState === 'visible') loadWorkloads().then(() => container.refresh(), () => {});
+}, 15_000);
 
 onViewChange(render);
 loadSummary();

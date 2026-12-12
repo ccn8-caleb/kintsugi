@@ -38,16 +38,20 @@ async function json<T>(method: string, url: string, body?: unknown): Promise<{ o
 }
 
 export const fetchDashboard = () => json<Dashboard>('GET', '/api/v1/dashboard');
+export const fetchHostingCost = () => json<{ configured: boolean; cost: HostingCost; energyKwh: number }>('GET', '/api/v1/settings/hosting-cost');
 
 export function renderSummary(container: HTMLElement, d: Dashboard): void {
   container.setAttribute('aria-busy', 'false');
   container.dataset.view = d.view;
+  const focused = container.contains(document.activeElement) ? document.activeElement!.id : '';
   setHtml(
     container,
     d.cards.length === 0
       ? html`<p class="muted summary-empty">No summary cards selected. Use <strong>⚙ Customize</strong> to add some.</p>`
       : summaryHtml(d.cards, d.view)
   );
+  // The cards refresh every minute: don't lose a keyboard user's place.
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
 }
 
 // ---- Settings modal --------------------------------------------------------------------

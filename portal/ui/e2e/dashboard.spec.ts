@@ -120,3 +120,68 @@ test('each user picks how the summary is drawn', async ({ page }) => {
   await expect(summary.locator('.stat-tile')).toHaveCount(4);
   noErrors();
 });
+
+test('a card opens what is behind it, without leaving the page', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.request.put('/api/v1/me/dashboard', { data: { cards: ['audit_events', 'policy_violations', 'containers', 'container_memory', 'uptime'], view: 'meters' } });
+  await page.goto('/');
+  const modal = page.locator('#kintsugi-modal');
+  const title = page.locator('#modal-title');
+
+  // Signing in wrote an entry, so there's at least one. Keyboard works, and focus comes back.
+  const events = page.locator('[data-card="audit_events"]');
+  await events.focus();
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Audit events (24h)');
+  await expect(modal.locator('.detail-list li').first()).toContainText('@');
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(events).toBeFocused();
+
+  await page.locator('[data-card="policy_violations"]').click();
+  await expect(modal.locator('.detail-section h4')).toHaveText('Not passing');
+  await expect(modal.locator('a[href="/audits"]')).toBeVisible();
+  await page.click('#modal-cancel-x');
+
+  // A card with nothing behind it still explains its figure.
+  await page.locator('[data-card="uptime"]').click();
+  await expect(page.locator('#modal-desc')).toContainText('last started');
+  await expect(modal.locator('.card-figure')).toContainText('since');
+  await page.click('#modal-cancel-x');
+
+  // Grouped: the attention list opens the same details.
+  await page.request.put('/api/v1/me/dashboard', { data: { view: 'grouped' } });
+  await page.reload();
+  await page.locator('.stat-row[data-card="uptime"]').click();
+  await expect(title).toHaveText('Portal uptime');
+  await page.click('#modal-cancel-x');
+  await page.request.put('/api/v1/me/dashboard', { data: { view: 'meters' } });
+  await page.reload();
+
+  // Containers: the list, then one container's own details; a container card goes straight there.
+  await page.locator('[data-card="containers"]').click();
+  await expect(modal.locator('.detail-section h4')).toHaveText('Watched containers');
+  const first = modal.locator('[data-open-container]').first();
+  if ((await first.count()) > 0) {
+    const name = (await first.textContent())!.trim();
+    await first.click();
+    await expect(title).toHaveText(name);
+    await expect(modal.locator('.detail-section h4', { hasText: 'Resources' })).toBeVisible();
+    await page.click('#modal-cancel-x');
+
+    const chip = page.locator('[data-card="container_memory"] code');
+    await expect(async () => {
+      await page.reload();
+      await expect(chip).toBeVisible({ timeout: 1000 }); // after the first sample
+    }).toPass({ timeout: 20_000 });
+    const largest = (await chip.textContent())!;
+    await chip.click();
+    await expect(title).toHaveText(largest);
+    await expect(modal.locator('.detail-section h4', { hasText: 'Resources' })).toBeVisible();
+    await page.click('#modal-cancel-x');
+  }
+  await expect(page).toHaveURL(/\/$/);
+  noErrors();
+  await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
+});

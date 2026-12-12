@@ -159,6 +159,7 @@ box-shadow: var(--shadow-tile);   /* includes the inset 0 1px 0 var(--rim-top) b
 - **Colour means attention.** `ok` and `neutral` cards are plain: `--bg-surface`, `--rim-side`, `12px` radius, `--shadow-tile`. `warn` and `fail` tint the background (7% of `--warn` or `--danger`) and the border (45%), and colour the value.
 - **Colour is never the only sign.** `warn` adds a diamond and *Check*, `fail` a square and *Act on this*.
 - `.stat-meter` (8px) is decorative and `aria-hidden`: the value and detail say the same in words. Only values with a limit get one. Up to 20 items draw as segments, more as one split bar.
+- `.stat-tile`, `.stat-row` and each attention item are `<button>`s (`data-open-card`) that open the card's details in the shared dialog. They hold spans, not divs. Hover changes the border on tiles and underlines rows.
 - `.stat-subject` is the one thing behind a value (*Busiest*, the container, its figure). The name is a `code` chip on `--bg-well`. It shortens with … and has the full name in its `title`, so a long name never widens the card.
 - They don't react to hover, because they aren't clickable.
 - Inner text is left-aligned: `.stat-label` (0.8rem/600), `.stat-value` (1.6rem/800, `tabular-nums`; 1.4rem at ≤640px, 1.15rem in a row), `.stat-detail` (0.78rem).
