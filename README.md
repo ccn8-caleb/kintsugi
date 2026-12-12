@@ -35,7 +35,7 @@
 | | |
 | --- | --- |
 | **Version** | Alpha: early development. The badge above shows the latest release, and the [changelog](CHANGELOG.md) what each one changed. A [public demo](https://kintsugi-demo.concatn8.com) runs in the browser on synthetic data |
-| **Tests** | 207 Go tests (278 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 91 UI unit tests, 43 browser tests against the running portal and 34 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
+| **Tests** | 208 Go tests (279 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 91 UI unit tests, 43 browser tests against the running portal and 34 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
 | **Requires** | Docker, Go and Node to run it locally (PostgreSQL comes up in Docker). A secret store and Grafana are optional ([what it needs](docs/platform-requirements.md)) |
 | **Your data** | In the portal's PostgreSQL. It reads metadata only: secret values are never read from the store, and nothing is written to GitHub or the clusters |
 
@@ -124,10 +124,10 @@ Configuration, every setting (`portal/.env.example`), the Docker image and the A
 
 | Suite | What it covers | Run it |
 | --- | --- | --- |
-| **Go** (207 tests, 278 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
+| **Go** (208 tests, 279 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
 | **UI unit** (91) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
 | **Browser** (43) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
-| **Demo** (34) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
+| **Demo** (35) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
 
 Go coverage is **75% of statements** and 89% of functions, measured across all the Go packages (`go test -coverpkg=./... ./...`) on 2026-12-12. Go doesn't measure lines or branches. The UI's coverage isn't measured yet. CI runs every suite on each pull request ([`ci.yml`](.github/workflows/ci.yml)), and `gofmt`, `go vet` and `astro check` too.
 
