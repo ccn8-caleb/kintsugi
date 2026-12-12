@@ -185,3 +185,66 @@ test('a card opens what is behind it, without leaving the page', async ({ page }
   noErrors();
   await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
 });
+
+test('HUD mode fills the screen and lists what changes', async ({ page }) => {
+  await signIn(page);
+  await page.request.put('/api/v1/me/dashboard', { data: { cards: ['containers', 'host_memory', 'users', 'uptime'], view: 'grouped' } });
+  // Fixed numbers, changed by the test.
+  let containers = { value: '7 / 7', detail: 'All running and healthy', tone: 'ok' };
+  let down = false;
+  await page.route('**/api/v1/dashboard', async (route) => {
+    if (down) return route.fulfill({ status: 500, json: { error: 'internal error' } });
+    const res = await route.fetch();
+    const body = await res.json();
+    body.cards = body.cards.map((c: { id: string }) => (c.id === 'containers' ? { ...c, ...containers } : c));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.clock.install();
+  await page.goto('/');
+  const hud = page.locator('#hud');
+  const alerts = page.locator('#hud-alerts');
+  await expect(page.locator('.stat-row')).toHaveCount(4);
+
+  await page.click('#hud-btn');
+  await expect(hud.locator('.stat-tile')).toHaveCount(4); // tiles, whatever the style
+  await expect(alerts).toContainText('No changes since');
+  await expect(page.locator('#hud-updated')).toContainText('Updated');
+  const box = (await hud.boundingBox())!;
+  const view = await page.evaluate(() => [innerWidth, innerHeight]);
+  expect([box.width, box.height]).toEqual(view);
+  await expect(page.locator('#customize-summary-btn')).toBeHidden();
+
+  containers = { value: '6 / 7', detail: '1 container stopped', tone: 'warn' };
+  await page.clock.runFor(15_000);
+  await expect(alerts.locator('li')).toContainText(/Containers running\s+7 \/ 7 → 6 \/ 7 · 1 container stopped/);
+  await expect(page.locator('#card-containers')).toHaveClass(/changed/);
+  await page.screenshot({ path: 'test-results/screens/hud.png' });
+
+  // A change opens its card; closing that stays in the HUD.
+  await alerts.locator('li button').click();
+  await expect(page.locator('#modal-title')).toHaveText('Containers running');
+  await page.click('#modal-cancel-x');
+  await expect(hud).toHaveClass(/hud/);
+
+  // The portal stops answering: the cards stay, and the header says so.
+  down = true;
+  await page.clock.runFor(15_000);
+  await expect(page.locator('#hud-updated')).toContainText('Not updating since');
+  await expect(hud.locator('.stat-tile')).toHaveCount(4);
+  down = false;
+  await page.clock.runFor(15_000);
+  await expect(page.locator('#hud-updated')).toContainText(/^Updated/);
+
+  await page.click('#hud-clear');
+  await expect(alerts).toContainText('No changes since');
+
+  // Back to the page as it was, and reachable again.
+  await page.click('#hud-btn');
+  await expect(hud).not.toHaveClass(/hud/);
+  await expect(page.locator('.stat-row')).toHaveCount(4);
+  await page.click('#customize-summary-btn');
+  await expect(page.locator('#modal-title')).toHaveText('Customize summary');
+  await page.click('#modal-cancel-x');
+  await page.unroute('**/api/v1/dashboard');
+  await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
+});

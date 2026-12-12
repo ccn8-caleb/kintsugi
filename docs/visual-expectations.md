@@ -160,6 +160,7 @@ box-shadow: var(--shadow-tile);   /* includes the inset 0 1px 0 var(--rim-top) b
 - **Colour is never the only sign.** `warn` adds a diamond and *Check*, `fail` a square and *Act on this*.
 - `.stat-meter` (8px) is decorative and `aria-hidden`: the value and detail say the same in words. Only values with a limit get one. Up to 20 items draw as segments, more as one split bar.
 - `.stat-tile`, `.stat-row` and each attention item are `<button>`s (`data-open-card`) that open the card's details in the shared dialog. They hold spans, not divs. Hover changes the border on tiles and underlines rows.
+- `.hud` (`scripts/hud.ts`) makes the summary fill the screen at `z-index: 55`. Tiles scale with `--hud-scale`, from about 0.8 to 3; below that they keep normal size and the grid scrolls. `#hud-alerts` lists changes, coloured by tone and timed. A tile that just changed has a 2px outline.
 - `.stat-subject` is the one thing behind a value (*Busiest*, the container, its figure). The name is a `code` chip on `--bg-well`. It shortens with … and has the full name in its `title`, so a long name never widens the card.
 - They don't react to hover, because they aren't clickable.
 - Inner text is left-aligned: `.stat-label` (0.8rem/600), `.stat-value` (1.6rem/800, `tabular-nums`; 1.4rem at ≤640px, 1.15rem in a row), `.stat-detail` (0.78rem).
@@ -344,7 +345,7 @@ Rules:
 
 ### 4.4 Container icons (Overview *Platform Containers*)
 
-`scripts/overview.ts` `containerIcon()` renders each watched container as `a.container-icon` linking to `/containers?container=<name>`, which opens that container's Details modal and then drops the parameter.
+`scripts/overview.ts` `containerIcon()` renders each watched container as `a.container-icon` whose click opens that container's Details modal in place. Its link, `/containers?container=<name>`, is for a new tab: that page opens the same modal and then drops the parameter.
 
 | Part | Driven by | Look |
 |---|---|---|

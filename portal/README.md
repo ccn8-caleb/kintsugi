@@ -282,6 +282,8 @@ Each user picks up to 12 summary cards on the Overview (**Customize**), their or
 
 Clicking a card opens what's behind it in a pop-up, without leaving the page. A container card (CPU, memory, network, disk I/O) opens the container it names, with the same live details as on Platform Containers. The others list the items behind the number, such as failing findings, pipeline runs or open pull requests, or explain the figure if that's all there is.
 
+**HUD** shows the cards full screen, for a wall display or a quick look from across the room. The cards grow to fill the screen, refresh every 15 seconds and still open their details. A bar lists what changed since the HUD opened, newest first: counts such as containers or policy violations when they change, and measurements such as CPU or storage only when they cross a warning threshold. If the portal stops answering, the cards stay and the header says since when. Escape or *Exit HUD* goes back.
+
 The choice is saved to the account (`PUT /api/v1/me/dashboard` with `view`, `cards` or both). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
 
 | Card | Source |

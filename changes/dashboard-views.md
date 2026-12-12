@@ -8,6 +8,9 @@
 - **Portal: summary cards open their details in place.** Clicking a card on the Overview shows what's
   behind its number in a pop-up: the busiest container's live details, failing policy findings,
   pipeline runs, open pull requests, sign-ins and so on, with a link to the full page.
+- **Portal: HUD mode for the Overview summary.** The *HUD* button shows the summary cards full screen,
+  refreshed every 15 seconds, with a bar of what has changed since it opened. Changes and cards open
+  their details there too.
 
 ### Changed
 

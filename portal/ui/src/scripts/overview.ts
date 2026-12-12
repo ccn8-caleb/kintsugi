@@ -43,6 +43,7 @@ import type { WatchedContainer } from '../lib/api';
 import type { SummaryCard } from '../lib/summary-cards';
 import { buildVscodeFileUri } from '../lib/vscode';
 import { fetchWorkloads, type Workload, type WorkloadsReport } from '../lib/workloads';
+import { createHud } from './hud';
 import { containerDetails } from './views/details';
 
 let state: OverviewResponse | null = null;
@@ -163,14 +164,26 @@ function containerIcon(c: WatchedContainer) {
 
 let dashboard: Dashboard | null = null;
 
+/** HUD mode is always tiles: its alert bar does the job of Grouped's attention list. */
+function drawSummary(): void {
+  if (!dashboard) return;
+  const view = hud.active && dashboard.view === 'grouped' ? 'meters' : dashboard.view;
+  renderSummary(byId('summary-cards'), { ...dashboard, view });
+}
+
+const hud = createHud(loadSummary, drawSummary);
+
 async function loadSummary(): Promise<void> {
-  const r = await fetchDashboard();
-  if (!r.ok) {
+  const r = await fetchDashboard().catch(() => ({ ok: false as const, error: 'the portal did not answer' }));
+  if (!r.ok && hud.active) return hud.failed(r.error ?? 'unknown error');
+  if (!('data' in r) || !r.ok) {
     setHtml(byId('summary-cards'), html`<p class="form-error summary-empty">Could not load the summary: ${r.error ?? 'unknown error'}</p>`);
     return;
   }
+  const before = dashboard?.cards ?? [];
   dashboard = r.data;
-  renderSummary(byId('summary-cards'), dashboard);
+  drawSummary();
+  hud.refreshed(before, dashboard.cards);
 }
 
 byId('customize-summary-btn').addEventListener('click', async () => {
@@ -178,7 +191,7 @@ byId('customize-summary-btn').addEventListener('click', async () => {
   const updated = await openDashboardSettings(dashboard, await fetchMe());
   if (updated) {
     dashboard = updated;
-    renderSummary(byId('summary-cards'), dashboard);
+    drawSummary();
   }
 });
 
@@ -271,7 +284,7 @@ function openCard(id: string): void {
   });
 }
 
-byId('summary-cards').addEventListener('click', (e) => {
+byId('hud').addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-open-card]');
   if (!el?.dataset.openCard) return;
   opener = el.id;
@@ -304,5 +317,6 @@ fetchOverview().then((data) => {
 });
 // Keep the numbers current while the page is open.
 setInterval(() => {
-  if (document.visibilityState === 'visible') loadSummary();
+  // HUD mode refreshes by itself, more often.
+  if (document.visibilityState === 'visible' && !hud.active) loadSummary();
 }, 60_000);

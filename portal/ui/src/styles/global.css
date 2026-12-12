@@ -546,6 +546,7 @@ a.brand-lockup:hover {
 }
 
 .stat-meter {
+  flex: none;
   display: flex;
   height: 8px;
   margin: 0.4rem 0 0.3rem;
@@ -634,6 +635,111 @@ a.brand-lockup:hover {
 .stat-row .stat-meter,
 .stat-row .stat-detail {
   grid-column: 1 / -1;
+}
+
+/* ---------- HUD mode: the summary fills the screen (scripts/hud.ts) ---------- */
+.hud-open {
+  overflow: hidden;
+}
+
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 55; /* over the topbar, sidebar and drawer */
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1rem 1.2rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg-canvas);
+}
+
+.hud .section-heading {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.hud #customize-summary-btn {
+  display: none;
+}
+
+#hud-updated.stale {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.hud-bar {
+  padding: 0.5rem 0.8rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--rim-side);
+  border-radius: 12px;
+  color: var(--text-secondary);
+}
+
+#hud-alerts {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 2.4rem;
+}
+
+#hud-alerts ul {
+  list-style: none;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+}
+
+#hud-alerts > span,
+#hud-clear {
+  flex: none;
+}
+
+#hud-alerts li {
+  --tone: var(--text-muted);
+  max-width: 100%;
+}
+
+#hud-alerts li.tone-ok { --tone: var(--ok); }
+#hud-alerts li.tone-warn { --tone: var(--warn); }
+#hud-alerts li.tone-fail { --tone: var(--danger); }
+
+#hud-alerts li button {
+  padding: 0.35rem 0.7rem;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--tone) 12%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--bg-surface));
+  border-left: 4px solid var(--tone);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#hud-alerts time {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud .summary-grid {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+}
+
+.hud .stat-tile {
+  zoom: var(--hud-scale, 1);
+}
+
+.stat-tile.changed {
+  outline: 2px solid var(--tone);
+  outline-offset: -2px;
 }
 
 /* ---------- 2-Column Main Split ---------- */
@@ -1084,6 +1190,28 @@ pre {
   .view-switch button {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
+  }
+
+  .hud {
+    padding: 0.7rem 0.8rem;
+  }
+
+  #hud-alerts {
+    font-size: 0.82rem;
+  }
+
+  #hud-alerts ul {
+    max-height: 7.5rem;
+    overflow-y: auto;
+  }
+
+  #hud-alerts li,
+  #hud-alerts li button {
+    width: 100%;
+  }
+
+  #hud-alerts li button {
     min-height: 44px;
   }
 
