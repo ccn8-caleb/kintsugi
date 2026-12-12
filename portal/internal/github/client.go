@@ -37,8 +37,6 @@ type Client struct {
 	mu    sync.Mutex
 	cache map[string]cached
 
-	requests      atomic.Int64
-	notModified   atomic.Int64 // 304s: free, GitHub doesn't count them
 	rateRemaining atomic.Int64 // -1 until GitHub has said
 	rateLimit     atomic.Int64 // X-RateLimit-Limit, -1 until GitHub has said
 }
@@ -67,17 +65,34 @@ func NewClient(apiURL, token string, hc *http.Client) (*Client, error) {
 	return c, nil
 }
 
-// Requests is how many calls the client has made.
-func (c *Client) Requests() int64 { return c.requests.Load() }
-
-// NotModified is how many of them GitHub answered 304 (not counted against the limit).
-func (c *Client) NotModified() int64 { return c.notModified.Load() }
-
 // RateLimit is GitHub's X-RateLimit-Limit (requests an hour) from the last answer, or -1.
 func (c *Client) RateLimit() int64 { return c.rateLimit.Load() }
 
 // RateRemaining is GitHub's X-RateLimit-Remaining from the last answer, or -1.
 func (c *Client) RateRemaining() int64 { return c.rateRemaining.Load() }
+
+// Counts is one caller's share of a client's calls. A client serves every
+// repository of its source, and syncs of different repositories run at the
+// same time, so per-sync figures are counted here rather than taken from the
+// client's totals.
+type Counts struct {
+	requests    atomic.Int64
+	notModified atomic.Int64
+}
+
+// Requests is how many calls were made under these counts.
+func (n *Counts) Requests() int64 { return n.requests.Load() }
+
+// NotModified is how many of them GitHub answered 304.
+func (n *Counts) NotModified() int64 { return n.notModified.Load() }
+
+type countsKey struct{}
+
+// WithCounts returns a context whose calls are also added to the returned Counts.
+func WithCounts(ctx context.Context) (context.Context, *Counts) {
+	n := &Counts{}
+	return context.WithValue(ctx, countsKey{}, n), n
+}
 
 // APIError is an answer GitHub refused. Its message never holds the token.
 type APIError struct {
@@ -128,7 +143,10 @@ func (c *Client) get(ctx context.Context, path string, v any) (string, error) {
 		req.Header.Set("If-None-Match", prev.etag)
 	}
 
-	c.requests.Add(1)
+	counts, _ := ctx.Value(countsKey{}).(*Counts)
+	if counts != nil {
+		counts.requests.Add(1)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("GitHub %s: %w", u.Path, scrub(err, c.token))
@@ -141,7 +159,9 @@ func (c *Client) get(ctx context.Context, path string, v any) (string, error) {
 		c.rateLimit.Store(n)
 	}
 	if resp.StatusCode == http.StatusNotModified && havePrev {
-		c.notModified.Add(1)
+		if counts != nil {
+			counts.notModified.Add(1)
+		}
 		return prev.link, json.Unmarshal(prev.body, v)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))

@@ -289,7 +289,7 @@ func (s *Syncer) syncRepo(ctx context.Context, t Target, trigger, by string) Res
 
 	c := s.clients[t.Source]
 	start := s.now()
-	before, beforeNM := c.Requests(), c.NotModified()
+	ctx, counts := WithCounts(ctx)
 	snap := Snapshot{Repo: RepoInfo{FullName: t.Repo, Source: t.Source}}
 	prev, err := s.store.GitHubState(ctx, t.Repo)
 	if err == nil {
@@ -297,8 +297,8 @@ func (s *Syncer) syncRepo(ctx context.Context, t Target, trigger, by string) Res
 	}
 	snap.Result = Result{
 		Repository: t.Repo, StartedAt: start, Trigger: trigger, RequestedBy: by,
-		DurationMS: s.now().Sub(start).Milliseconds(), Requests: c.Requests() - before,
-		NotModified: c.NotModified() - beforeNM, RateRemaining: c.RateRemaining(), RateLimit: c.RateLimit(), Pulls: len(snap.Pulls), Runs: len(snap.Runs),
+		DurationMS: s.now().Sub(start).Milliseconds(), Requests: counts.Requests(),
+		NotModified: counts.NotModified(), RateRemaining: c.RateRemaining(), RateLimit: c.RateLimit(), Pulls: len(snap.Pulls), Runs: len(snap.Runs),
 	}
 	if err != nil {
 		snap.Result.Error = err.Error()

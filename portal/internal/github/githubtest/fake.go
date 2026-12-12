@@ -90,6 +90,9 @@ type Server struct {
 	// Fail answers paths with this prefix with the given status.
 	FailPrefix string
 	FailStatus int
+	// Hook, when set, is called with each request before it's answered
+	// (outside Mu), so a test can hold one request while others run.
+	Hook func(r *http.Request)
 }
 
 // New starts a fake that accepts token as a bearer token.
@@ -101,6 +104,12 @@ func New(t *testing.T, token string) *Server {
 }
 
 func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
+	f.Mu.Lock()
+	hook := f.Hook
+	f.Mu.Unlock()
+	if hook != nil {
+		hook(r)
+	}
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
 	f.Requests[r.URL.Path]++

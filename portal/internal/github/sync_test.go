@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -236,6 +237,52 @@ func TestSecondSyncAsksOnlyForWhatChanged(t *testing.T) {
 		if r.Jobs != nil {
 			t.Errorf("run %d: jobs re-read", r.ID)
 		}
+	}
+}
+
+// Syncs of different repositories share their source's client. Each result
+// must count only its own requests, even while another sync is running.
+func TestConcurrentSyncsCountTheirOwnRequests(t *testing.T) {
+	f := githubtest.New(t, testToken)
+	f.Repos["o/r"] = sampleRepo()
+	f.Repos["o/s"] = sampleRepo()
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.Hook = func(r *http.Request) {
+		if r.URL.Path == "/repos/o/r" {
+			once.Do(func() { close(started); <-release })
+		}
+	}
+	src := github.Source{Name: "main", TokenEnv: "GITHUB_TOKEN_MAIN", Repositories: []string{"o/r", "o/s"}, Token: testToken}
+	s := newSyncer(t, f, newMemStore(), src)
+
+	done := make(chan []github.Result)
+	go func() {
+		res, err := s.Sync(context.Background(), []string{"o/r"}, "a@example.test")
+		if err != nil {
+			t.Error(err)
+		}
+		done <- res
+	}()
+	<-started // o/r's sync is under way, held on its first request
+	other, err := s.Sync(context.Background(), []string{"o/s"}, "b@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	held := <-done
+	if len(held) != 1 || len(other) != 1 {
+		t.Fatalf("results: %+v %+v", held, other)
+	}
+	f.Mu.Lock()
+	total := 0
+	for _, n := range f.Requests {
+		total += n
+	}
+	f.Mu.Unlock()
+	r, o := held[0], other[0]
+	if r.Requests != o.Requests || r.Requests+o.Requests != int64(total) {
+		t.Errorf("o/r counted %d requests and o/s %d (the server answered %d): a sync counted the other's", r.Requests, o.Requests, total)
 	}
 }
 
