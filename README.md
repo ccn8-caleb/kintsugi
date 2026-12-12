@@ -35,7 +35,7 @@
 | | |
 | --- | --- |
 | **Version** | Alpha: early development. The badge above shows the latest release, and the [changelog](CHANGELOG.md) what each one changed. A [public demo](https://kintsugi-demo.concatn8.com) runs in the browser on synthetic data |
-| **Tests** | 208 Go tests (279 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 91 UI unit tests, 43 browser tests against the running portal and 34 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
+| **Tests** | 208 Go tests (279 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 97 UI unit tests, 49 browser tests against the running portal and 36 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
 | **Requires** | Docker, Go and Node to run it locally (PostgreSQL comes up in Docker). A secret store and Grafana are optional ([what it needs](docs/platform-requirements.md)) |
 | **Your data** | In the portal's PostgreSQL. It reads metadata only: secret values are never read from the store, and nothing is written to GitHub or the clusters |
 
@@ -49,7 +49,7 @@ What works today, and what's sample data or still planned:
 | **Pipelines** | ✅ Working | The JSON reports of [build-helpers](https://github.com/ccn8-caleb/build-helpers)' `bh run`, from CI or local runs (`kintsugi-audit upload-bh-report`): each run's steps, outcomes and tool summaries, and which steps are slowest and fail most. Reports saved as artifacts by a synced repository's GitHub Actions runs are imported automatically |
 | **Repositories** ([decision 006](docs/decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md)) | ✅ Working | Branches, pull requests with review and CI state, Actions runs and commits waiting for a release, synced read-only from GitHub on a schedule you set. Off until you [add a source and a token](portal/README.md#github-repositories) |
 | **Configs & secrets** ([design](docs/design/secrets-inventory.md)) | ✅ Working | Compares what the repository declares, what running containers use and what one secret store holds (OpenBao or Vault KV v2, or AWS SSM), reading metadata only. *Rotate* shows the store's CLI command; the value is typed in your terminal, never in the portal. Several stores, with rotation through the store and a second approver, is decided but not built ([decision 004](docs/decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md)) |
-| **Templates** | 🟡 Partly working | Drag-and-drop building blocks for Terraform, Kubernetes, GitHub Actions and configuration files; operators draft, admins publish; parameter forms with a live preview and policy check. Writing the generated files into your repository (through the VSCode bridge) isn't built yet |
+| **Templates** | 🟡 Partly working | A builder with building blocks for Terraform, Kubernetes, GitHub Actions and configuration files; operators draft, admins publish; parameter forms with a live preview and policy check. Writing the generated files into your repository (through the VSCode bridge) isn't built yet |
 | **VSCode bridge** ([`tools/vscode-bridge/`](tools/vscode-bridge)) | ✅ Working | Lets the portal open repository files and run CLI commands in VSCode, each command after you confirm it |
 | **Public demo** ([`kintsugi-demo`](portal/cmd/kintsugi-demo), [design](docs/design/delivery-data-and-public-demo.md)) | ✅ Live | The portal as a static site at [kintsugi-demo.concatn8.com](https://kintsugi-demo.concatn8.com): synthetic data and public scans of infra-nexus, answered in the browser from recorded API responses, with a role switcher |
 | **Clusters** | 🟡 Sample data | The Clusters page and the Overview's infrastructure panel show sample data, with a *Sample data* badge, until the cluster integration exists |
@@ -99,7 +99,7 @@ All from the [demo](https://kintsugi-demo.concatn8.com), on synthetic data.
 - **Pipelines:** runs reported by `bh run`, each run's steps, and each step's median and 90th-percentile time and failure rate over the last 30 runs.
 - **Repositories:** each GitHub repository's open pull requests, branches without one, CI runs and unreleased commits, the ones needing attention first.
 - **Configs & secrets:** what's declared, used and stored, cross-referenced, with what needs attention first.
-- **Templates:** a library of templates built from reviewed blocks, with a form and live preview to generate files.
+- **Templates:** a library of templates built from reviewed blocks, with a form and live preview to generate files. The builder keeps the template, its inputs, its output and its version history in tabs of one page, with a diff between any two versions, and works on a tablet or phone.
 - **Settings:** users and roles, environments, policies, costs, GitHub sync interval, branding (name and sign-in message), access tokens for tools, and integrations.
 - **Security:** two-factor sign-in or SSO, every endpoint checked against the caller's role, every operator change in the audit log, and secrets never shown in the UI or logs.
 
@@ -125,9 +125,9 @@ Configuration, every setting (`portal/.env.example`), the Docker image and the A
 | Suite | What it covers | Run it |
 | --- | --- | --- |
 | **Go** (208 tests, 279 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
-| **UI unit** (91) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
-| **Browser** (43) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
-| **Demo** (35) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
+| **UI unit** (97) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
+| **Browser** (49) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
+| **Demo** (36) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
 
 Go coverage is **75% of statements** and 89% of functions, measured across all the Go packages (`go test -coverpkg=./... ./...`) on 2026-12-12. Go doesn't measure lines or branches. The UI's coverage isn't measured yet. CI runs every suite on each pull request ([`ci.yml`](.github/workflows/ci.yml)), and `gofmt`, `go vet` and `astro check` too.
 

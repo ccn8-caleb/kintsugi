@@ -1,4 +1,5 @@
-// portal/ui/src/scripts/composer.ts — assemble a template from blocks.
+// portal/ui/src/scripts/composer.ts — the template builder: one page with a tab
+// each for the template (files and blocks), its inputs, its output and its history.
 import { fetchMe, type Operator } from '../lib/api';
 import { bindVersionAdmin, syncVersionAdmin } from '../lib/catalog-admin';
 import {
@@ -12,22 +13,26 @@ import {
   latestPublished,
   lifecycle,
   listBlocks,
+  listTemplates,
   preview,
   saveTemplate,
   type Block,
   type Composition,
   type Format,
   type Instance,
+  type PreviewResult,
   type Problem,
   type Schema,
   type Template,
 } from '../lib/catalog';
-import { createEditor, type Editor } from '../lib/editor';
+import { createDiff, createEditor, createPlainEditor, type DiffView, type Editor } from '../lib/editor';
 import { html, setHtml, type SafeHtml } from '../lib/html';
-import { openTextModal } from '../lib/modal';
+import { openConfirmModal, openTextModal } from '../lib/modal';
 import { renderParamsForm, renderSchemaEditor } from '../lib/params';
 import { createPreviewPane, debounce } from '../lib/preview';
 import { pill } from '../lib/status';
+import { bindTabs } from '../lib/tabs';
+import { describeTemplate, joinFiles, previousVersion, type Definition } from '../lib/template-history';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -41,12 +46,15 @@ let composition: Composition = { files: [] };
 let selected: { file: number; inst: number } | null = null;
 let problems: Problem[] = [];
 let dirty = false;
+/** Counts edits, so one typed while a save is running stays unsaved. */
+let edits = 0;
 let overrideEditor: Editor | null = null;
 
-// Phones: view-only (docs/visual-expectations.md §5.4 rule 6). Reviewing,
-// publishing and deleting stay available; editing needs a wider screen.
-const phone = window.matchMedia('(max-width: 640px)');
-const editable = () => !phone.matches && (!template || template.status === 'draft');
+// Same width as the stylesheet: below it the palette is opened by "Add block".
+const narrow = window.matchMedia('(max-width: 1100px)');
+const wide = window.matchMedia('(min-width: 1281px)');
+const touch = window.matchMedia('(pointer: coarse)');
+const editable = () => !template || template.status === 'draft';
 const family = (f: string) => (f === 'hcl' ? 'hcl' : 'yaml');
 const extFor = (f: Format) => (f === 'hcl' ? 'tf' : f === 'json' ? 'json' : 'yaml');
 
@@ -80,7 +88,7 @@ function renderPalette(): void {
               <div class="palette-item" draggable="${String(editable())}" data-block="${b.id}" title="${b.slug} v${b.version}${b.description ? ` — ${b.description}` : ''}">
                 <span class="palette-grip" aria-hidden="true">⠿</span>
                 <span class="grow">${b.name}${b.status !== 'published' ? html` ${pill(STATUS_LABEL[b.status], 'neutral')}` : ''}</span>
-                <button type="button" class="btn-ceramic btn-subtle palette-add" data-add-block="${b.id}" aria-label="Add ${b.name} to the selected file" ${editable() ? '' : html`disabled`}>+</button>
+                <button type="button" class="btn-ceramic btn-subtle palette-add" data-add-block="${b.id}" aria-label="Add ${b.name}" ${editable() ? '' : html`disabled`}>+</button>
               </div>
             `
           )}
@@ -88,6 +96,34 @@ function renderPalette(): void {
       `;
     })
   );
+}
+
+/** Where the palette's next block goes: a file, a new one, or (null) the selected file. */
+let addTarget: number | 'new' | null = null;
+const paletteDialog = $<HTMLDialogElement>('palette-dialog');
+
+function setAddTarget(target: number | 'new' | null): void {
+  addTarget = target;
+  const label = $('palette-target');
+  label.hidden = target === null;
+  label.textContent = target === 'new' ? 'Choose a block to start a new file.' : target === null ? '' : `Choose a block for ${composition.files[target].path}.`;
+}
+
+function openPalette(target: number | 'new'): void {
+  setAddTarget(target);
+  if (narrow.matches) {
+    paletteDialog.showModal();
+    // Not the search box on a touch screen: the keyboard would cover the list.
+    if (touch.matches) $('palette-close').focus();
+  }
+  else $('palette-search').focus();
+}
+
+/** A column beside the files on a wide screen, a sheet over the page on a narrow one. */
+function layoutPalette(): void {
+  if (paletteDialog.open) paletteDialog.close();
+  // Not show(): it would move the focus here.
+  paletteDialog.toggleAttribute('open', !narrow.matches);
 }
 
 // ---- Files ------------------------------------------------------------------------------
@@ -109,7 +145,7 @@ function instanceRow(fileIndex: number, i: number, inst: Instance): SafeHtml {
   const isSelected = selected?.file === fileIndex && selected.inst === i;
   const failed = problemsFor(fileIndex, i).length > 0;
   return html`
-    <li class="instance ${isSelected ? 'selected' : ''} ${failed ? 'has-problem' : ''}" data-select="${fileIndex}:${i}" tabindex="0">
+    <li class="instance ${isSelected ? 'selected' : ''} ${failed ? 'has-problem' : ''}" data-select="${fileIndex}:${i}" tabindex="0" aria-expanded="${String(isSelected)}">
       <span class="grow">
         <span class="problem-dot" title="Has problems" ${failed ? '' : html`hidden`}>●</span>
         <strong>${b?.name ?? 'Unknown block'}</strong>
@@ -122,15 +158,19 @@ function instanceRow(fileIndex: number, i: number, inst: Instance): SafeHtml {
           <button type="button" class="btn-ceramic btn-subtle" data-remove-inst="${fileIndex}:${i}" aria-label="Remove">✕</button>`
         : ''}
     </li>
+    ${isSelected ? html`<li class="instance-settings" id="settings-slot"></li>` : ''}
   `;
 }
 
 function renderFiles(): void {
+  // The settings hold an editor, so they're moved, not redrawn.
+  const settings = $('block-settings');
+  $('settings-home').append(settings);
   const formats = FORMATS.map((f) => html`<option value="${f.value}">${f.label}</option>`);
   setHtml(
     $('files'),
     composition.files.length === 0
-      ? html`<p class="muted">No files yet. Drag a block from the palette, or add a file.</p>`
+      ? html`<p class="muted">No files yet. Start one with a block.</p>`
       : composition.files.map(
           (f, fi) => html`
             <div class="file-card drop-zone" data-drop="${fi}">
@@ -140,7 +180,7 @@ function renderFiles(): void {
                 ${editable() ? html`<button type="button" class="btn-ceramic btn-subtle" data-remove-file="${fi}" aria-label="Remove file">✕</button>` : ''}
               </div>
               <ol class="instance-list">${f.blocks.map((inst, i) => instanceRow(fi, i, inst))}</ol>
-              ${f.blocks.length === 0 ? html`<p class="muted meta">Drop blocks here.</p>` : ''}
+              ${editable() ? html`<button type="button" class="btn-ceramic btn-subtle add-block" data-add-to="${fi}">+ Add block</button>` : ''}
             </div>
           `
         )
@@ -149,6 +189,7 @@ function renderFiles(): void {
     $('files').querySelector<HTMLSelectElement>(`select[data-file-format="${fi}"]`)!.value = f.format;
   });
   $('files').querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((el) => (el.disabled = !editable()));
+  document.getElementById('settings-slot')?.append(settings);
 }
 
 function addBlock(blockId: string, target: number | 'new' | 'selected'): void {
@@ -161,13 +202,17 @@ function addBlock(blockId: string, target: number | 'new' | 'selected'): void {
   }
   const file = composition.files[fi];
   if (family(file.format) !== family(b.format)) {
-    showErrors(`${b.name} is ${b.format}; it can't go into a ${file.format} file.`);
+    if (narrow.matches && paletteDialog.open) paletteDialog.close();
+    refuse(`${b.name} is ${b.format}; it can't go into a ${file.format} file.`);
     return;
   }
   showErrors(null);
   file.blocks.push({ block: b.id });
   selected = { file: fi, inst: file.blocks.length - 1 };
+  setAddTarget(null);
+  if (narrow.matches && paletteDialog.open) paletteDialog.close();
   structureChanged();
+  if (narrow.matches) $('files').querySelector('.instance.selected')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 // ---- Inspector -----------------------------------------------------------------------------
@@ -183,7 +228,7 @@ function renderInspector(): void {
   const b = inst ? blocksById.get(inst.block) : undefined;
   $('override-pane').hidden = true;
   if (!selected || !inst || !b) {
-    container.replaceChildren(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'Select a block in a file to set its parameters.' }));
+    container.replaceChildren();
     return;
   }
   const params = Object.entries(b.parametersSchema.properties ?? {});
@@ -197,11 +242,10 @@ function renderInspector(): void {
   setHtml(
     container,
     html`
-      <p><strong>${b.name}</strong> <span class="muted meta">${b.slug} · v${b.version}</span></p>
-      ${b.description ? html`<p class="muted meta">${b.description}</p>` : ''}
+      <p class="muted meta"><code>${b.slug}</code>${b.description ? html` · ${b.description}` : ''}</p>
       ${newer ? html`<p class="notice-info">Version ${newer.version} is published. <button type="button" class="btn-ceramic btn-subtle" id="update-block-btn">Use v${newer.version}</button></p>` : ''}
       <ul class="problem-list" id="inspector-problems" ${ownProblems.length ? '' : html`hidden`}>${ownProblems.map((p) => html`<li>${p.message}</li>`)}</ul>
-      <div class="stack-sm">
+      <div class="settings-grid">
         ${params.length === 0 ? html`<p class="muted meta">This block has no parameters.</p>` : ''}
         ${params.map(
           ([name, p]) => html`
@@ -214,7 +258,7 @@ function renderInspector(): void {
         )}
       </div>
       ${templateParams.length && params.length
-        ? html`<p class="muted meta">Insert a template parameter into the focused field:
+        ? html`<p class="muted meta">Insert an input into the focused field:
             ${templateParams.map((tp) => html`<button type="button" class="chip" data-insert-param="${tp}">${tp}</button>`)}</p>`
         : ''}
       ${isMerge
@@ -234,19 +278,19 @@ function renderInspector(): void {
 
   if (inst.override !== undefined) {
     $('override-pane').hidden = false;
-    overrideEditor ??= createEditor($('override-editor'), {
-      value: '',
-      format: b.format,
-      onChange: (value) => {
-        const current = selected ? composition.files[selected.file]?.blocks[selected.inst] : undefined;
-        if (current && current.override !== undefined && current.override !== value) {
-          current.override = value;
-          contentChanged();
-        }
-      },
-    });
+    const onChange = (value: string) => {
+      const current = selected ? composition.files[selected.file]?.blocks[selected.inst] : undefined;
+      if (editable() && current && current.override !== undefined && current.override !== value) {
+        current.override = value;
+        contentChanged();
+      }
+    };
+    overrideEditor ??= touch.matches
+      ? createPlainEditor($('override-editor'), { value: '', onChange })
+      : createEditor($('override-editor'), { value: '', format: b.format, onChange });
     overrideEditor.setLanguage(b.format);
     overrideEditor.setValue(inst.override);
+    overrideEditor.setReadOnly(!editable());
   }
 }
 
@@ -310,11 +354,13 @@ function bindInspectorEvents(): void {
   });
 }
 
+const statusTone = (s: Template['status']) => (s === 'published' ? 'ok' : s === 'in_review' ? 'warn' : 'neutral');
+
 // ---- Header, saving, lifecycle ------------------------------------------------------------------
 
 function renderHeader(): void {
   $('tpl-title').textContent = template ? `${template.name} · v${template.version}` : 'New template';
-  setHtml($('tpl-status'), template ? pill(STATUS_LABEL[template.status], template.status === 'published' ? 'ok' : template.status === 'in_review' ? 'warn' : 'neutral') : '');
+  setHtml($('tpl-status'), template ? pill(STATUS_LABEL[template.status], statusTone(template.status)) : '');
   const note = $('review-note');
   note.hidden = !(template?.reviewNote && template.status === 'draft');
   note.textContent = template?.reviewNote ? `Changes requested by ${template.reviewedBy ?? 'a reviewer'}: ${template.reviewNote}` : '';
@@ -323,7 +369,6 @@ function renderHeader(): void {
   ro.textContent = template?.status === 'in_review'
     ? 'This version is waiting for review and can’t be edited.'
     : 'Published versions never change. Use “New version” to edit a copy.';
-  if (phone.matches) ro.textContent = 'Editing templates needs a wider screen. You can read this version here, and submit, review or publish it.';
   const admin = me?.role === 'admin';
   $('save-btn').hidden = !editable();
   $('submit-btn').hidden = template?.status !== 'draft';
@@ -336,7 +381,8 @@ function renderHeader(): void {
   use.hidden = template?.status !== 'published';
   if (template) use.href = `/templates/use?id=${template.id}`;
   $<HTMLInputElement>('f-slug').disabled = Boolean(template);
-  for (const id of ['f-name', 'f-description', 'palette-search']) $<HTMLInputElement>(id).disabled = !editable() && id !== 'palette-search';
+  for (const id of ['f-name', 'f-description']) $<HTMLInputElement>(id).disabled = !editable();
+  $<HTMLButtonElement>('new-file-drop').hidden = !editable();
   $<HTMLButtonElement>('add-file-btn').disabled = !editable();
 }
 
@@ -353,6 +399,17 @@ function showErrors(title: string | null, list: string[] = []): void {
   }
 }
 
+/** Why something just pressed didn't happen: the message is above the tabs' content, maybe off screen. */
+function refuse(title: string, list: string[] = []): void {
+  showErrors(title, list);
+  $('editor-errors').scrollIntoView({ block: 'nearest' });
+}
+
+/** The address names the version on screen and the tab, without reloading. */
+function showAddress(): void {
+  history.replaceState(null, '', `/templates/edit${template ? `?id=${template.id}` : ''}${location.hash}`);
+}
+
 function input() {
   return {
     slug: $<HTMLInputElement>('f-slug').value.trim(),
@@ -364,47 +421,63 @@ function input() {
   };
 }
 
-async function save(): Promise<boolean> {
+let saving: Promise<boolean> | null = null;
+
+/** Saves the draft; pressed again while it's saving, it waits for that one. */
+const save = (): Promise<boolean> => (saving ??= saveNow().finally(() => (saving = null)));
+
+async function saveNow(): Promise<boolean> {
+  const sent = edits;
   const r = await saveTemplate(template?.id ?? null, input());
   if (!r.ok) {
-    showErrors(r.error, r.problems);
+    refuse(r.error, r.problems);
     return false;
   }
   showErrors(null);
   template = r.data;
-  dirty = false;
-  history.replaceState(null, '', `/templates/edit?id=${template.id}`);
-  $('save-status').textContent = `Saved ${new Date().toLocaleTimeString()}`;
+  dirty = edits !== sent;
+  showAddress();
+  versions = [];
+  if (tabs.current() === 'history') void loadHistory();
+  if (!dirty) $('save-status').textContent = `Saved ${new Date().toLocaleTimeString()}`;
   renderHeader();
   return true;
 }
 
 async function act(action: 'submit' | 'publish' | 'request-changes' | 'new-version'): Promise<void> {
   if (!template) return;
-  if (action === 'submit' && dirty && !(await save())) return;
+  while (action === 'submit' && dirty) if (!(await save())) return;
   let note: string | undefined;
   if (action === 'request-changes') {
     note = (await openTextModal({ title: 'Request changes', description: 'The template goes back to draft with your note.', label: 'What needs to change?', confirmLabel: 'Send back' })) ?? undefined;
     if (!note) return;
   }
   const r = await lifecycle<{ id: string }>('template', template.id, action, note);
-  if (!r.ok) return showErrors(r.error);
-  window.location.href = `/templates/edit?id=${action === 'new-version' ? r.data.id : template.id}`;
+  if (!r.ok) return refuse(r.error);
+  if (action === 'new-version') tabs.select('template');
+  await open(action === 'new-version' ? r.data.id : template.id);
 }
 
 // ---- Preview ------------------------------------------------------------------------------------
 
 const pane = createPreviewPane({ tabs: 'file-tabs', editor: 'preview-editor', path: 'file-path', copy: 'copy-file-btn', policy: 'policy-panel' });
 
+let lastOutput: Pick<PreviewResult, 'files' | 'problems'> = { files: [], problems: [] };
+let previewNumber = 0;
+
 const refreshPreview = debounce(async () => {
+  const n = ++previewNumber;
   if (composition.files.length === 0) {
     problems = [];
     renderProblems();
-    pane.show({ files: [], problems: [], values: {} });
+    lastOutput = { files: [], problems: [] };
+    pane.show({ ...lastOutput, values: {} });
     return;
   }
   const r = await preview({ composition, parametersSchema: schema, values: examples });
+  if (n !== previewNumber) return; // a newer one is on its way
   if (!r.ok) return showErrors(r.error);
+  lastOutput = r.data;
   problems = r.data.problems;
   renderProblems();
   pane.show(r.data);
@@ -430,13 +503,177 @@ function markProblems(): void {
 function renderProblems(): void {
   const list = $('problems');
   list.hidden = problems.length === 0;
+  count('output', problems.length, plural(problems.length, 'problem'), true);
   setHtml(list, problems.map((p) => html`<li>${p.file ? html`<code>${p.file}</code>: ` : ''}${p.block ? html`<strong>${p.block}</strong>: ` : ''}${p.message}</li>`));
 }
+
+// ---- Tabs ----------------------------------------------------------------------------------------
+
+const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** The number on a tab; label is what a screen reader hears. */
+function count(tab: string, n: number, label: string, bad = false): void {
+  const el = $(`count-${tab}`);
+  el.hidden = n === 0;
+  el.textContent = String(n);
+  el.setAttribute('aria-label', label);
+  el.classList.toggle('bad', bad);
+}
+
+const DOCK_KEY = 'kintsugi_builder_output_beside';
+let docked = true;
+try {
+  docked = localStorage.getItem(DOCK_KEY) !== 'no';
+} catch {
+  // storage blocked: the default
+}
+
+/** The output sits beside Template and Inputs on wide screens, unless turned off. */
+function showDock(): void {
+  const tab = $('ws-body').dataset.tab;
+  const beside = docked && wide.matches && (tab === 'template' || tab === 'inputs');
+  $('ws-body').classList.toggle('docked', beside);
+  $('panel-output').hidden = tab !== 'output' && !beside;
+  $('dock-btn').hidden = tab !== 'template' && tab !== 'inputs';
+  $('dock-btn').setAttribute('aria-pressed', String(docked));
+}
+
+$('dock-btn').addEventListener('click', () => {
+  docked = !docked;
+  try {
+    localStorage.setItem(DOCK_KEY, docked ? 'yes' : 'no');
+  } catch {
+    // kept for this visit only
+  }
+  showDock();
+});
+wide.addEventListener('change', showDock);
+
+// ---- History ---------------------------------------------------------------------------------------
+
+/** Every version of this template we may see, newest first; loaded when the tab is opened. */
+let versions: Template[] = [];
+let diff: DiffView | null = null;
+const NOW = 'now';
+
+const current = (): Definition => ({ ...input() });
+
+async function loadBlocksOf(compositions: Composition[]): Promise<void> {
+  // Hidden block versions leave the library (and the palette) but a template
+  // that pins one still needs it: fetch those by id.
+  const missing = new Set(compositions.flatMap((c) => c.files.flatMap((f) => f.blocks.map((b) => b.block))).filter((id) => id && !blocksById.has(id)));
+  for (const b of await Promise.all([...missing].map((id) => getBlock(id).catch(() => null)))) {
+    if (b) blocksById.set(b.id, b);
+  }
+}
+
+async function loadHistory(): Promise<void> {
+  const shown = template;
+  $('history-view').hidden = !shown;
+  $('history-empty').hidden = Boolean(shown);
+  $('history-empty').textContent = 'Versions appear here once the template is saved.';
+  if (!shown) return;
+  if (!versions.some((v) => v.id === shown.id)) {
+    try {
+      const all = (await listTemplates(me?.role === 'admin')).filter((t) => t.slug === shown.slug);
+      if (!all.some((v) => v.id === shown.id)) all.push(shown); // hidden from this list, but open here
+      versions = all.sort((a, b) => b.version - a.version);
+      await loadBlocksOf(versions.map((v) => v.composition));
+    } catch (err) {
+      return showErrors(`Could not load the versions: ${(err as Error).message}`);
+    }
+    if (template !== shown) return; // another version was opened meanwhile
+    const label = (v: Template) => `v${v.version} · ${STATUS_LABEL[v.status]}`;
+    const options = versions.map((v) => html`<option value="${v.id}">${label(v)}</option>`);
+    setHtml($('diff-from'), options);
+    setHtml($('diff-to'), [html`<option value="${NOW}">v${shown.version} · as shown here</option>`, ...options]);
+    $<HTMLSelectElement>('diff-from').value = (previousVersion(versions, shown) ?? shown).id;
+    $<HTMLSelectElement>('diff-to').value = NOW;
+    count('history', versions.length, plural(versions.length, 'version'));
+    renderVersions();
+  }
+  await showDiff();
+}
+
+function renderVersions(): void {
+  setHtml(
+    $('history-tbody'),
+    versions.map(
+      (v) => html`
+        <tr>
+          <td><strong>v${v.version}</strong>${v.id === template?.id ? html` ${pill('open here', 'neutral')}` : ''}${v.hiddenAt ? html` ${pill('hidden', 'neutral')}` : ''}</td>
+          <td>${pill(STATUS_LABEL[v.status], statusTone(v.status))}</td>
+          <td class="break-all">${v.createdBy || '—'}</td>
+          <td class="break-all">${v.reviewedBy || '—'}</td>
+          <td class="muted">${new Date(v.updatedAt).toLocaleString()}</td>
+          <td>
+            ${v.id === template?.id ? '' : html`<div class="btn-row"><button type="button" class="btn-ceramic btn-subtle" data-open-version="${v.id}">Open</button>
+              <button type="button" class="btn-ceramic btn-subtle" data-compare-version="${v.id}">Compare</button></div>`}
+          </td>
+        </tr>`
+    )
+  );
+}
+
+/** A version's generated files, with its own example values. */
+async function outputOf(id: string): Promise<Pick<PreviewResult, 'files' | 'problems'>> {
+  const v = id === NOW ? current() : versions.find((x) => x.id === id)!;
+  if (v.composition.files.length === 0) return { files: [], problems: [] };
+  const r = await preview({ composition: v.composition, parametersSchema: v.parametersSchema, values: v.exampleValues });
+  if (!r.ok) throw new Error(r.error);
+  return r.data;
+}
+
+let diffNumber = 0;
+
+async function showDiff(): Promise<void> {
+  const n = ++diffNumber;
+  const [from, to] = ['diff-from', 'diff-to'].map((id) => $<HTMLSelectElement>(id).value);
+  const output = $<HTMLSelectElement>('diff-what').value === 'output';
+  const status = $('diff-status');
+  let before = '';
+  let after = '';
+  try {
+    if (output) {
+      status.textContent = 'Generating…';
+      [before, after] = (await Promise.all([outputOf(from), outputOf(to)])).map(joinFiles);
+    } else {
+      const text = (id: string) => describeTemplate(id === NOW ? current() : versions.find((v) => v.id === id)!, (b) => blocksById.get(b));
+      [before, after] = [text(from), text(to)];
+    }
+  } catch (err) {
+    if (n === diffNumber) status.textContent = `Could not compare them: ${(err as Error).message}`;
+    return;
+  }
+  if (n !== diffNumber) return;
+  diff ??= createDiff($('diff-editor'));
+  diff.show(before, after);
+  const about = output ? ' Each version is generated with its own example values.' : '';
+  status.textContent = (before === after ? (output ? 'Both generate the same files.' : 'No differences.') : 'Removed lines are red, added lines are green.') + about;
+}
+
+for (const id of ['diff-from', 'diff-to', 'diff-what']) $(id).addEventListener('change', () => void showDiff());
+$('history-tbody').addEventListener('click', async (e) => {
+  const data = (e.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset;
+  if (data?.compareVersion) {
+    $<HTMLSelectElement>('diff-from').value = data.compareVersion;
+    await showDiff();
+    $('diff-status').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  if (data?.openVersion) {
+    if (dirty && editable()) {
+      const leave = await openConfirmModal({ title: 'Leave your changes?', description: 'This draft has changes that aren’t saved. Opening another version drops them.', confirmLabel: 'Open the other version', requireCode: false, danger: true });
+      if (leave === null) return;
+    }
+    await open(data.openVersion);
+  }
+});
 
 // ---- Change handling -------------------------------------------------------------------------------
 
 function markDirty(): void {
   dirty = true;
+  edits++;
   $('save-status').textContent = 'Unsaved changes';
 }
 
@@ -465,9 +702,16 @@ function renderExamples(): void {
 
 $('palette-search').addEventListener('input', renderPalette);
 $('palette').addEventListener('click', (e) => {
-  const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-add-block]')?.dataset.addBlock;
-  if (id) addBlock(id, 'selected');
+  const t = e.target as HTMLElement;
+  // In the sheet the whole row is the button: there's nothing to drag.
+  const id = t.closest<HTMLButtonElement>('button[data-add-block]')?.dataset.addBlock ?? (narrow.matches ? t.closest<HTMLElement>('[data-block]')?.dataset.block : undefined);
+  if (id) addBlock(id, addTarget ?? 'selected');
 });
+$('new-file-drop').addEventListener('click', () => openPalette('new'));
+$('palette-close').addEventListener('click', () => paletteDialog.close());
+paletteDialog.addEventListener('close', () => setAddTarget(null));
+narrow.addEventListener('change', layoutPalette);
+layoutPalette();
 $('palette').addEventListener('dragstart', (e) => {
   const item = (e.target as HTMLElement).closest<HTMLElement>('[data-block]');
   if (!item || !editable()) return;
@@ -497,6 +741,7 @@ document.addEventListener('drop', (e) => {
 $('files').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const btn = t.closest<HTMLButtonElement>('button');
+  if (btn?.dataset.addTo) return openPalette(Number(btn.dataset.addTo));
   if (btn?.dataset.move) {
     const [fi, i, d] = btn.dataset.move.split(':').map(Number);
     const list = composition.files[fi].blocks;
@@ -518,14 +763,18 @@ $('files').addEventListener('click', (e) => {
   const row = t.closest<HTMLElement>('[data-select]');
   if (row?.dataset.select) {
     const [file, inst] = row.dataset.select.split(':').map(Number);
-    selected = { file, inst };
+    // Pressing the open one again closes it.
+    selected = selected?.file === file && selected.inst === inst ? null : { file, inst };
+    setAddTarget(null);
     renderFiles();
     renderInspector();
+    $('files').querySelector<HTMLElement>(`[data-select="${file}:${inst}"]`)?.focus({ preventScroll: true });
   }
 });
 $('files').addEventListener('keydown', (e) => {
-  const row = (e.target as HTMLElement).closest<HTMLElement>('[data-select]');
-  if (row && (e.key === 'Enter' || e.key === ' ')) {
+  const row = e.target as HTMLElement;
+  // Only the row itself: Enter on one of its buttons presses that button.
+  if (row.dataset.select && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
     row.click();
   }
@@ -550,6 +799,11 @@ $('add-file-btn').addEventListener('click', () => {
 });
 for (const id of ['f-name', 'f-slug', 'f-description']) $(id).addEventListener('input', markDirty);
 $('save-btn').addEventListener('click', () => save());
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return;
+  e.preventDefault(); // not the browser's "save page"
+  if (!e.repeat && editable() && $('tpl-fields').dataset.ready) void save();
+});
 $('submit-btn').addEventListener('click', () => act('submit'));
 $('publish-btn').addEventListener('click', () => act('publish'));
 $('request-changes-btn').addEventListener('click', () => act('request-changes'));
@@ -561,38 +815,40 @@ bindInspectorEvents();
 
 // ---- Load --------------------------------------------------------------------------------------------------
 
-async function main(): Promise<void> {
-  const id = idFromURL();
+/** Shows a version in place (a new template without id), keeping the tab. Returns false if it can't be read. */
+async function open(id: string | null): Promise<boolean> {
   try {
-    [me, blocks, template] = await Promise.all([fetchMe(), listBlocks(), id ? getTemplate(id) : Promise.resolve(null)]);
+    const next = id ? await getTemplate(id) : null;
+    await loadBlocksOf(next ? [next.composition] : []);
+    template = next;
   } catch (err) {
     showErrors(`Could not load the template: ${(err as Error).message}`);
-    return;
+    return false;
   }
-  blocksById = new Map(blocks.map((b) => [b.id, b]));
-  // Hidden block versions leave the library (and this palette) but a template
-  // that pins one still needs it: fetch those by id.
-  const pinned = new Set((template?.composition.files ?? []).flatMap((f) => f.blocks.map((b) => b.block)).filter((id): id is string => Boolean(id)));
-  const missing = [...pinned].filter((id) => !blocksById.has(id));
-  for (const b of await Promise.all(missing.map((id) => getBlock(id).catch(() => null)))) {
-    if (b) blocksById.set(b.id, b);
-  }
+  showErrors(null);
+  $<HTMLInputElement>('f-name').value = template?.name ?? '';
+  $<HTMLInputElement>('f-slug').value = template?.slug ?? '';
+  $<HTMLInputElement>('f-description').value = template?.description ?? '';
   if (template) {
-    $<HTMLInputElement>('f-name').value = template.name;
-    $<HTMLInputElement>('f-slug').value = template.slug;
-    $<HTMLInputElement>('f-description').value = template.description;
     schema = template.parametersSchema;
     examples = { ...template.exampleValues };
     composition = structuredClone(template.composition);
   } else {
     schema = { properties: { app: { type: 'string', title: 'App name', pattern: '^[a-z][a-z0-9-]{0,40}$' } }, required: ['app'] };
     examples = { app: 'demo' };
+    composition = { files: [] };
   }
+  selected = null;
+  dirty = false;
+  problems = [];
+  versions = [];
+  showAddress();
   renderHeader();
-  bindVersionAdmin('template', () => template, (m) => showErrors(m), () => window.location.reload());
   renderPalette();
+  countInputs();
   renderSchemaEditor($('schema-editor'), schema, (s) => {
     schema = s;
+    countInputs();
     renderExamples();
     contentChanged();
   }, !editable());
@@ -600,9 +856,34 @@ async function main(): Promise<void> {
   renderFiles();
   renderInspector();
   refreshPreview();
-  $<HTMLFieldSetElement>('tpl-fields').disabled = false;
-  $('tpl-fields').dataset.ready = 'true';
   $('save-status').textContent = template ? `Last saved ${new Date(template.updatedAt).toLocaleString()}` : '';
+  if (tabs.current() === 'history') await loadHistory();
+  return true;
 }
 
-main();
+function countInputs(): void {
+  const n = Object.keys(schema.properties ?? {}).length;
+  count('inputs', n, plural(n, 'input'));
+}
+
+const tabs = bindTabs(document.querySelector<HTMLElement>('.ws-tabs')!, (name) => {
+  $('ws-body').dataset.tab = name;
+  showDock();
+  if (name === 'history' && $('tpl-fields').dataset.ready) void loadHistory();
+});
+
+async function main(): Promise<void> {
+  try {
+    [me, blocks] = await Promise.all([fetchMe(), listBlocks()]);
+  } catch (err) {
+    showErrors(`Could not load the blocks: ${(err as Error).message}`);
+    return;
+  }
+  blocksById = new Map(blocks.map((b) => [b.id, b]));
+  if (!(await open(idFromURL()))) return;
+  bindVersionAdmin('template', () => template, (m) => refuse(m), () => void open(template!.id));
+  $<HTMLFieldSetElement>('tpl-fields').disabled = false;
+  $('tpl-fields').dataset.ready = 'true';
+}
+
+void main();

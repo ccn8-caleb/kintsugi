@@ -1,6 +1,6 @@
 # Design: Template Builder
 
-**Status:** phases 1–2 implemented; phase 3 (repo write via the VSCode extension) next · **Owner:** portal · **Last updated:** 2026-11-23
+**Status:** phases 1–2 implemented, the builder reworked into tabs (§3.1); phase 3 (repo write via the VSCode extension) next · **Owner:** portal · **Last updated:** 2026-12-12
 
 An in-portal builder for infrastructure templates. Authors assemble reusable **blocks** (fragments of Terraform, Kubernetes, CI/CD and configuration files) in a VSCode-like editor by drag and drop. Users fill in a form, preview the result, and have the files **written into their local repository** through the Kintsugi VSCode extension.
 
@@ -84,7 +84,20 @@ Admins see submitted drafts with a diff against the previous published version a
 
 ## 3. Screens (wireframes)
 
-### 3.1 Template composer
+### 3.1 Template builder
+
+One page (`/templates/edit`) with four tabs. Switching tabs, saving, a review step or opening another version never reloads it, and what's typed stays, saved or not. The tab is in the address (`#history`), so a link can open one: *Review* in the library opens History.
+
+| Tab | Holds |
+|---|---|
+| **Template** | Name, description, and each file with its blocks in order. A selected block's settings open under its row: bindings to the template's inputs, placement, its own text |
+| **Inputs** | The parameters people fill in, and the example values the output is generated with. The tab shows how many there are |
+| **Output** | The generated files, problems and the policy check. The tab shows the number of problems. On screens over 1280px it also sits beside Template and Inputs, unless turned off |
+| **History** | Every version, and a diff between any two, or with the unsaved changes on screen: the definition (inputs, files, blocks and their settings, as text) or the generated files. It starts against the last released version, which is what a reviewer needs (§2.3) |
+
+**Tablets and phones:** below 1100px the block palette is a sheet opened by *Add block*, and blocks move with ↑ and ↓, so everything works without dragging. A block's own text is edited in a plain text area on touch screens, because Monaco doesn't support touch keyboards. The block editor is still view-only on phones.
+
+History needs no API of its own: the versions come from `GET /api/v1/templates`, so viewers see the released ones. The first build was one long page with a separate inspector column, as sketched here:
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────────────────┐

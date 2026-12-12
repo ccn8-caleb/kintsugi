@@ -30,6 +30,8 @@ export function createPreviewPane(ids: { tabs: string; editor: string; path: str
     );
     const file = files.find((f) => f.path === selected);
     byId(ids.path).textContent = file?.path ?? (result?.problems.length ? 'Fix the problems to see the generated files.' : '');
+    // Nothing generated: no empty editor, the problems are above it.
+    byId(ids.editor).hidden = byId(ids.copy).hidden = !file;
     editor.setLanguage(file?.format ?? 'yaml');
     editor.setValue(file?.content ?? '');
     renderPolicy();

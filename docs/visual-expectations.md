@@ -129,7 +129,7 @@ Contract:
 | Radius | Elements |
 |---|---|
 | `8px` | **Controls and small wells:** `.btn-ceramic`, `input`, `select`, `.nav-item`, `pre`, `.uri-preview-box`, `.stat-item`, `.fieldset`, `.code-pane`, `.label-table`, `.totp-qr` |
-| `10px` | **Nested panels:** `.container-tile`, `.sidebar-footer`, `.composer-palette`, `.composer-inspector`, `.file-card`, `#new-file-drop` |
+| `10px` | **Nested panels:** `.container-tile`, `.sidebar-footer`, `.composer-palette`, `.file-card`, `#new-file-drop` |
 | `12px` | **Top-level surfaces:** `.card`, `.stat-tile`, `.ceramic-dialog` |
 | `6px` | List rows inside a panel: `.palette-item`, `.instance`, `.card-picker li` |
 | `4px` | `.notice` (left-rule callout) |
@@ -427,7 +427,8 @@ Rules (as `lib/modal.ts` and `lib/dashboard.ts` implement them):
 | Width | What changes (current CSS) |
 |---|---|
 | ≤1120px | `.content-split` → 1 column |
-| ≤1100px | `.builder-split.even`, `.composer`, `.details-row` → 1 column |
+| ≥1281px | Template builder: `#panel-output` beside the Template and Inputs tabs (`.ws-body.docked`), unless turned off with *Output beside* |
+| ≤1100px | `.builder-split.even`, `.composer` → 1 column; the block palette becomes a sheet opened by *Add block* (`#palette-dialog`, `showModal()`), so nothing needs dragging |
 | ≤920px | `.app-shell` → 1 column; sidebar becomes the slide-over drawer; `.mobile-only` shows (`inline-flex`); `.hide-mobile` hides; `.sub-split` → 1 column |
 | ≤900px | `.builder-split` → 1 column |
 | **≤640px** (phone) | `--topbar-h` 61px; 2FA pill shrinks to its dot; `#env-filter` moves to the drawer; controls ≥ 44px; inputs 16px; dialog becomes a full-screen sheet; `.workspace` padding `1rem 0.9rem` + 2rem and the safe-area inset at the bottom; `.summary-grid` and `.container-tiles` → 2 columns; `.stat-value` 1.4rem. There is no bottom dock (removed 2026-11-24; quick actions are a Phase 6 decision) |
@@ -441,7 +442,7 @@ New layouts MUST reuse these widths. Do not add new breakpoints.
 3. **Modals become full-screen sheets** (implemented): `.ceramic-dialog` fills `100% × 100dvh` with no radius. `.modal-card` becomes a full-height flex column, and `.modal-actions` is pinned to the bottom above `env(safe-area-inset-bottom)`.
 4. **Touch targets are at least 44px high** for `.btn-ceramic`, `select`, text inputs and `.nav-item`, and at least 44px wide for icon buttons (☰, ✕, ↪ and every topbar button) (implemented). Chips and pill-as-buttons added later must meet the same rule.
 5. Toolbar controls that do not fit (`#env-filter`, Local Path) fold into the drawer. The topbar holds only ☰, the lockup, the theme toggle and logout.
-6. The template composer and block editor are view-only on phones (implemented: `editable()` is false at ≤640px and `#readonly-note` explains; Submit, Publish, Request changes, Delete and Hide still work). **Use template**, container triage, audit inspection, template review and user administration MUST stay fully usable.
+6. The block editor is view-only on phones (implemented: `editable()` is false at ≤640px and `#readonly-note` explains; Submit, Publish, Request changes, Delete and Hide still work). **The template builder**, **Use template**, container triage, audit inspection, template review and user administration MUST stay fully usable.
 7. **Checked by `e2e/mobile.spec.ts`**: every page and Settings tab at 360 and 390px in both themes has no sideways page scroll, nothing past the screen edge outside intended scrollers (`.net-scroll`, `pre`, Monaco), and every control ≥ 44px. New pages go in its list.
 
 ---
