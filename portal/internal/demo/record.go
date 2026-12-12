@@ -299,6 +299,9 @@ func RecordComputed(c *Client, out string) error {
 			return err
 		}
 	}
+	if err := recordAddBlock(c, add); err != nil {
+		return err
+	}
 	var policies struct {
 		Rules []struct {
 			Rule   map[string]any `json:"rule"`
@@ -407,4 +410,88 @@ func writeRole(dir string, rec *recorder) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "index.json"), append(raw, '\n'), 0o644)
+}
+
+// recordAddBlock records adding each published block to a new file, and to each
+// file of the seeded templates, with the settings the builder fills in itself
+// (defaultBinding in ui/src/lib/frames.ts) and "Ask for it" for each one that's
+// still required. Blocks a file can't take are left out.
+func recordAddBlock(c *Client, add func(string, any) error) error {
+	var blocks struct {
+		Blocks []struct {
+			ID, Format, Status string
+			ParametersSchema   struct {
+				Properties map[string]struct{ Default any }
+				Required   []string
+			}
+		}
+	}
+	if err := c.Expect(http.MethodGet, "/api/v1/template-blocks", nil, http.StatusOK, &blocks); err != nil {
+		return err
+	}
+	type file struct {
+		Path   string          `json:"path"`
+		Format string          `json:"format"`
+		Text   string          `json:"text"`
+		Frames json.RawMessage `json:"frames"`
+	}
+	type target struct {
+		file   file
+		inputs map[string]bool
+	}
+	var targets []target
+	for _, format := range []string{"k8s-yaml", "gha-yaml", "yaml", "hcl"} {
+		targets = append(targets, target{file{Format: format, Frames: json.RawMessage("[]")}, map[string]bool{"app": true}})
+	}
+	var list struct {
+		Templates []struct {
+			ParametersSchema struct{ Properties map[string]any }
+			Composition      struct{ Files []file }
+		}
+	}
+	if err := c.Expect(http.MethodGet, "/api/v1/templates", nil, http.StatusOK, &list); err != nil {
+		return err
+	}
+	for _, t := range list.Templates {
+		inputs := map[string]bool{}
+		for name := range t.ParametersSchema.Properties {
+			inputs[name] = true
+		}
+		for _, f := range t.Composition.Files {
+			f.Path = ""
+			targets = append(targets, target{f, inputs})
+		}
+	}
+	for _, t := range targets {
+		for _, b := range blocks.Blocks {
+			if b.Status != "published" {
+				continue
+			}
+			bind := map[string]string{}
+			for name := range b.ParametersSchema.Properties {
+				if t.inputs[name] {
+					bind[name] = "{{% ." + name + " %}}"
+				} else if name == "name" && t.inputs["app"] {
+					bind[name] = "{{% .app %}}"
+				}
+			}
+			for _, name := range b.ParametersSchema.Required {
+				if bind[name] == "" && b.ParametersSchema.Properties[name].Default == nil {
+					bind[name] = "{{% ." + name + " %}}"
+				}
+			}
+			req := map[string]any{"file": t.file, "block": b.ID, "bind": bind}
+			status, _, err := c.Do(http.MethodPost, "/api/v1/templates/add-block", req)
+			if err != nil {
+				return err
+			}
+			if status != http.StatusOK {
+				continue
+			}
+			if err := add("/api/v1/templates/add-block", req); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

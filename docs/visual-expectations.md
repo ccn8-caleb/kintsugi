@@ -129,9 +129,9 @@ Contract:
 | Radius | Elements |
 |---|---|
 | `8px` | **Controls and small wells:** `.btn-ceramic`, `input`, `select`, `.nav-item`, `pre`, `.uri-preview-box`, `.stat-item`, `.fieldset`, `.code-pane`, `.label-table`, `.totp-qr` |
-| `10px` | **Nested panels:** `.container-tile`, `.sidebar-footer`, `.composer-palette`, `.file-card`, `#new-file-drop` |
+| `10px` | **Nested panels:** `.container-tile`, `.sidebar-footer`, `.composer-palette` |
 | `12px` | **Top-level surfaces:** `.card`, `.stat-tile`, `.ceramic-dialog` |
-| `6px` | List rows inside a panel: `.palette-item`, `.instance`, `.card-picker li` |
+| `6px` | List rows inside a panel: `.palette-item`, `.card-picker li` |
 | `4px` | `.notice` (left-rule callout) |
 | `999px` | Pills and chips only: `.badge`, `.pill`, `.chip` |
 
@@ -427,7 +427,8 @@ Rules (as `lib/modal.ts` and `lib/dashboard.ts` implement them):
 | Width | What changes (current CSS) |
 |---|---|
 | ≤1120px | `.content-split` → 1 column |
-| ≥1281px | Template builder: `#panel-output` beside the Template and Inputs tabs (`.ws-body.docked`), unless turned off with *Output beside* |
+| ≥1281px | Template builder: `#panel-output` beside the Template and Inputs tabs (`.ws-body.docked`), when *Output beside* is pressed |
+| ≤640px, or a touch screen | Template builder: the text is in text areas (`.frame-fields`) instead of Monaco, with a block's actions behind ⋯ (44px) |
 | ≤1100px | `.builder-split.even`, `.composer` → 1 column; the block palette becomes a sheet opened by *Add block* (`#palette-dialog`, `showModal()`), so nothing needs dragging |
 | ≤920px | `.app-shell` → 1 column; sidebar becomes the slide-over drawer; `.mobile-only` shows (`inline-flex`); `.hide-mobile` hides; `.sub-split` → 1 column |
 | ≤900px | `.builder-split` → 1 column |
@@ -476,7 +477,7 @@ The table below keeps the original findings for reference.
 | **R-05** | Badges on light surfaces | `.badge` / `.badge-2fa-off` colours are fixed for dark glaze, so they show as dark capsules on the white *Daylight Washi* login card. | Light-theme badge variants (token-based fill, text and border) are used outside the topbar, text ≥ 4.5:1, and the gold or danger dot is kept. |
 | **R-06** | Emblem fidelity | The emblem is `favicon.ico` in an `<img>`, at most 48px, so it is soft on 2× displays. Gold seam values exist only inside the raster. | Vector `KintsugiLogo` (inline SVG): slate upper-left shard, cobalt-navy lower-right shard, diagonal gold fault line using `--gold-lacquer` (`#D8A85A`) / `--gold-lacquer-hi` (`#E8C57E`). Sharp at 32px @2× and readable at 16px. `favicon.ico` regenerated from it. |
 | **R-07** | Card stacking on `/admin` | The three `.card` sections are bare siblings in `<main>` with no gap; their borders touch. | `admin.astro` wraps its sections in `.stack-col` (1.25rem gap), like `audits.astro` and `templates.astro`. No page has bare adjacent cards. |
-| **R-08** | Unstyled `textarea` | Block editor (`#f-description`, `#f-select`), composer (`data-inst-select`) and the modal (`#modal-text`) textareas get browser defaults: white fill in *Night Kiln*, system font, square corners. | `textarea` shares the `input` rule (well, rim, 8px, `--font-sans`; `.mono` respected) and looks the same as inputs in both themes. |
+| **R-08** | Unstyled `textarea` | Block editor (`#f-description`, `#f-select`) and the modal (`#modal-text`) textareas get browser defaults: white fill in *Night Kiln*, system font, square corners. | `textarea` shares the `input` rule (well, rim, 8px, `--font-sans`; `.mono` respected) and looks the same as inputs in both themes. |
 | **R-09** | Undefined token | `.palette-item { background: var(--surface, transparent) }`: `--surface` does not exist. | Uses `var(--bg-surface)` or `var(--bg-well)` on purpose. No `var(--x)` references a token that is not declared in both theme blocks. |
 | **R-10** | Hard-coded theme colours | `pre` (`#060b14` / `#bae6fd` in both themes), `.pill-*` fills (dark-theme rgba). | `pre` is either deliberately always dark (written down here) or tokenised. Pill fills derive from `color-mix(in srgb, var(--ok) 14%, transparent)`, etc. |
 | **R-11** | Touch targets | `.btn-ceramic`, `input`, `select` and `.nav-item` measure 31–38px high, with no ≤640px override. | At ≤640px every interactive control is ≥ 44px high (and ≥ 44px wide for icon buttons ☰, ✕, ↪). |

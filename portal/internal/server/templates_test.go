@@ -259,3 +259,57 @@ func TestPreviewInlineBlock(t *testing.T) {
 		t.Errorf("invalid inline block not reported: %s", r.Raw)
 	}
 }
+
+// The template editor works on text: versions stored as blocks are converted
+// on request, and blocks are added to a file's text.
+func TestTemplateText(t *testing.T) {
+	env := newTestEnv(t)
+	op, viewer := roleClient(t, env, roleOperator), roleClient(t, env, roleViewer)
+	slug := uniqueSlug("as-text")
+	body := webServiceTemplate(t, op, slug)
+	r := op.do("POST", "/api/v1/templates", body)
+	expectStatus(t, "create", r, http.StatusCreated)
+	id := r.Body["id"].(string)
+
+	r = op.do("GET", "/api/v1/templates/"+id+"?as=text", nil)
+	expectStatus(t, "as text", r, http.StatusOK)
+	file := r.Body["composition"].(map[string]any)["files"].([]any)[0].(map[string]any)
+	text, _ := file["text"].(string)
+	frames, _ := file["frames"].([]any)
+	if !strings.Contains(text, "name: {{% .app %}}") || !strings.Contains(text, "livenessProbe:") || len(frames) != 2 || file["blocks"] != nil {
+		t.Fatalf("as text = %s", r.Raw)
+	}
+	if stored := op.do("GET", "/api/v1/templates/"+id, nil); strings.Contains(stored.Raw, `"text"`) {
+		t.Error("asking for text changed the stored version")
+	}
+	if list := op.do("GET", "/api/v1/templates?as=text", nil); !strings.Contains(list.Raw, "livenessProbe:") {
+		t.Error("the list isn't converted")
+	}
+
+	labels := map[string]any{"file": file, "block": starterID(t, op, "k8s-extra-labels"), "bind": map[string]string{"team": "{{% .app %}}"}}
+	r = op.do("POST", "/api/v1/templates/add-block", labels)
+	expectStatus(t, "add block", r, http.StatusOK)
+	added := r.Body["file"].(map[string]any)
+	if !strings.Contains(added["text"].(string), "kintsugi.io/team: {{% .app %}}") || len(added["frames"].([]any)) != 3 {
+		t.Errorf("add block = %s", r.Raw)
+	}
+	expectStatus(t, "viewer adds a block", viewer.do("POST", "/api/v1/templates/add-block", labels), http.StatusForbidden)
+	labels["bind"] = map[string]string{}
+	r = op.do("POST", "/api/v1/templates/add-block", labels)
+	expectStatus(t, "missing setting", r, http.StatusUnprocessableEntity)
+	if params, _ := r.Body["parameters"].(map[string]any); params["team"] != "is required" {
+		t.Errorf("missing setting = %s", r.Raw)
+	}
+	expectStatus(t, "unknown block", op.do("POST", "/api/v1/templates/add-block", map[string]any{"file": file, "block": "nope"}), http.StatusNotFound)
+
+	// Saved as text, it renders, and its frames come back.
+	body["composition"] = map[string]any{"files": []any{added}}
+	expectStatus(t, "save text", op.do("PUT", "/api/v1/templates/"+id, body), http.StatusOK)
+	r = op.do("POST", "/api/v1/templates/preview", map[string]any{"templateId": id, "values": map[string]any{"app": "shop", "image": "a:1"}})
+	if !strings.Contains(r.Raw, "kintsugi.io/team: shop") || strings.Contains(r.Raw, `"problems":[{`) {
+		t.Errorf("preview = %s", r.Raw)
+	}
+	added["frames"].([]any)[0].(map[string]any)["end"] = 9999
+	r = op.do("PUT", "/api/v1/templates/"+id, body)
+	expectStatus(t, "frame past the end", r, http.StatusBadRequest)
+}

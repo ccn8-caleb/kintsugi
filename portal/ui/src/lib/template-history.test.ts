@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeTemplate, joinFiles, previousVersion, type Definition } from './template-history';
 
-const blocks: Record<string, { name: string; version: number }> = { d: { name: 'Deployment', version: 2 } };
+const frame = (slug: string, start: number, end: number) => ({ block: slug, slug, name: slug, version: 2, start, end, original: '' });
 const template: Definition = {
   name: 'Web service',
   description: '',
@@ -18,10 +18,8 @@ const template: Definition = {
       {
         path: 'apps/{{% .app %}}.yaml',
         format: 'k8s-yaml',
-        blocks: [
-          { block: 'd', bind: { replicas: '{{% .replicas %}}', name: '{{% .app %}}' }, select: { name: 'web' } },
-          { block: 'gone', override: 'a: 1\nb: 2\n' },
-        ],
+        text: '# ours\nkind: Deployment\nspec:\n\n  probe: 1\n',
+        frames: [frame('deployment', 1, 5), frame('probes', 4, 5)],
       },
     ],
   },
@@ -29,8 +27,8 @@ const template: Definition = {
 };
 
 describe('describeTemplate', () => {
-  it('lists inputs, files, blocks and their settings', () => {
-    expect(describeTemplate(template, (id) => blocks[id])).toBe(`name: Web service
+  it('lists inputs and files, and where blocks start and end', () => {
+    expect(describeTemplate(template)).toBe(`name: Web service
 description: —
 
 inputs:
@@ -49,25 +47,20 @@ inputs:
 
 files:
   apps/{{% .app %}}.yaml (k8s-yaml):
-    - Deployment v2
-        name = {{% .app %}}
-        replicas = {{% .replicas %}}
-        only in: name=web
-    - block gone
-        own text:
-          a: 1
-          b: 2
+    # ours
+    # kintsugi:block deployment v2
+    kind: Deployment
+    spec:
+
+    # kintsugi:block probes v2
+      probe: 1
+    # kintsugi:end probes
+    # kintsugi:end deployment
 `);
   });
 
-  it('reads the same whatever order settings were typed in', () => {
-    const other = structuredClone(template);
-    other.composition.files[0].blocks[0].bind = { name: '{{% .app %}}', replicas: '{{% .replicas %}}' };
-    expect(describeTemplate(other, (id) => blocks[id])).toBe(describeTemplate(template, (id) => blocks[id]));
-  });
-
   it('says so when there is nothing yet', () => {
-    const text = describeTemplate({ name: 'New', description: 'x', parametersSchema: {}, composition: { files: [] }, exampleValues: {} }, () => undefined);
+    const text = describeTemplate({ name: 'New', description: 'x', parametersSchema: {}, composition: { files: [] }, exampleValues: {} });
     expect(text).toContain('inputs:\n  none');
     expect(text).toContain('files:\n  none');
   });

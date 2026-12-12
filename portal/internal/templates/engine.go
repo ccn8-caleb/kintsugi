@@ -68,8 +68,17 @@ func checkComposition(c Composition, blocks map[string]Block) []Problem {
 			add(f.Path, -1, "unsupported format %q", f.Format)
 			continue
 		}
+		if f.Text != nil {
+			for _, msg := range checkText(f) {
+				add(f.Path, -1, "%s", msg)
+			}
+			if strings.TrimSpace(*f.Text) == "" {
+				add(f.Path, -1, "the file is empty")
+			}
+			continue
+		}
 		if len(f.Blocks) == 0 {
-			add(f.Path, -1, "the file has no blocks")
+			add(f.Path, -1, "the file is empty")
 		}
 		if len(f.Blocks) > MaxBlocksPerFile {
 			add(f.Path, -1, "too many blocks (%d; max %d)", len(f.Blocks), MaxBlocksPerFile)
@@ -104,6 +113,17 @@ func renderFile(spec FileSpec, blocks map[string]Block, values map[string]any) (
 	if err != nil {
 		label = spec.Path
 		problems = append(problems, Problem{File: label, Instance: -1, Message: "path: " + err.Error()})
+	}
+
+	if spec.Text != nil {
+		content, err := renderTextFile(spec, values)
+		if err != nil {
+			problems = append(problems, Problem{File: label, Instance: -1, Message: err.Error()})
+		}
+		if len(problems) > 0 {
+			return File{}, problems
+		}
+		return File{Path: filePath, Format: spec.Format, Content: content}, nil
 	}
 
 	var yf *yamlFile

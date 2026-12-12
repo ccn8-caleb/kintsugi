@@ -202,6 +202,7 @@ func (s *Server) routes() []route {
 		{pattern: "PUT /api/v1/templates/{id}", access: accessOperator, demo: demoKeep, handler: s.handleUpdateTemplate},
 		{pattern: "POST /api/v1/templates/{id}/new-version", access: accessOperator, demo: demoKeep, handler: s.handleNewTemplateVersion},
 		{pattern: "POST /api/v1/templates/preview", access: accessViewer, demo: demoComputed, handler: s.handlePreview},
+		{pattern: "POST /api/v1/templates/add-block", access: accessOperator, demo: demoComputed, handler: s.handleAddBlock},
 		{pattern: "POST /api/v1/templates/{id}/generate", access: accessViewer, demo: demoAbsent, handler: s.handleGenerate},
 		{pattern: "GET /api/v1/generations", access: accessViewer, demo: demoAbsent, handler: s.handleListGenerations},
 		{pattern: "GET /api/v1/generations/{id}", access: accessViewer, demo: demoAbsent, handler: s.handleGetGeneration},

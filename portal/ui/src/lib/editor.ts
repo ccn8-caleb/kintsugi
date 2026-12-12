@@ -16,7 +16,7 @@ export function languageFor(format: Format | string): string {
   return format === 'hcl' ? 'hcl' : 'yaml'; // JSON is valid YAML for highlighting purposes
 }
 
-const themeName = () => (document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark');
+export const themeName = () => (document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark');
 
 export interface Editor {
   getValue(): string;
@@ -111,33 +111,6 @@ export function createDiff(container: HTMLElement): DiffView {
       models.original.setValue(before);
       models.modified.setValue(after);
     },
-  };
-}
-
-/**
- * A text area that works as an Editor. Monaco doesn't support touch keyboards,
- * so this is what phones and tablets edit code in.
- */
-export function createPlainEditor(container: HTMLElement, opts: { value: string; onChange?: (value: string) => void }): Editor {
-  const area = document.createElement('textarea');
-  area.className = 'mono plain-editor';
-  area.value = opts.value;
-  area.spellcheck = false;
-  area.autocapitalize = 'none';
-  area.setAttribute('aria-label', container.getAttribute('aria-label') ?? 'Text');
-  area.addEventListener('input', () => opts.onChange?.(area.value));
-  container.classList.add('plain');
-  container.replaceChildren(area);
-  return {
-    getValue: () => area.value,
-    setValue: (value) => {
-      if (value !== area.value) area.value = value;
-    },
-    setLanguage: () => {},
-    setReadOnly: (readOnly) => (area.readOnly = readOnly),
-    setProblems: () => {},
-    focus: () => area.focus(),
-    dispose: () => area.remove(),
   };
 }
 

@@ -13,7 +13,7 @@ async function measure(page: Page) {
     if (document.documentElement.scrollWidth > vw + 1) issues.push(`page scrolls sideways (${document.documentElement.scrollWidth} > ${vw})`);
     const label = (el: Element) => (el.id ? `#${el.id}` : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ').slice(0, 2).join('.') : '') + ` "${(el.textContent ?? '').trim().slice(0, 30)}"`;
     const visible = (el: Element) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-    const inScroller = (el: Element) => Boolean(el.closest('.net-scroll, pre, .policy-yaml, .label-table, .monaco-editor'));
+    const inScroller = (el: Element) => Boolean(el.closest('.net-scroll, pre, .policy-yaml, .label-table, .monaco-editor, .seg')) || el.matches('.frame-fields-inner, .frame-box');
     // Touch targets on phones
     if (vw <= 640) {
       for (const el of document.querySelectorAll('button, .btn-ceramic, select, input:not([type=checkbox]):not([type=radio]):not([type=color]), .nav-item, a.link-button, .view-switch button, .settings-tabs a')) {
@@ -145,29 +145,46 @@ for (const [name, viewport] of Object.entries({ phone: { width: 390, height: 844
 
     // Blocks are picked from a sheet, not dragged.
     await expect(page.locator('#palette')).toBeHidden();
-    await page.tap('#new-file-drop');
-    await expect(page.locator('#palette-target')).toContainText('new file');
+    await page.tap('#add-block-btn');
     await sound('block sheet');
     await page.screenshot({ path: `test-results/screens/builder-${name}-blocks.png` });
     await page.locator('.palette-item', { hasText: 'Service (ClusterIP)' }).locator('button').tap();
     await expect(page.locator('#palette')).toBeHidden();
 
-    // Its settings open under it.
-    await page.locator('.instance-settings [data-bind="name"]').tap();
-    await page.tap('#inspector [data-insert-param="app"]');
-    await expect(page.locator('#inspector [data-bind="name"]')).toHaveValue('{{% .app %}}');
-    await page.tap('#override-toggle');
-    await expect(page.locator('#override-editor textarea')).toHaveValue(/kind: Service/); // a plain text area: Monaco can't take a touch keyboard
-    await page.tap('#override-toggle');
-    await page.locator('.add-block').tap();
+    // It asks for its settings, then its text is there, in fields: Monaco can't take a touch keyboard.
+    await expect(page.locator('#setting-name')).toHaveValue('{{% .app %}}');
+    await sound('block settings');
+    await page.screenshot({ path: `test-results/screens/builder-${name}-settings.png` });
+    await page.tap('#block-add-btn');
+    const service = page.getByLabel('Text of Service (ClusterIP)');
+    await expect(service).toHaveValue(/kind: Service/);
+    await page.tap('#add-block-btn');
     await page.locator('.palette-item', { hasText: 'Deployment (non-root)' }).locator('button').tap();
-    await expect(page.locator('.file-card .instance')).toHaveCount(2);
-    await page.locator('.file-card .instance').nth(1).locator('[data-remove-inst]').tap();
+    await page.locator('[data-set="image"]', { hasText: 'Ask for it' }).tap();
+    await page.tap('#block-add-btn');
+    const heads = page.locator('.frame-head');
+    await expect(heads).toHaveCount(2);
+    await page.tap('#undo-btn');
+    await expect(heads).toHaveCount(1);
+    await page.tap('#redo-btn');
+    await expect(heads).toHaveCount(2);
+
+    // Editing marks the block; its actions are in a menu.
+    await service.fill(`${await service.inputValue()}\n# ours`);
+    await expect(heads.first()).toContainText('edited');
+    await heads.first().locator('.frame-more').tap();
+    await sound('block menu');
+    await page.screenshot({ path: `test-results/screens/builder-${name}-menu.png` });
+    await heads.first().locator('.frame-more').tap();
+    await heads.nth(1).locator('.frame-more').tap();
+    await heads.nth(1).getByRole('button', { name: 'Delete block' }).tap();
+    await expect(heads).toHaveCount(1);
     await sound('template');
     await page.screenshot({ path: `test-results/screens/builder-${name}-template.png`, fullPage: true });
 
     for (const tab of ['Inputs', 'Output', 'History']) {
       await page.getByRole('tab', { name: tab }).tap();
+      if (tab === 'Inputs') await page.fill('#examples-form #param-image', 'nginx:1.29');
       await sound(tab);
       await page.screenshot({ path: `test-results/screens/builder-${name}-${tab.toLowerCase()}.png`, fullPage: true });
     }

@@ -2,8 +2,10 @@ package demo
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -45,6 +47,24 @@ func seedTemplates(admin, operator, viewer *Client) error {
 		return c.ID, err
 	}
 
+	// The builder works on text: save what the list of blocks becomes as text.
+	asText := func(body map[string]any, id string, edit func(string) string) error {
+		var t struct{ Composition json.RawMessage }
+		if err := operator.Expect("GET", "/api/v1/templates/"+id+"?as=text", nil, http.StatusOK, &t); err != nil {
+			return err
+		}
+		body["composition"] = json.RawMessage(edit(string(t.Composition)))
+		return operator.Expect("PUT", "/api/v1/templates/"+id, body, http.StatusOK, nil)
+	}
+	same := func(s string) string { return s }
+	createText := func(body map[string]any) (string, error) {
+		id, err := create(body)
+		if err == nil {
+			err = asText(body, id, same)
+		}
+		return id, err
+	}
+
 	service := map[string]any{
 		"slug": "web-service", "name": "Web service", "description": "A Deployment with health probes and its Service, labelled for the workload policy.",
 		"parametersSchema": map[string]any{
@@ -65,7 +85,7 @@ func seedTemplates(admin, operator, viewer *Client) error {
 		}},
 		"exampleValues": map[string]any{"app": "storefront", "image": "registry.example.com/shop/storefront:2.0.1"},
 	}
-	webService, err := create(service)
+	webService, err := createText(service)
 	if err != nil {
 		return err
 	}
@@ -87,17 +107,17 @@ func seedTemplates(admin, operator, viewer *Client) error {
 	service["description"] = "A Deployment with health probes and its Service, labelled for the workload policy. You choose how many replicas run."
 	service["parametersSchema"].(map[string]any)["properties"].(map[string]any)["replicas"] = map[string]any{
 		"type": "integer", "title": "Replicas", "default": 2, "minimum": 1, "maximum": 10}
-	service["composition"].(map[string]any)["files"].([]any)[0].(map[string]any)["blocks"].([]any)[0] = block("k8s-deployment",
-		map[string]string{"name": "{{% .app %}}", "image": "{{% .image %}}", "replicas": "{{% .replicas %}}"})
 	service["exampleValues"].(map[string]any)["replicas"] = 3
-	if err := operator.Expect("PUT", "/api/v1/templates/"+next.ID, service, http.StatusOK, nil); err != nil {
+	// Edited inside the Deployment block's frame, which says so.
+	replicas := func(s string) string { return strings.Replace(s, "replicas: 2", "replicas: {{% .replicas %}}", 1) }
+	if err := asText(service, next.ID, replicas); err != nil {
 		return err
 	}
 	if err := operator.Expect("POST", "/api/v1/templates/"+next.ID+"/submit", nil, http.StatusOK, nil); err != nil {
 		return err
 	}
 
-	bucket, err := create(map[string]any{
+	bucket, err := createText(map[string]any{
 		"slug": "private-bucket", "name": "Private bucket", "description": "An encrypted, versioned S3 bucket with the provider's default tags.",
 		"parametersSchema": map[string]any{
 			"properties": map[string]any{
@@ -128,7 +148,7 @@ func seedTemplates(admin, operator, viewer *Client) error {
 		return err
 	}
 
-	_, err = create(map[string]any{
+	_, err = createText(map[string]any{
 		"slug": "queue-worker", "name": "Queue worker", "description": "Work in progress: a Deployment without a Service.",
 		"parametersSchema": map[string]any{
 			"properties": map[string]any{"app": map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}, "image": map[string]any{"type": "string"}},
