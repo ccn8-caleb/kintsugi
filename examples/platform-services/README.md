@@ -29,7 +29,7 @@ Every `docker compose up` runs the setup again: it adds only what's missing, and
 
 ## Point the portal at it
 
-In `portal/.env` (with `npm run dev`, as in the [quick start](../../README.md#quick-start)):
+In `portal/.env` (with `npm run dev`, as in the [getting started](../../README.md#getting-started)):
 
 ```sh
 SECRETS_BACKEND=openbao
