@@ -1,0 +1,227 @@
+<!doctype html>
+<!-- Mock-up for decision 007: the Template tab as text, with a frame around each
+     imported block. Open it in a browser. Only the text, frames, blocks and undo work. -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Mock-up: template editor with block frames</title>
+<script>document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'</script>
+<style>
+:root,
+:root[data-theme="dark"] {
+  --bg-canvas: #090e17;
+  --bg-panel: #0e1624;
+  --bg-surface: #131f33;
+  --bg-well: #0b121e;
+
+  --glaze-top: #1e4b8f;
+  --glaze-mid: #15376b;
+  --glaze-bot: #0d2246;
+  --glaze-hover: #2558a6;
+
+  --rim-top: rgba(168, 206, 255, 0.34);
+  --rim-side: rgba(92, 146, 224, 0.24);
+  --rim-bot: rgba(3, 8, 18, 0.85);
+  --rim-hover: #5b9cf0;
+
+  --text-primary: #edf3fc;
+  --text-secondary: #9bb0cc;
+  --text-muted: #6f85a3;
+
+  --accent: #68a8f8;
+  --gold: #e4ba6a;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+
+  --shadow-tile:
+    0 10px 22px -6px rgba(2, 6, 16, 0.72),
+    0 2px 5px rgba(2, 6, 16, 0.5),
+    inset 0 1px 0 var(--rim-top),
+    inset 1px 0 0 rgba(168, 206, 255, 0.12);
+
+  --shadow-btn:
+    0 3px 8px -2px rgba(2, 6, 16, 0.65),
+    inset 0 1px 0 rgba(186, 218, 255, 0.35);
+
+  --shadow-btn-pressed:
+    inset 0 2px 5px rgba(2, 6, 16, 0.8),
+    0 1px 0 rgba(168, 206, 255, 0.14);
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Theme-independent tokens. Kept on plain :root so media queries can override them
+   (the theme blocks above are more specific). */
+:root {
+  --gold-lacquer: #d8a85a;
+  --gold-lacquer-hi: #e8c57e;
+  --topbar-h: 57px;
+}
+
+:root[data-theme="light"] {
+  --bg-canvas: #eef3f9;
+  --bg-panel: #f7faff;
+  --bg-surface: #ffffff;
+  --bg-well: #e4ecf5;
+
+  --glaze-top: #2659a3;
+  --glaze-mid: #1b4482;
+  --glaze-bot: #123161;
+  --glaze-hover: #2d66b8;
+
+  --rim-top: rgba(255, 255, 255, 0.75);
+  --rim-side: rgba(27, 68, 130, 0.22);
+  --rim-bot: rgba(15, 34, 66, 0.28);
+  --rim-hover: #2563eb;
+
+  --text-primary: #0f1d33;
+  --text-secondary: #435775;
+  --text-muted: #56698a; /* ≥ 4.5:1 on --bg-well as well as --bg-surface */
+
+  --accent: #1b4c96;
+  --gold: #a6741e;
+  --ok: #0f7651;
+  --warn: #b45309;
+  --danger: #b91c1c;
+
+  --shadow-tile:
+    0 8px 20px -6px rgba(15, 35, 70, 0.12),
+    0 2px 4px rgba(15, 35, 70, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --shadow-btn:
+    0 3px 7px -2px rgba(14, 36, 74, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+
+  --shadow-btn-pressed:
+    inset 0 2px 4px rgba(8, 22, 48, 0.5),
+    0 1px 0 rgba(255, 255, 255, 0.6);
+}
+*{box-sizing:border-box}body{margin:0;padding:1rem;background:var(--bg-canvas);color:var(--text-primary);font:15px/1.5 var(--font-sans)}
+.card{max-width:1180px;margin:auto;padding:1.25rem;border:1px solid var(--rim-side);border-radius:12px;background:var(--bg-surface)}
+.section-heading,.inline-row,.palette-item{display:flex;align-items:center;justify-content:space-between;gap:.6rem}.section-heading{font-weight:600}
+.btn-row{display:flex;gap:.5rem}.grow{flex:1}.mono{font-family:var(--font-mono);font-size:13px}.muted{color:var(--text-secondary)}
+.btn-ceramic{font:500 13px/1.4 var(--font-sans);padding:.4rem .8rem;border-radius:8px;border:1px solid var(--rim-side);background:var(--glaze-mid);color:#fff;cursor:pointer}
+.btn-subtle{background:var(--bg-well);color:var(--text-primary)}input{padding:.45rem .6rem;border:1px solid var(--rim-side);border-radius:8px;background:var(--bg-well);color:var(--text-primary);min-width:0}
+.pill{font-size:12px;border:1px solid var(--rim-side);border-radius:999px;padding:.05rem .55rem}.composer-palette{border:1px solid var(--rim-side);border-radius:10px;padding:.8rem;align-self:start}
+.pane-title{margin:0 0 .6rem;color:var(--text-secondary)}.palette-item{padding:.4rem .5rem;margin-bottom:.4rem;border:1px solid var(--rim-side);border-radius:6px;background:var(--bg-well);font-size:13.5px}[hidden]{display:none!important}
+</style>
+<section class="card" id="mock">
+<style>
+#mock .ed-wrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:1rem}
+#mock .tabsbar{display:flex;gap:1.2rem;border-bottom:1px solid var(--rim-side);margin:.6rem 0 1rem}
+#mock .tabsbar span{padding:.5rem .2rem;color:var(--text-secondary)}#mock .tabsbar .on{color:var(--text-primary);font-weight:600;border-bottom:3px solid var(--accent)}
+#mock .ftabs{display:flex;gap:.4rem;margin-bottom:.5rem;flex-wrap:wrap}
+.ed{border:1px solid var(--rim-side);border-radius:8px;background:var(--bg-surface);overflow-x:auto;padding:.4rem 0;font:13px/20px var(--font-mono)}
+.seg{display:grid;grid-template-columns:62px minmax(0,1fr)}
+.num{margin:0;padding:0 10px 0 0;text-align:right;color:var(--text-muted);font:inherit;user-select:none;background:none;border:0;opacity:.75}
+.code{display:grid;position:relative}.code>*{grid-area:1/1;margin:0;padding:0 8px!important;font:13px/20px var(--font-mono)!important;white-space:pre;border:0!important;background:none!important;box-shadow:none!important;letter-spacing:0;tab-size:2;border-radius:0}
+.code pre{color:var(--text-primary);pointer-events:none;overflow:hidden}.code textarea{color:transparent;caret-color:var(--text-primary);resize:none;overflow:hidden;width:100%;min-height:0;outline:none}
+.ph{color:#b45309;background:color-mix(in srgb,var(--gold) 20%,transparent);border-radius:3px}[data-theme=dark] .ph{color:var(--gold)}.k{color:var(--accent)}.cm{color:var(--text-muted);font-style:italic}
+.fr{position:relative;margin:3px 6px 3px 0;--c:#2563eb;background:color-mix(in srgb,var(--c) 5%,transparent);border-radius:6px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+.fr .fr{--c:#0d9488;margin-left:8px}.fr .fr .num{padding-right:18px}.fr .fr .seg{grid-template-columns:54px minmax(0,1fr)}
+.fr:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;border-radius:6px 0 0 6px;background:var(--c)}
+.fh{display:flex;align-items:center;gap:.5rem;padding:3px 6px 3px 14px;font:600 12px/22px var(--font-sans);color:var(--text-primary);background:color-mix(in srgb,var(--c) 12%,transparent);border-radius:6px 6px 0 0;flex-wrap:wrap}
+.fh .sp{flex:1}.fh button{font:500 12px/20px var(--font-sans);padding:1px 8px;border-radius:6px;border:1px solid var(--rim-side);background:var(--bg-surface);color:var(--text-primary);cursor:pointer;min-height:0}
+.fh small{font-weight:400;color:var(--text-secondary)}.fh .pill{font-size:11px}
+.orig{margin:0;padding:4px 8px 6px 62px;font:13px/20px var(--font-mono);border:0;border-radius:0;background:var(--bg-well);color:var(--text-secondary);white-space:pre}
+@media(max-width:900px){#mock .ed-wrap{grid-template-columns:minmax(0,1fr)}.code>*{font-size:13px!important}}
+</style>
+<div class="section-heading"><span>Web service · v2 <span class="pill">draft</span></span><div class="btn-row"><button class="btn-ceramic btn-subtle" id="m-undo">↶</button><button class="btn-ceramic">Save draft</button></div></div>
+<p class="muted intro">Mock-up: the text and frames work, everything else is a picture.</p>
+<div class="tabsbar"><span class="on">Template</span><span>Inputs</span><span>Output</span><span>History</span></div>
+<div class="ed-wrap"><div class="composer-palette" style="position:static"><h4 class="pane-title">Blocks</h4><div id="pal"></div></div>
+<div><div class="ftabs"><button class="btn-ceramic">deployment.yaml</button><button class="btn-ceramic btn-subtle">+ File</button></div>
+<div class="inline-row" style="margin-bottom:.5rem"><input class="mono grow" value="gitops/apps/{{% .app %}}/deployment.yaml" aria-label="File path"/></div>
+<div class="ed" id="ed"></div></div></div>
+</section>
+<script>
+const F=(name,v,kids,where)=>({name,v,kids,where,orig:text({kids})});
+const text=n=>typeof n==='string'?n:n.kids.map(text).join('\n');
+const dep1=`apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{% .app %}}
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: {{% .app %}}
+    kintsugi.tier: app
+spec:
+  replicas: {{% .replicas %}}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{% .app %}}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{% .app %}}
+        kintsugi.tier: app
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: {{% .app %}}
+          image: {{% .image %}}
+          ports:
+            - name: http
+              containerPort: 8080`;
+const probes=`          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10`;
+const svc=`---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{% .app %}}
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: {{% .app %}}
+spec:
+  selector:
+    app.kubernetes.io/name: {{% .app %}}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http`;
+const p=F('HTTP liveness & readiness probes',1,[probes],'in the container');
+p.kids=[probes.replace('/healthz','/live').replace('periodSeconds: 10\n','periodSeconds: 30\n            failureThreshold: 5\n')];
+const d=F('Deployment (non-root)',1,[dep1]); d.kids.push(p);
+let doc={kids:['# Owned by the shop team. Ask in #platform before changing.',d,F('Service (ClusterIP)',1,[svc])]};
+const hist=[];const snap=()=>hist.push(JSON.stringify(doc));
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const hl=s=>s.split('\n').map(l=>/^\s*#/.test(l)?`<span class="cm">${esc(l)}</span>`:esc(l).replace(/^(\s*(?:- )?)([\w./-]+)(:)/,'$1<span class="k">$2</span>$3').replace(/\{\{%.*?%\}\}/g,'<span class="ph">$&</span>')).join('\n')+'\n';
+const own=f=>text({kids:f.kids.filter(k=>typeof k==='string')});
+const ed=document.getElementById('ed');
+const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+function number(){let n=1;ed.querySelectorAll('.seg').forEach(s=>{const c=s.querySelector('textarea').value.split('\n').length;s.querySelector('.num').textContent=Array.from({length:c},(_,i)=>n+i).join('\n');n+=c})}
+function draw(){const go=(node,host)=>node.kids.forEach((k,i)=>{
+ if(typeof k==='string'){const s=E('div','seg'),c=E('div','code'),pre=E('pre'),t=E('textarea');t.spellcheck=false;t.setAttribute('aria-label',node.name||'Template text');t.value=k;pre.innerHTML=hl(k);t.rows=k.split('\n').length;
+  let fresh=true;t.onfocus=()=>fresh=true;t.oninput=()=>{if(fresh){snap();fresh=false}node.kids[i]=t.value;pre.innerHTML=hl(t.value);t.rows=t.value.split('\n').length;number();mark()};
+  c.append(pre,t);s.append(E('pre','num'),c);host.append(s);return}
+ const f=E('div','fr'),h=E('div','fh');h.append(E('span','',k.name));const sm=E('small','',`v${k.v}${k.where?' · '+k.where:''}`);const ch=E('span','pill','edited');h.append(sm,ch,E('span','sp'));
+ const b=(x,title,fn)=>{const e=E('button','',x);e.title=title;e.onclick=fn;h.append(e);return e};
+ const o=E('pre','orig',k.orig);o.hidden=true;
+ const cmp=b('Show original','The block as it was imported',()=>{o.hidden=!o.hidden;cmp.textContent=o.hidden?'Show original':'Hide original'});
+ b('Remove frame','Keeps the text; it is no longer tied to the block',()=>{snap();node.kids.splice(i,1,...k.kids);join(node);draw()});
+ b('✕','Delete the block and its text',()=>{snap();node.kids.splice(i,1);join(node);draw()});
+ k.mark=()=>{const e=own(k)!==k.orig;ch.hidden=cmp.hidden=!e};
+ f.append(h,o);go(k,f);host.append(f)});
+ ed.replaceChildren();go(doc,ed);number();mark()}
+function mark(){const w=n=>n.kids.forEach(k=>{if(typeof k!=='string'){k.mark&&k.mark();w(k)}});w(doc)}
+function join(n){for(let i=n.kids.length-1;i>0;i--)if(typeof n.kids[i]==='string'&&typeof n.kids[i-1]==='string')n.kids.splice(i-1,2,n.kids[i-1]+'\n'+n.kids[i])}
+function into(re,make){let hit=0;const w=n=>{for(let i=0;i<n.kids.length;i++){const k=n.kids[i];if(typeof k!=='string'){w(k);continue}const ls=k.split('\n'),at=ls.findIndex(l=>re.test(l));if(at<0)continue;const f=make();const tail=ls.slice(at+1).join('\n');n.kids.splice(i,1,ls.slice(0,at+1).join('\n'),f,...(tail?[tail]:[]));hit++;i+=2}};w(doc);return hit}
+const blocks={'Team & cost-centre labels':()=>into(/^    (kintsugi\.tier: app|app\.kubernetes\.io\/name: .*)$/,()=>F('Team & cost-centre labels',1,['    kintsugi.io/team: {{% .team %}}\n    kintsugi.io/cost-centre: platform'],'in metadata.labels')),
+'HTTP liveness & readiness probes':()=>into(/^              containerPort/,()=>F('HTTP liveness & readiness probes',1,[probes],'in the container')),
+'Service (ClusterIP)':()=>doc.kids.push(F('Service (ClusterIP)',1,[svc])),'Deployment (non-root)':()=>doc.kids.push(F('Deployment (non-root)',1,['---\n'+dep1]))};
+for(const n in blocks){const r=E('div','palette-item');r.append(E('span','grow',n));const b=E('button','btn-ceramic btn-subtle palette-add','+');b.setAttribute('aria-label','Add '+n);b.onclick=()=>{snap();blocks[n]();draw()};r.append(b);document.getElementById('pal').append(r)}
+document.getElementById('m-undo').onclick=()=>{if(hist.length){doc=JSON.parse(hist.pop());draw()}};
+draw();
+</script>
+</html>
