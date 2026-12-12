@@ -2,10 +2,6 @@
 
 What's being built in Kintsugi, and what comes after. What works today is in the [README's status table](../README.md#at-a-glance).
 
-## Now
-
-- **Repositories, pull requests and CI runs from GitHub**, read-only, with build-helpers' reports imported from Actions artifacts ([decision 006](decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md)).
-
 ## Next
 
 - **Templates write into your repository**, through the VSCode bridge ([design](design/template-builder.md)).
