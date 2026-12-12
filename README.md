@@ -35,7 +35,7 @@
 | | |
 | --- | --- |
 | **Version** | 0.7.1, in the badge above and the [changelog](CHANGELOG.md) (alpha: early development). A [public demo](https://kintsugi-demo.concatn8.com) runs in the browser on synthetic data |
-| **Tests** | 205 Go tests (276 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 63 UI unit tests, 38 browser tests against the running portal and 33 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
+| **Tests** | 207 Go tests (278 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 88 UI unit tests, 41 browser tests against the running portal and 34 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
 | **Requires** | Docker, Go and Node to run it locally (PostgreSQL comes up in Docker). A secret store and Grafana are optional ([what it needs](docs/platform-requirements.md)) |
 | **Your data** | In the portal's PostgreSQL. It reads metadata only: secret values are never read from the store, and nothing is written to GitHub or the clusters |
 
@@ -81,6 +81,7 @@ All from the [demo](https://kintsugi-demo.concatn8.com), on synthetic data.
 | <img src="docs/readme/audits.webp" alt="Audits & Policy: the latest scans from the portal, the CLI and infra-nexus, and the tagging and label policy results with violations and drift" width="420"> | <img src="docs/readme/pipelines-dark.webp" alt="Pipelines in the dark theme: bh run reports from CI, each with its repository, ref, result, steps, time and slowest step" width="420"> |
 | <img src="docs/readme/secrets.webp" alt="Configs & Secrets: the secrets the repository declares, the store holds and containers use, with findings such as rotation due or not declared" width="420"> | <img src="docs/readme/templates.webp" alt="Templates: the template library with versions and review status, and the building blocks templates are made from" width="420"> |
 | <img src="docs/readme/containers.webp" alt="Platform Containers: the watched containers with their image, state, CPU and memory, and links to details and Grafana" width="420"> | <img src="docs/readme/phone-overview.webp" alt="The Overview on a phone in the dark theme, its summary cards two to a row" width="200"> |
+| <img src="docs/readme/hud-dark.webp" alt="HUD mode in the dark theme: the summary cards fill the screen under a bar that lists changes" width="420"> | <img src="docs/readme/card-details.webp" alt="The Container CPU card's pop-up over the Overview: the busiest container's resources, image, networks and labels" width="420"> |
 
 ### Getting started
 
@@ -92,7 +93,7 @@ All from the [demo](https://kintsugi-demo.concatn8.com), on synthetic data.
 
 ### Features
 
-- **Overview:** summary cards you choose (containers, host capacity and disk, policy, scans, pipelines, pull requests, users, templates, estimated hosting cost), the clusters and the platform containers.
+- **Overview:** summary cards you choose (containers, host capacity and disk, policy, scans, pipelines, pull requests, users, templates, estimated hosting cost), drawn in one of three styles, then the clusters and the platform containers. Clicking a card opens what's behind its number without leaving the page. **HUD mode** shows the cards full screen with a bar of what's changed, for a wall display.
 - **Platform containers:** each watched container's state, health, resources and networks, as a list, tiles or a network map, with its `docker logs`/`stats`/`inspect` commands and a Grafana link.
 - **Audits & policy:** scans from the portal and from CI, every resource against the tagging and label rules, and a dry run of a rule as you edit it.
 - **Pipelines:** runs reported by `bh run`, each run's steps, and each step's median and 90th-percentile time and failure rate over the last 30 runs.
@@ -123,10 +124,10 @@ Configuration, every setting (`portal/.env.example`), the Docker image and the A
 
 | Suite | What it covers | Run it |
 | --- | --- | --- |
-| **Go** (205 tests, 276 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
-| **UI unit** (63) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
-| **Browser** (38) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
-| **Demo** (33) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
+| **Go** (207 tests, 278 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
+| **UI unit** (88) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
+| **Browser** (41) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
+| **Demo** (34) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
 
 Go coverage is **75% of statements** and 89% of functions, measured across all the Go packages (`go test -coverpkg=./... ./...`) on 2026-12-12. Go doesn't measure lines or branches. The UI's coverage isn't measured yet. CI runs every suite on each pull request ([`ci.yml`](.github/workflows/ci.yml)), and `gofmt`, `go vet` and `astro check` too.
 

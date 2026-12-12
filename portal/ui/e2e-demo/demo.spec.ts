@@ -70,6 +70,27 @@ test('template pages and the preview answer from the recordings', async ({ page 
   await w.check();
 });
 
+test('every summary card opens its details from the recordings', async ({ page }) => {
+  const w = watch(page);
+  await viewAs(page, 'admin');
+  await page.goto('/');
+  const catalog = await page.evaluate(() => fetch('/api/v1/dashboard').then((r) => r.json()).then((d) => d.catalog.map((c: { id: string }) => c.id)));
+  for (let i = 0; i < catalog.length; i += 12) {
+    const ids: string[] = catalog.slice(i, i + 12);
+    await page.evaluate((cards) => fetch('/api/v1/me/dashboard', { method: 'PUT', body: JSON.stringify({ cards }) }), ids);
+    await page.reload();
+    for (const id of ids) {
+      await page.locator(`[data-card="${id}"]`).click();
+      await expect(page.locator('#kintsugi-modal'), id).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('#modal-fields'), id).not.toContainText(/Could not load|Loading/);
+      await page.click('#modal-cancel-x');
+      await expect(page.locator('#kintsugi-modal'), id).toBeHidden();
+    }
+  }
+  await w.check();
+});
+
 test('the sign-in page goes to the Overview', async ({ page }) => {
   await page.goto('/login');
   await expect(page).toHaveURL(/\/$/);

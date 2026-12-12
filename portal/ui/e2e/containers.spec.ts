@@ -60,7 +60,7 @@ test('platform containers: compact table, details modal, Grafana links', async (
   noErrors();
 });
 
-test('overview: container icons open their details on /containers', async ({ page }) => {
+test('overview: container icons open their details in place', async ({ page }) => {
   const noErrors = watchForErrors(page);
   await signIn(page);
   await page.goto('/');
@@ -84,6 +84,14 @@ test('overview: container icons open their details on /containers', async ({ pag
   await expect(icon).toHaveAttribute('href', `/containers?container=${encodeURIComponent(name)}`);
 
   await icon.click();
+  await expect(page.locator('#modal-title')).toHaveText(name);
+  await expect(page.locator('#kintsugi-modal .detail-section h4', { hasText: 'Resources' })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#kintsugi-modal')).toBeHidden();
+
+  // The link itself (a new tab, a bookmark) opens them on the Containers page.
+  await page.goto((await icon.getAttribute('href'))!);
   await expect(page).toHaveURL(/\/containers$/); // the parameter is dropped once used
   await expect(page.locator('#kintsugi-modal')).toBeVisible();
   await expect(page.locator('#modal-title')).toHaveText(name);

@@ -445,6 +445,7 @@ func pullRequestsCard(repos []db.GitHubRepository, enabled bool, card *Card) {
 		}
 	}
 	card.Value = strconv.Itoa(open)
+	card.Meter = countMeter(open, failing)
 	parts := []string{plural(len(repos), "repository", "repositories")}
 	switch {
 	case failing > 0:
