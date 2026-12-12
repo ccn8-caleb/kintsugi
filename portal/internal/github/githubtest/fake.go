@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,6 +32,18 @@ type Repo struct {
 	Statuses map[string]string // SHA → combined state
 	Tags     []string          // newest first
 	Releases []string          // tag names, newest first
+	// Artifacts are each run's artifacts (run ID →).
+	Artifacts map[int64][]Artifact
+}
+
+// Artifact is one run artifact. Its zip is served from Storage, as GitHub
+// redirects downloads to its storage.
+type Artifact struct {
+	ID      int64
+	Name    string
+	Zip     []byte
+	Size    int64 // reported size; 0 = len(Zip)
+	Expired bool
 }
 
 type Pull struct {
@@ -90,6 +103,10 @@ type Server struct {
 	// Fail answers paths with this prefix with the given status.
 	FailPrefix string
 	FailStatus int
+	// Storage serves artifact zips at a different host name (localhost, where
+	// the API is 127.0.0.1); StorageAuth is every Authorization header it got.
+	Storage     *httptest.Server
+	StorageAuth []string
 	// Hook, when set, is called with each request before it's answered
 	// (outside Mu), so a test can hold one request while others run.
 	Hook func(r *http.Request)
@@ -100,6 +117,8 @@ func New(t *testing.T, token string) *Server {
 	f := &Server{Token: token, Repos: map[string]*Repo{}, Accessible: map[string]bool{}, RateRemaining: 4999, Requests: map[string]int{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
+	f.Storage = httptest.NewServer(http.HandlerFunc(f.serveStorage))
+	t.Cleanup(f.Storage.Close)
 	return f
 }
 
@@ -122,6 +141,11 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"failing on purpose"}`, f.FailStatus)
 		return
 	}
+	if m := artifactZipRe.FindStringSubmatch(r.URL.Path); m != nil {
+		storage := strings.Replace(f.Storage.URL, "127.0.0.1", "localhost", 1)
+		http.Redirect(w, r, storage+"/blob/"+m[2], http.StatusFound)
+		return
+	}
 	body, next, status := f.answer(r)
 	if status != http.StatusOK {
 		http.Error(w, `{"message":"Not Found"}`, status)
@@ -141,6 +165,29 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(b)
+}
+
+var artifactZipRe = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/actions/artifacts/(\d+)/zip$`)
+
+func (f *Server) serveStorage(w http.ResponseWriter, r *http.Request) {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if a := r.Header.Get("Authorization"); a != "" {
+		f.StorageAuth = append(f.StorageAuth, a)
+	}
+	id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/blob/"), 10, 64)
+	for _, repo := range f.Repos {
+		for _, arts := range repo.Artifacts {
+			for _, a := range arts {
+				if a.ID == id {
+					w.Header().Set("Content-Type", "application/zip")
+					_, _ = w.Write(a.Zip)
+					return
+				}
+			}
+		}
+	}
+	http.NotFound(w, r)
 }
 
 func (f *Server) answer(r *http.Request) (any, string, int) {
@@ -218,13 +265,24 @@ func (f *Server) answer(r *http.Request) (any, string, int) {
 			if run.Conclusion != "" {
 				conclusion = run.Conclusion
 			}
-			runs = append(runs, map[string]any{"id": run.ID, "name": run.Name, "event": run.Event, "head_sha": run.HeadSHA,
+			runs = append(runs, map[string]any{"id": run.ID, "run_number": run.ID % 1000, "name": run.Name, "event": run.Event, "head_sha": run.HeadSHA,
 				"head_branch": run.HeadBranch, "status": run.Status, "conclusion": conclusion,
 				"html_url":   fmt.Sprintf("https://github.com/%s/actions/runs/%d", name, run.ID),
 				"created_at": run.StartedAt, "run_started_at": run.StartedAt, "updated_at": run.UpdatedAt,
 				"head_repository": map[string]any{"full_name": headRepo}})
 		}
 		return map[string]any{"total_count": len(runs), "workflow_runs": runs}, "", http.StatusOK
+	case rest[0] == "actions" && len(rest) == 4 && rest[1] == "runs" && rest[3] == "artifacts":
+		id, _ := strconv.ParseInt(rest[2], 10, 64)
+		arts := []map[string]any{}
+		for _, a := range repo.Artifacts[id] {
+			size := a.Size
+			if size == 0 {
+				size = int64(len(a.Zip))
+			}
+			arts = append(arts, map[string]any{"id": a.ID, "name": a.Name, "size_in_bytes": size, "expired": a.Expired})
+		}
+		return map[string]any{"total_count": len(arts), "artifacts": arts}, "", http.StatusOK
 	case rest[0] == "actions" && len(rest) == 4 && rest[3] == "jobs":
 		id, _ := strconv.ParseInt(rest[2], 10, 64)
 		jobs := []map[string]any{}

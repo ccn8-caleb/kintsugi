@@ -1,9 +1,12 @@
 package github
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -11,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ccn8-caleb/kintsugi/portal/internal/pipeline"
 )
 
 // Text from GitHub is capped before it's stored (design §5).
@@ -37,6 +42,8 @@ type State struct {
 	Unreleased   *int
 	PullsSince   time.Time
 	RunUpdated   map[int64]time.Time
+	// RunsChecked are the runs whose artifacts were looked at for bh reports.
+	RunsChecked map[int64]bool
 }
 
 // BranchState is a stored branch.
@@ -58,8 +65,17 @@ type Snapshot struct {
 	Pulls      []Pull
 	PullsSince time.Time
 	Runs       []Run
+	// Imports are bh reports read from runs' artifacts, for Pipelines.
+	Imports []Import
 
 	Result Result
+}
+
+// Import is one bh-report artifact's records (design §6.2).
+type Import struct {
+	RunID    int64
+	Artifact string
+	Records  []pipeline.Record
 }
 
 // RepoInfo is the repository row.
@@ -122,6 +138,12 @@ type Run struct {
 	StartedAt  time.Time
 	UpdatedAt  time.Time
 	Jobs       []Job
+	RunNumber  int64
+	// ArtifactsChecked: its artifacts were looked at for bh reports since it
+	// last changed. PipelineRunKey is the Pipelines run imported from them
+	// ('' keeps the stored one).
+	ArtifactsChecked bool
+	PipelineRunKey   string
 }
 
 // Job is one job of a run.
@@ -427,7 +449,7 @@ func (s *Syncer) collect(ctx context.Context, c *Client, repo string, prev State
 				continue
 			}
 			runsSeen[run.ID] = true
-			rn, err := s.runFrom(ctx, c, repo, run, prev.RunUpdated)
+			rn, err := s.runFrom(ctx, c, repo, run, prev)
 			if err != nil {
 				return err
 			}
@@ -485,7 +507,102 @@ func (s *Syncer) collect(ctx context.Context, c *Client, repo string, prev State
 	}
 	// Only now: a sync that stopped part way picks up from the old mark.
 	snap.PullsSince = newest
+	s.importReports(ctx, c, repo, snap)
 	return nil
+}
+
+// Artifact import limits (design §6.2): a public repository's artifacts
+// are untrusted.
+const (
+	maxArtifactZip     = 1 << 20 // compressed, as GitHub reports it and as downloaded
+	maxArtifactJSON    = 2 << 20 // the report, uncompressed
+	maxRunsCheckedSync = 20      // runs whose artifacts one sync looks at
+	bhReportArtifact   = "bh-report"
+)
+
+// isReportArtifact: "bh-report", or "bh-report-<job>".
+func isReportArtifact(name string) bool {
+	return name == bhReportArtifact || strings.HasPrefix(name, bhReportArtifact+"-")
+}
+
+// importReports reads the bh reports in finished runs' artifacts, newest
+// runs first, each run once. Runs from forks are skipped: anyone can make a
+// pull request's workflow upload anything. A problem with one run is
+// logged and doesn't fail the sync; a run whose artifacts couldn't be
+// listed is tried again next time.
+func (s *Syncer) importReports(ctx context.Context, c *Client, repo string, snap *Snapshot) {
+	order := make([]int, 0, len(snap.Runs))
+	for i, r := range snap.Runs {
+		if !r.ArtifactsChecked && r.Status == "completed" && !r.FromFork {
+			order = append(order, i)
+		}
+	}
+	sort.SliceStable(order, func(a, b int) bool { return snap.Runs[order[a]].UpdatedAt.After(snap.Runs[order[b]].UpdatedAt) })
+	if len(order) > maxRunsCheckedSync {
+		order = order[:maxRunsCheckedSync]
+	}
+	for _, i := range order {
+		if s.checkRate(c) != nil {
+			return
+		}
+		run := &snap.Runs[i]
+		arts, err := c.artifacts(ctx, repo, run.ID)
+		if err != nil {
+			s.logger.Warn("github: listing a run's artifacts", "repository", repo, "run", run.ID, "error", err)
+			continue
+		}
+		run.ArtifactsChecked = true
+		for _, a := range arts {
+			if !isReportArtifact(a.Name) || a.Expired {
+				continue
+			}
+			records, err := s.readReport(ctx, c, repo, a)
+			if err != nil {
+				s.logger.Warn("github: bh report not imported", "repository", repo, "run", run.ID, "artifact", a.Name, "error", err)
+				continue
+			}
+			snap.Imports = append(snap.Imports, Import{RunID: run.ID, Artifact: a.Name, Records: records})
+			if len(records) > 0 && run.PipelineRunKey == "" {
+				run.PipelineRunKey = records[0].RunKey()
+			}
+		}
+	}
+}
+
+// readReport downloads one bh-report artifact and checks it as uploads are
+// checked: a zip holding exactly one .json file, within the size limits.
+func (s *Syncer) readReport(ctx context.Context, c *Client, repo string, a apiArtifact) ([]pipeline.Record, error) {
+	if a.Size > maxArtifactZip {
+		return nil, fmt.Errorf("%d bytes compressed, more than %d", a.Size, maxArtifactZip)
+	}
+	zipped, err := c.artifactZip(ctx, repo, a.ID, maxArtifactZip)
+	if err != nil {
+		return nil, err
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
+	if err != nil {
+		return nil, fmt.Errorf("not a zip: %w", err)
+	}
+	if len(zr.File) != 1 || !strings.HasSuffix(zr.File[0].Name, ".json") || zr.File[0].FileInfo().IsDir() {
+		return nil, errors.New("the zip must hold exactly one .json file")
+	}
+	f := zr.File[0]
+	if f.UncompressedSize64 > maxArtifactJSON {
+		return nil, fmt.Errorf("%d bytes uncompressed, more than %d", f.UncompressedSize64, maxArtifactJSON)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, maxArtifactJSON+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxArtifactJSON {
+		return nil, fmt.Errorf("more than %d bytes uncompressed", maxArtifactJSON)
+	}
+	return pipeline.Parse(data, s.now())
 }
 
 func (s *Syncer) checkRate(c *Client) error {
@@ -495,17 +612,21 @@ func (s *Syncer) checkRate(c *Client) error {
 	return nil
 }
 
-func (s *Syncer) runFrom(ctx context.Context, c *Client, repo string, r apiRun, prevUpdated map[int64]time.Time) (Run, error) {
+func (s *Syncer) runFrom(ctx context.Context, c *Client, repo string, r apiRun, prev State) (Run, error) {
 	rn := Run{
 		ID: r.ID, Workflow: truncate(r.Name, maxRef), Event: r.Event, HeadSHA: r.HeadSHA,
 		HeadBranch: truncate(r.HeadBranch, maxRef), Status: r.Status, Conclusion: r.Conclusion,
-		HTMLURL: webURL(r.HTMLURL), StartedAt: r.RunStartedAt, UpdatedAt: r.UpdatedAt,
+		HTMLURL: webURL(r.HTMLURL), StartedAt: r.RunStartedAt, UpdatedAt: r.UpdatedAt, RunNumber: r.RunNumber,
 		FromFork: r.HeadRepository != nil && !strings.EqualFold(r.HeadRepository.FullName, repo),
 	}
 	if rn.StartedAt.IsZero() {
 		rn.StartedAt = r.CreatedAt
 	}
-	if old, ok := prevUpdated[r.ID]; ok && old.Equal(r.UpdatedAt) {
+	old, ok := prev.RunUpdated[r.ID]
+	unchanged := ok && old.Equal(r.UpdatedAt)
+	// A re-run keeps its ID but changes, and may upload new reports.
+	rn.ArtifactsChecked = unchanged && prev.RunsChecked[r.ID]
+	if unchanged {
 		return rn, nil // unchanged: keep the stored jobs
 	}
 	jobs, err := c.jobs(ctx, repo, r.ID)

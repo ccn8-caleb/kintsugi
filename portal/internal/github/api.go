@@ -68,6 +68,7 @@ type apiRuns struct {
 
 type apiRun struct {
 	ID             int64     `json:"id"`
+	RunNumber      int64     `json:"run_number"`
 	Name           string    `json:"name"`
 	Event          string    `json:"event"`
 	HeadSHA        string    `json:"head_sha"`
@@ -213,4 +214,25 @@ func (c *Client) accessibleRepos(ctx context.Context) ([]apiUserRepo, error) {
 		return true
 	})
 	return out, err
+}
+
+type apiArtifact struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size_in_bytes"`
+	Expired bool   `json:"expired"`
+}
+
+// artifacts lists a run's artifacts (at most 100: a run with more is unusual).
+func (c *Client) artifacts(ctx context.Context, repo string, runID int64) ([]apiArtifact, error) {
+	var a struct {
+		Artifacts []apiArtifact `json:"artifacts"`
+	}
+	_, err := c.get(ctx, fmt.Sprintf("%s/actions/runs/%d/artifacts?per_page=100", repoPath(repo), runID), &a)
+	return a.Artifacts, err
+}
+
+// artifactZip downloads an artifact's zip, at most limit bytes.
+func (c *Client) artifactZip(ctx context.Context, repo string, id, limit int64) ([]byte, error) {
+	return c.download(ctx, fmt.Sprintf("%s/actions/artifacts/%d/zip", repoPath(repo), id), limit)
 }

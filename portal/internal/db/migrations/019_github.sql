@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS github_ci_runs (
     started_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL,
     jobs JSONB NOT NULL DEFAULT '[]',         -- [{"name", "status", "conclusion", "startedAt", "completedAt"}]
+    run_number BIGINT NOT NULL DEFAULT 0,     -- what bh records as the pipeline (GITHUB_RUN_NUMBER)
+    -- bh-report artifacts imported into Pipelines (design §6.2): looked for
+    -- since the run last changed, and the Pipelines run they held.
+    artifacts_checked BOOLEAN NOT NULL DEFAULT FALSE,
+    pipeline_run_key TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (repository, run_id)
 );
 

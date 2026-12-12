@@ -113,6 +113,62 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("GitHub answered %d for %s: %s", e.Status, e.Path, e.Message)
 }
 
+// download fetches a file the API redirects to its storage (an artifact's
+// zip), at most limit bytes. The token goes to the API host only: a redirect
+// to any other host is followed without it, and only over https (http too
+// when the API itself is http, for tests and dev mode).
+func (c *Client) download(ctx context.Context, path string, limit int64) ([]byte, error) {
+	u, err := c.resolve(path)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", "kintsugi-portal")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if counts, _ := ctx.Value(countsKey{}).(*Counts); counts != nil {
+		counts.requests.Add(1)
+	}
+	hc := *c.http
+	hc.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) >= 3 {
+			return errors.New("too many redirects")
+		}
+		if next.URL.Scheme != "https" && next.URL.Scheme != c.base.Scheme {
+			return fmt.Errorf("redirected to a %s URL", next.URL.Scheme)
+		}
+		if next.URL.Host != c.base.Host {
+			next.Header.Del("Authorization")
+		}
+		return nil
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("GitHub %s: %w", u.Path, scrub(err, c.token))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, &APIError{Status: resp.StatusCode, Path: u.Path, Message: "download failed"}
+	}
+	if resp.ContentLength > limit {
+		return nil, fmt.Errorf("GitHub %s: %d bytes, more than %d", u.Path, resp.ContentLength, limit)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("GitHub %s: %w", u.Path, scrub(err, c.token))
+	}
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("GitHub %s: more than %d bytes", u.Path, limit)
+	}
+	return body, nil
+}
+
 // IsNotFound reports whether err is GitHub's 404.
 func IsNotFound(err error) bool {
 	var ae *APIError

@@ -112,6 +112,8 @@ describe('ordering', () => {
       startedAt,
       updatedAt: startedAt,
       jobs: [],
+      runNumber: id,
+      pipelineRunKey: '',
     });
     const runs = [run(1, 'a', '2026-12-01T00:00:00Z'), run(2, 'b', '2026-12-02T00:00:00Z'), run(3, 'a', '2026-12-03T00:00:00Z')];
     expect(runsFor(runs, 'a').map((r) => r.id)).toEqual([3, 1]);

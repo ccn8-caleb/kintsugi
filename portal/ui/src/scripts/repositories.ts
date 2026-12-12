@@ -176,7 +176,14 @@ async function showRuns(fullName: string, label: string, sha: string, branch: st
                       })}
                     </ul>`}
               </td>
-              <td>${safeHref(run.htmlUrl) ? html`<a class="btn-ceramic btn-subtle" href="${safeHref(run.htmlUrl)}" target="_blank" rel="noopener noreferrer">Run ↗</a>` : ''}</td>
+              <td>
+                <div class="btn-row nowrap">
+                  ${run.pipelineRunKey
+                    ? html`<a class="btn-ceramic btn-subtle" href="/pipelines?${new URLSearchParams({ repository: fullName, run: run.pipelineRunKey }).toString()}">bh steps</a>`
+                    : ''}
+                  ${safeHref(run.htmlUrl) ? html`<a class="btn-ceramic btn-subtle" href="${safeHref(run.htmlUrl)}" target="_blank" rel="noopener noreferrer">Run ↗</a>` : ''}
+                </div>
+              </td>
             </tr>
           `,
         ),

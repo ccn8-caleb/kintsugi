@@ -1,11 +1,14 @@
 package github_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -43,7 +46,7 @@ func (m *memStore) SaveGitHubSync(_ context.Context, snap github.Snapshot) error
 	m.saved = append(m.saved, snap)
 	st, ok := m.state[snap.Repo.FullName]
 	if !ok {
-		st = github.State{Branches: map[string]github.BranchState{}, RunUpdated: map[int64]time.Time{}}
+		st = github.State{Branches: map[string]github.BranchState{}, RunUpdated: map[int64]time.Time{}, RunsChecked: map[int64]bool{}}
 	}
 	if snap.RepoOK {
 		st.ReleaseHeads, st.Unreleased = snap.Repo.ReleaseHeads, snap.Repo.Unreleased
@@ -60,6 +63,7 @@ func (m *memStore) SaveGitHubSync(_ context.Context, snap github.Snapshot) error
 	}
 	for _, r := range snap.Runs {
 		st.RunUpdated[r.ID] = r.UpdatedAt
+		st.RunsChecked[r.ID] = r.ArtifactsChecked
 	}
 	m.state[snap.Repo.FullName] = st
 	return nil
@@ -283,6 +287,110 @@ func TestConcurrentSyncsCountTheirOwnRequests(t *testing.T) {
 	r, o := held[0], other[0]
 	if r.Requests != o.Requests || r.Requests+o.Requests != int64(total) {
 		t.Errorf("o/r counted %d requests and o/s %d (the server answered %d): a sync counted the other's", r.Requests, o.Requests, total)
+	}
+}
+
+// zipOf makes an artifact zip holding the named files.
+func zipOf(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, data := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestSyncImportsBhReportsFromArtifacts(t *testing.T) {
+	report, err := os.ReadFile("../pipeline/testdata/bh-0.1.19-github.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := githubtest.New(t, testToken)
+	repo := sampleRepo()
+	repo.Runs = append(repo.Runs, githubtest.Run{ID: 300, Name: "CI", Event: "pull_request", HeadSHA: "f1", HeadBranch: "feat/x",
+		HeadRepo: "someone/fork", Status: "completed", Conclusion: "success", StartedAt: t0, UpdatedAt: t0})
+	repo.Artifacts = map[int64][]githubtest.Artifact{
+		200: {
+			{ID: 1, Name: "bh-report-go", Zip: zipOf(t, map[string][]byte{"bh-report.json": report})},
+			{ID: 2, Name: "bh-report-two", Zip: zipOf(t, map[string][]byte{"a.json": report, "b.json": report})},
+			{ID: 3, Name: "bh-report-big", Zip: []byte("x"), Size: 2 << 20},
+			{ID: 4, Name: "bh-report", Zip: zipOf(t, map[string][]byte{"r.json": report}), Expired: true},
+			{ID: 5, Name: "coverage", Zip: zipOf(t, map[string][]byte{"c.json": report})},
+			{ID: 6, Name: "bh-report-junk", Zip: zipOf(t, map[string][]byte{"r.json": []byte(`{"schema": 99, "records": []}`)})},
+		},
+		300: {{ID: 7, Name: "bh-report", Zip: zipOf(t, map[string][]byte{"r.json": report})}},
+	}
+	f.Repos["o/r"] = repo
+	store := newMemStore()
+	s := newSyncer(t, f, store)
+	// The sample report's records are from 2026-12-10: a clock after that.
+	github.SetClock(s, func() time.Time { return time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC) })
+
+	if res, err := s.SyncAll(context.Background()); err != nil || res[0].Error != "" {
+		t.Fatalf("sync: %v %+v", err, res)
+	}
+	snap := store.last()
+	if len(snap.Imports) != 1 || snap.Imports[0].Artifact != "bh-report-go" || snap.Imports[0].RunID != 200 || len(snap.Imports[0].Records) != 6 {
+		t.Fatalf("imports: %+v", snap.Imports)
+	}
+	for _, r := range snap.Runs {
+		switch r.ID {
+		case 200:
+			if !r.ArtifactsChecked || r.PipelineRunKey != "ci:github:42" {
+				t.Errorf("run 200: checked %v, key %q", r.ArtifactsChecked, r.PipelineRunKey)
+			}
+		case 300:
+			if r.ArtifactsChecked || r.PipelineRunKey != "" {
+				t.Errorf("fork run 300 was looked at: %+v", r)
+			}
+		}
+	}
+	f.Mu.Lock()
+	if n := f.Requests["/repos/o/r/actions/runs/300/artifacts"]; n != 0 {
+		t.Errorf("listed a fork run's artifacts %d times", n)
+	}
+	for _, id := range []string{"3", "4", "5"} {
+		if n := f.Requests["/repos/o/r/actions/artifacts/"+id+"/zip"]; n != 0 {
+			t.Errorf("downloaded artifact %s (too big, expired or not a report)", id)
+		}
+	}
+	if len(f.StorageAuth) != 0 {
+		t.Errorf("the token went to the storage host: %v", f.StorageAuth)
+	}
+	listed := f.Requests["/repos/o/r/actions/runs/200/artifacts"]
+	f.Mu.Unlock()
+
+	// Unchanged runs aren't looked at again; a re-run (updated) is.
+	if _, err := s.SyncAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.Mu.Lock()
+	if n := f.Requests["/repos/o/r/actions/runs/200/artifacts"]; n != listed {
+		t.Errorf("listed an unchanged run's artifacts again (%d → %d)", listed, n)
+	}
+	for i := range f.Repos["o/r"].Runs {
+		if f.Repos["o/r"].Runs[i].ID == 200 {
+			f.Repos["o/r"].Runs[i].UpdatedAt = t0.Add(time.Hour)
+		}
+	}
+	f.Mu.Unlock()
+	if _, err := s.SyncAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	if n := f.Requests["/repos/o/r/actions/runs/200/artifacts"]; n != listed+1 {
+		t.Errorf("a re-run's artifacts weren't looked at again (%d → %d)", listed, n)
 	}
 }
 

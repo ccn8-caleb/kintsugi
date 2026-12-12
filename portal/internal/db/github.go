@@ -15,7 +15,7 @@ import (
 // GitHubState returns what the last sync of repo stored (internal/github's
 // Store interface). A repository never synced gives an empty state.
 func (s *Store) GitHubState(ctx context.Context, repo string) (github.State, error) {
-	st := github.State{Branches: map[string]github.BranchState{}, RunUpdated: map[int64]time.Time{}}
+	st := github.State{Branches: map[string]github.BranchState{}, RunUpdated: map[int64]time.Time{}, RunsChecked: map[int64]bool{}}
 	var pullsSince *time.Time
 	var defaultBranch string
 	err := s.pool.QueryRow(ctx, `
@@ -51,7 +51,7 @@ func (s *Store) GitHubState(ctx context.Context, repo string) (github.State, err
 	}
 	st.DefaultHead = st.Branches[defaultBranch].HeadSHA
 
-	rows, err = s.pool.Query(ctx, `SELECT run_id, updated_at FROM github_ci_runs WHERE repository = $1`, repo)
+	rows, err = s.pool.Query(ctx, `SELECT run_id, updated_at, artifacts_checked FROM github_ci_runs WHERE repository = $1`, repo)
 	if err != nil {
 		return st, err
 	}
@@ -59,10 +59,12 @@ func (s *Store) GitHubState(ctx context.Context, repo string) (github.State, err
 	for rows.Next() {
 		var id int64
 		var at time.Time
-		if err := rows.Scan(&id, &at); err != nil {
+		var checked bool
+		if err := rows.Scan(&id, &at, &checked); err != nil {
 			return st, err
 		}
 		st.RunUpdated[id] = at
+		st.RunsChecked[id] = checked
 	}
 	return st, rows.Err()
 }
@@ -150,14 +152,16 @@ func (s *Store) SaveGitHubSync(ctx context.Context, snap github.Snapshot) error 
 			}
 			batch.Queue(`
 				INSERT INTO github_ci_runs (repository, run_id, workflow, event, head_sha, head_branch, from_fork,
-				    status, conclusion, html_url, started_at, updated_at, jobs)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13::jsonb, '[]'::jsonb))
+				    status, conclusion, html_url, started_at, updated_at, jobs, run_number, artifacts_checked, pipeline_run_key)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13::jsonb, '[]'::jsonb), $14, $15, $16)
 				ON CONFLICT (repository, run_id) DO UPDATE SET
 				    workflow = $3, event = $4, head_sha = $5, head_branch = $6, from_fork = $7, status = $8,
 				    conclusion = $9, html_url = $10, started_at = $11, updated_at = $12,
-				    jobs = COALESCE($13::jsonb, github_ci_runs.jobs)`,
+				    jobs = COALESCE($13::jsonb, github_ci_runs.jobs), run_number = $14, artifacts_checked = $15,
+				    pipeline_run_key = CASE WHEN $16 <> '' THEN $16 ELSE github_ci_runs.pipeline_run_key END`,
 				r.FullName, run.ID, run.Workflow, run.Event, run.HeadSHA, run.HeadBranch, run.FromFork,
-				run.Status, run.Conclusion, run.HTMLURL, started, run.UpdatedAt, jobs)
+				run.Status, run.Conclusion, run.HTMLURL, started, run.UpdatedAt, jobs, run.RunNumber,
+				run.ArtifactsChecked, run.PipelineRunKey)
 		}
 		batch.Queue(`
 			INSERT INTO github_sync_results (repository, started_at, trigger, requested_by, duration_ms, requests,
@@ -165,9 +169,23 @@ func (s *Store) SaveGitHubSync(ctx context.Context, snap github.Snapshot) error 
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 			r.FullName, res.StartedAt, res.Trigger, res.RequestedBy, res.DurationMS, res.Requests,
 			res.NotModified, res.Initial, res.Error, known(res.RateRemaining), known(res.RateLimit))
-		return tx.SendBatch(ctx, batch).Close()
+		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+			return err
+		}
+		// bh reports from the runs' artifacts, as Pipelines records (§6.2).
+		for _, imp := range snap.Imports {
+			if _, _, err := savePipelineRecords(ctx, tx, PipelineUpload{
+				Repository: r.FullName, Via: "import", Actor: githubImportActor, Records: imp.Records,
+			}); err != nil {
+				return fmt.Errorf("import %s of run %d: %w", imp.Artifact, imp.RunID, err)
+			}
+		}
+		return nil
 	})
 }
+
+// githubImportActor is the audit log's actor for reports the sync imports.
+const githubImportActor = "github-sync"
 
 // GitHubRepository is a synced repository, as the API returns it.
 type GitHubRepository struct {
@@ -306,6 +324,10 @@ type GitHubRun struct {
 	StartedAt  *time.Time   `json:"startedAt"`
 	UpdatedAt  time.Time    `json:"updatedAt"`
 	Jobs       []github.Job `json:"jobs"`
+	RunNumber  int64        `json:"runNumber"`
+	// PipelineRunKey is the Pipelines run imported from its bh-report
+	// artifacts, '' when none was.
+	PipelineRunKey string `json:"pipelineRunKey"`
 }
 
 // GitHubSyncResult is one stored sync.
@@ -396,7 +418,7 @@ func (s *Store) GetGitHubRepository(ctx context.Context, fullName string) (GitHu
 
 	rows, err = s.pool.Query(ctx, `
 		SELECT run_id, workflow, event, head_sha, head_branch, from_fork, status, conclusion, html_url,
-		       started_at, updated_at, jobs
+		       started_at, updated_at, jobs, run_number, pipeline_run_key
 		FROM github_ci_runs WHERE repository = $1
 		ORDER BY started_at DESC NULLS LAST, run_id DESC LIMIT 50`, name)
 	if err != nil {
@@ -406,7 +428,7 @@ func (s *Store) GetGitHubRepository(ctx context.Context, fullName string) (GitHu
 		var r GitHubRun
 		var jobs []byte
 		if err := row.Scan(&r.ID, &r.Workflow, &r.Event, &r.HeadSHA, &r.HeadBranch, &r.FromFork, &r.Status,
-			&r.Conclusion, &r.HTMLURL, &r.StartedAt, &r.UpdatedAt, &jobs); err != nil {
+			&r.Conclusion, &r.HTMLURL, &r.StartedAt, &r.UpdatedAt, &jobs, &r.RunNumber, &r.PipelineRunKey); err != nil {
 			return r, err
 		}
 		r.Jobs = []github.Job{}

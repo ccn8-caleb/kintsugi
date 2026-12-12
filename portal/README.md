@@ -165,6 +165,28 @@ go run ./cmd/kintsugi-audit upload-bh-report -repository OWNER/REPO bh-report.js
 
 In CI, upload in a last step that always runs (`if: always()` on GitHub, `when: always` on GitLab), so failed runs arrive too. Uploading the same report again is harmless: records already stored (same repository, run, directory, step and start) are counted as skipped. The portal refuses reports with an unknown schema, more than 5000 records or fields it can't trust (for example a CI link that isn't http(s)); the error says which. Each upload is written to the audit log, and records older than `PIPELINE_RETENTION_DAYS` are deleted.
 
+### From GitHub Actions artifacts
+
+With [GitHub sync](#github-repositories) on, the portal also imports reports from the synced repositories' Actions runs, with no upload step and no portal token in CI. Save the report as an artifact named `bh-report`, or `bh-report-<job>` when several jobs write one each, in a last step that always runs:
+
+```yaml
+    env:
+      BH_REPORT: ${{ github.workspace }}/bh-report.json
+    steps:
+      # ...
+      - run: bh run --name "go test" -- go test ./...
+      - name: Save the bh report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bh-report-${{ github.job }}
+          path: ${{ env.BH_REPORT }}
+          retention-days: 7
+          if-no-files-found: ignore
+```
+
+Each sync looks at the artifacts of finished runs it hasn't looked at since they last changed (at most 20 runs a sync, newest first), so a re-run's new report arrives too. Because anyone can open a pull request on a public repository and make its workflow upload anything, runs from forks are skipped, and an artifact is imported only if it's at most 1 MiB compressed and holds exactly one `.json` file of at most 2 MiB that passes the same checks as an upload. The download follows GitHub's redirect to its storage without the token. A report that fails a check is logged and skipped; it doesn't fail the sync. Imports are written to the audit log as `pipeline.report_received` by `github-sync`, and on the *Repositories* page a run with an imported report links to its steps.
+
 ## GitHub repositories
 
 The portal keeps a dated copy of its GitHub repositories' branches, pull requests and Actions runs ([decision 006](../docs/decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md), [design](../docs/design/github-repositories.md)). It only reads from GitHub: no file contents, diffs, pull request bodies or comments, and nothing is written back.

@@ -444,6 +444,9 @@ export interface GitHubRun {
   startedAt: string | null;
   updatedAt: string;
   jobs: GitHubJob[];
+  runNumber: number;
+  /** The Pipelines run imported from its bh-report artifacts; '' when none was. */
+  pipelineRunKey: string;
 }
 
 export interface GitHubSyncResult {

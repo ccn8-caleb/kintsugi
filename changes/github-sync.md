@@ -15,3 +15,9 @@
   behind they are, commits waiting to be released, the last sync and its error. A CI pill opens that
   commit's Actions runs and jobs; operators can sync from the page. An *Open pull requests* card
   for the Overview sums them up.
+- **Portal: bh reports imported from GitHub Actions artifacts.** For synced repositories, a run's
+  `bh-report` or `bh-report-<job>` artifact is imported into Pipelines, without an upload step or a
+  portal token in CI. Runs from forks are skipped, artifacts are size-limited and checked like
+  uploads, and a run on the Repositories page links to its imported steps.
+- **CI: Kintsugi's own `ui`, `go` and `e2e` jobs run their steps through `bh run`** and save the
+  reports as artifacts, so the portal shows its own pipelines.

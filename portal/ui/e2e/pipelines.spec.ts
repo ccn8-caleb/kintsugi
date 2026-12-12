@@ -54,6 +54,12 @@ test('an uploaded bh report shows as a run with its steps', async ({ page }) => 
   // Steps over time covers the chosen repository.
   await expect(page.locator('#steps-scope')).toContainText(repo);
   await expect(page.locator('#steps-tbody tr')).toHaveCount(4);
+
+  // A link from the Repositories page opens the run directly.
+  await page.goto(`/pipelines?${new URLSearchParams({ repository: repo, run: 'ci:github:42' })}`);
+  await expect(page.locator('#run-section')).toBeVisible();
+  await expect(page.locator('#run-title')).toContainText(`${repo} · github #42`);
+  await expect(page.locator('#repo-filter')).toHaveValue(repo);
   noErrors();
 });
 

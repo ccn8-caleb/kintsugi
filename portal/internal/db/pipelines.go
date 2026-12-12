@@ -25,7 +25,16 @@ type PipelineUpload struct {
 // jobs upload a shared report that still holds the earlier jobs' records.
 func (s *Store) SavePipelineRecords(ctx context.Context, up PipelineUpload) (added, skipped int, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
-		added, skipped = 0, 0
+		added, skipped, err = savePipelineRecords(ctx, tx, up)
+		return err
+	})
+	return added, skipped, err
+}
+
+// savePipelineRecords is SavePipelineRecords in a transaction of the
+// caller's (a GitHub sync stores its imports with the rest of the sync).
+func savePipelineRecords(ctx context.Context, tx pgx.Tx, up PipelineUpload) (added, skipped int, err error) {
+	err = func() error {
 		batch := &pgx.Batch{}
 		for i, r := range up.Records {
 			summary, err := json.Marshal(nonNilSummary(r.Summary))
@@ -76,7 +85,7 @@ func (s *Store) SavePipelineRecords(ctx context.Context, up PipelineUpload) (add
 			VALUES ($1, 'pipeline.report_received', $2, 'all', $3::jsonb)`,
 			up.Actor, up.Repository, string(meta))
 		return err
-	})
+	}()
 	return added, skipped, err
 }
 

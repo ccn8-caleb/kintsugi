@@ -129,12 +129,12 @@ function renderRecords(records: PipelineRecord[]): SafeHtml[] {
   });
 }
 
-async function showRun(run: PipelineRun): Promise<void> {
-  const detail = await fetchPipelineRun(run.repository, run.runKey);
+async function showRun(repo: string, runKey: string): Promise<void> {
+  const detail = await fetchPipelineRun(repo, runKey);
   if (!detail) return;
   const section = byId('run-section');
   section.hidden = false;
-  byId('run-title').textContent = `${run.repository} · ${runLabel(run.runKey)}`;
+  byId('run-title').textContent = `${repo} · ${runLabel(runKey)}`;
   byId('run-meta').textContent = [
     when(detail.run.started),
     detail.run.ref && `ref ${detail.run.ref}`,
@@ -198,7 +198,7 @@ async function reload(): Promise<void> {
 byId('runs-tbody').addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-run]');
   const run = button ? runs[Number(button.dataset.run)] : undefined;
-  if (run) void showRun(run);
+  if (run) void showRun(run.repository, run.runKey);
 });
 byId('runs-load-more').addEventListener('click', () => void loadRuns(true));
 byId('repo-filter').addEventListener('change', (e) => {
@@ -213,4 +213,10 @@ document.querySelectorAll<HTMLButtonElement>('[data-outcome-filter]').forEach((b
   }),
 );
 
-void reload();
+// ?repository=…&run=… (from the Repositories page) opens that run.
+const params = new URLSearchParams(window.location.search);
+repository = params.get('repository') ?? '';
+const linkedRun = params.get('run');
+void reload().then(() => {
+  if (repository && linkedRun) void showRun(repository, linkedRun);
+});

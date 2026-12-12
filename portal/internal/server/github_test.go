@@ -1,8 +1,11 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -39,9 +42,10 @@ func githubEnv(t *testing.T) (*testEnv, *githubtest.Server, string) {
 			{ID: 11, Name: "CI", Event: "pull_request", HeadSHA: "f1", HeadBranch: "feat/x", Status: "in_progress", StartedAt: now, UpdatedAt: now},
 			{ID: 12, Name: "CI", Event: "push", HeadSHA: "d1", HeadBranch: "development", Status: "completed", Conclusion: "success", StartedAt: now, UpdatedAt: now},
 		},
-		Jobs:     map[int64][]githubtest.Job{12: {{Name: "go", Status: "completed", Conclusion: "success"}}},
-		Releases: []string{"v1.0.0"},
-		Tags:     []string{"v1.0.0"},
+		Jobs:      map[int64][]githubtest.Job{12: {{Name: "go", Status: "completed", Conclusion: "success"}}},
+		Releases:  []string{"v1.0.0"},
+		Tags:      []string{"v1.0.0"},
+		Artifacts: map[int64][]githubtest.Artifact{12: {{ID: 1, Name: "bh-report-go", Zip: reportZip(t)}}},
 	}
 	env := newTestEnv(t, func(c *config.Config) {
 		c.GitHubSources = []github.Source{{Name: "test", TokenEnv: "GITHUB_TOKEN_TEST", Repositories: []string{repo}, Token: testGitHubToken}}
@@ -52,6 +56,28 @@ func githubEnv(t *testing.T) (*testEnv, *githubtest.Server, string) {
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+
+// reportZip is an artifact holding the sample bh report (pipeline 42, six records).
+func reportZip(t *testing.T) []byte {
+	t.Helper()
+	report, err := os.ReadFile("../pipeline/testdata/bh-0.1.19-github.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("bh-report.json")
+	if err == nil {
+		_, err = w.Write(report)
+	}
+	if err == nil {
+		err = zw.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
 
 func TestGitHubSyncAndRead(t *testing.T) {
 	env, f, repo := githubEnv(t)
@@ -112,6 +138,31 @@ func TestGitHubSyncAndRead(t *testing.T) {
 
 	r = viewer.do("GET", "/api/v1/github/repositories/"+repo, nil)
 	expectStatus(t, "detail", r, http.StatusOK)
+	// The push run's bh report was imported into Pipelines, and the run links to it.
+	var pushRun map[string]any
+	for _, x := range r.Body["runs"].([]any) {
+		if m := x.(map[string]any); m["id"] == float64(12) {
+			pushRun = m
+		}
+	}
+	if pushRun == nil || pushRun["pipelineRunKey"] != "ci:github:42" {
+		t.Fatalf("run 12: %v", pushRun)
+	}
+	p := viewer.do("GET", "/api/v1/pipelines?repository="+repo, nil)
+	expectStatus(t, "pipelines", p, http.StatusOK)
+	if runs, _ := p.Body["runs"].([]any); len(runs) != 1 || runs[0].(map[string]any)["runKey"] != "ci:github:42" {
+		t.Fatalf("imported pipeline runs: %s", p.Raw)
+	}
+	var imports int
+	if err := env.pool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM pipeline_records WHERE repository = $1 AND received_via = 'import'`, repo).Scan(&imports); err != nil || imports != 6 {
+		t.Fatalf("imported records: %d %v", imports, err)
+	}
+	if err := env.pool.QueryRow(context.Background(), `
+		SELECT COUNT(*) FROM audit_logs WHERE action = 'pipeline.report_received' AND actor_email = 'github-sync' AND target = $1`,
+		repo).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("import audit entries: %d %v", audits, err)
+	}
 	branches := r.Body["branches"].([]any)
 	if len(branches) != 4 || branches[0].(map[string]any)["name"] != "development" {
 		t.Fatalf("branches: %v", branches)
