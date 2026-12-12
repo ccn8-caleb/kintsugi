@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -326,7 +327,7 @@ func (s *Syncer) collect(ctx context.Context, c *Client, repo string, prev State
 		return err
 	}
 	info := &snap.Repo
-	info.HTMLURL, info.DefaultBranch, info.Private, info.Archived = r.HTMLURL, r.DefaultBranch, r.Private, r.Archived
+	info.HTMLURL, info.DefaultBranch, info.Private, info.Archived = webURL(r.HTMLURL), r.DefaultBranch, r.Private, r.Archived
 	info.Unreleased, info.ReleaseHeads = prev.Unreleased, prev.ReleaseHeads
 	if info.LatestRelease, err = c.latestRelease(ctx, repo); err != nil {
 		return err
@@ -498,7 +499,7 @@ func (s *Syncer) runFrom(ctx context.Context, c *Client, repo string, r apiRun, 
 	rn := Run{
 		ID: r.ID, Workflow: truncate(r.Name, maxRef), Event: r.Event, HeadSHA: r.HeadSHA,
 		HeadBranch: truncate(r.HeadBranch, maxRef), Status: r.Status, Conclusion: r.Conclusion,
-		HTMLURL: r.HTMLURL, StartedAt: r.RunStartedAt, UpdatedAt: r.UpdatedAt,
+		HTMLURL: webURL(r.HTMLURL), StartedAt: r.RunStartedAt, UpdatedAt: r.UpdatedAt,
 		FromFork: r.HeadRepository != nil && !strings.EqualFold(r.HeadRepository.FullName, repo),
 	}
 	if rn.StartedAt.IsZero() {
@@ -518,11 +519,21 @@ func (s *Syncer) runFrom(ctx context.Context, c *Client, repo string, r apiRun, 
 	return rn, nil
 }
 
+// webURL keeps a link GitHub gave only if it's an absolute http(s) URL: the
+// page renders it as a link, so nothing else (javascript:, data:) is kept.
+func webURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(raw) > 2048 {
+		return ""
+	}
+	return raw
+}
+
 func pullFrom(p apiPull) Pull {
 	pr := Pull{
 		Number: p.Number, Title: truncate(p.Title, maxTitle), Author: truncate(p.User.Login, 100),
 		HeadRef: truncate(p.Head.Ref, maxRef), HeadSHA: p.Head.SHA, BaseRef: truncate(p.Base.Ref, maxRef),
-		Draft: p.Draft, State: p.State, HTMLURL: p.HTMLURL,
+		Draft: p.Draft, State: p.State, HTMLURL: webURL(p.HTMLURL),
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, ClosedAt: p.ClosedAt, MergedAt: p.MergedAt,
 	}
 	if p.Head.Repo != nil {

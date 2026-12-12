@@ -5,7 +5,7 @@ import BaseHead from '../components/BaseHead.astro';
 import KintsugiLogo from '../components/KintsugiLogo.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 
-export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'pipelines' | 'secrets' | 'templates' | 'settings';
+export type ActivePage = 'overview' | 'clusters' | 'containers' | 'audits' | 'repositories' | 'pipelines' | 'secrets' | 'templates' | 'settings';
 
 interface Props {
   title: string;
@@ -19,6 +19,7 @@ const navItems: { page: ActivePage; href: string; label: string }[] = [
   { page: 'clusters', href: '/clusters', label: '☸ Clusters' },
   { page: 'containers', href: '/containers', label: '▤ Platform Containers' },
   { page: 'audits', href: '/audits', label: '◈ Audits & Policy' },
+  { page: 'repositories', href: '/repositories', label: '⑂ Repositories' },
   { page: 'pipelines', href: '/pipelines', label: '⇶ Pipelines' },
   { page: 'secrets', href: '/secrets', label: '⚷ Configs & Secrets' },
   { page: 'templates', href: '/templates', label: '❐ Templates' },

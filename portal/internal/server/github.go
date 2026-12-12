@@ -149,7 +149,7 @@ func (s *Server) handleListGitHubRepositories(w http.ResponseWriter, r *http.Req
 	}
 	resp := map[string]any{
 		"enabled":             s.github != nil,
-		"syncIntervalMinutes": int(s.cfg.GitHubSyncInterval / time.Minute),
+		"syncIntervalMinutes": s.githubInterval.Load(), // the admin setting, or GITHUB_SYNC_INTERVAL
 		"repositories":        repos,
 	}
 	if s.github == nil {
@@ -421,4 +421,46 @@ func (s *Server) handleSetGitHubSyncSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// pullRequestsCard sums up the synced repositories for the Overview.
+func pullRequestsCard(repos []db.GitHubRepository, enabled bool, card *Card) {
+	if len(repos) == 0 {
+		card.Value = "—"
+		card.Detail = "No repositories synced yet"
+		if !enabled {
+			card.Detail = "GitHub sync is off · set GITHUB_SOURCES_FILE"
+		}
+		return
+	}
+	open, failing, unreleased, syncErrors := 0, 0, 0, 0
+	for _, r := range repos {
+		open += r.OpenPullRequests
+		failing += r.FailingPullRequests
+		if r.UnreleasedCommits != nil && *r.UnreleasedCommits > 0 {
+			unreleased++
+		}
+		if r.SyncError != "" {
+			syncErrors++
+		}
+	}
+	card.Value = strconv.Itoa(open)
+	parts := []string{plural(len(repos), "repository", "repositories")}
+	switch {
+	case failing > 0:
+		parts = append(parts, fmt.Sprintf("%d failing CI", failing))
+		card.Tone = "fail"
+	case open > 0:
+		card.Tone = "ok"
+	}
+	if unreleased > 0 {
+		parts = append(parts, fmt.Sprintf("%d with work to release", unreleased))
+	}
+	if syncErrors > 0 {
+		parts = append(parts, plural(syncErrors, "sync error", "sync errors"))
+		if card.Tone != "fail" {
+			card.Tone = "warn"
+		}
+	}
+	card.Detail = strings.Join(parts, " · ")
 }

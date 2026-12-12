@@ -368,3 +368,120 @@ export function formatBytes(n: number): string {
   }
   return `${i === 0 || v >= 10 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
+
+// ---- GitHub repositories (decision 006) ----------------------------------------------
+
+export interface GitHubBranch {
+  name: string;
+  headSha: string;
+  /** Against the default branch; null until compared. */
+  ahead: number | null;
+  behind: number | null;
+  protected: boolean;
+}
+
+/** '' when no run or status was seen. */
+export type GitHubCIState = '' | 'pending' | 'success' | 'failure';
+
+export interface GitHubRepository {
+  fullName: string;
+  htmlUrl: string;
+  defaultBranch: string;
+  private: boolean;
+  archived: boolean;
+  latestRelease: string;
+  latestTag: string;
+  /** Commits on development that master doesn't have; null without both branches. */
+  unreleasedCommits: number | null;
+  syncedAt: string | null;
+  syncError: string;
+  source: string;
+  openPullRequests: number;
+  failingPullRequests: number;
+  branches: number;
+  branchesWithoutPullRequest: GitHubBranch[];
+  defaultBranchCi: GitHubCIState;
+}
+
+export interface GitHubPullRequest {
+  repository: string;
+  number: number;
+  title: string;
+  author: string;
+  headRef: string;
+  headSha: string;
+  headRepository: string;
+  baseRef: string;
+  draft: boolean;
+  state: 'open' | 'closed' | 'merged';
+  htmlUrl: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  mergedAt: string | null;
+  reviewState: '' | 'approved' | 'changes_requested' | 'commented';
+  ciState: GitHubCIState;
+}
+
+export interface GitHubJob {
+  name: string;
+  status: string;
+  conclusion: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+}
+
+export interface GitHubRun {
+  id: number;
+  workflow: string;
+  event: string;
+  headSha: string;
+  headBranch: string;
+  fromFork: boolean;
+  status: string;
+  conclusion: string;
+  htmlUrl: string;
+  startedAt: string | null;
+  updatedAt: string;
+  jobs: GitHubJob[];
+}
+
+export interface GitHubSyncResult {
+  startedAt: string;
+  trigger: 'schedule' | 'request';
+  durationMs: number;
+  requests: number;
+  error: string;
+  rateRemaining: number | null;
+}
+
+export interface GitHubRepositoryDetail {
+  repository: GitHubRepository;
+  branches: GitHubBranch[];
+  pullRequests: GitHubPullRequest[];
+  runs: GitHubRun[];
+  syncs: GitHubSyncResult[];
+}
+
+export interface GitHubRepositoriesResponse {
+  /** False when no GITHUB_SOURCES_FILE is set: message says how to turn it on. */
+  enabled: boolean;
+  /** Minutes between scheduled syncs; 0 = off. */
+  syncIntervalMinutes: number;
+  repositories: GitHubRepository[];
+  message?: string;
+}
+
+export function fetchGitHubRepositories(): Promise<GitHubRepositoriesResponse | null> {
+  return getJSON('/api/v1/github/repositories');
+}
+
+/** Open pull requests across repositories (the server caps limit at 500). */
+export function fetchOpenPullRequests(): Promise<{ pullRequests: GitHubPullRequest[] } | null> {
+  return getJSON(`/api/v1/github/pull-requests?${new URLSearchParams({ limit: '500', state: 'open' })}`);
+}
+
+export function fetchGitHubRepository(fullName: string): Promise<GitHubRepositoryDetail | null> {
+  const [owner, repo] = fullName.split('/');
+  return getJSON(`/api/v1/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+}

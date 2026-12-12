@@ -188,6 +188,8 @@ Each sync reads, per repository: the repository and its latest release and tag; 
 
 Syncs run every `GITHUB_SYNC_INTERVAL` minutes (a minute after start first). An admin can change the interval under **Settings → GitHub**: a slider from off to once a day that shows, for each source, the requests an hour it would use against the token's limit (the average of each repository's last 10 syncs, counting only what GitHub counts: 304s are free). It warns past half the limit, since a GitHub account's tokens and tools share it, and the portal refuses an interval that would leave fewer than 200 requests an hour for syncs people ask for (`PUT /api/v1/settings/github-sync`, admin, audited as `settings.github_sync_interval`; `{"intervalMinutes": null}` returns to the default).
 
+The **Repositories** page shows one card per repository, the ones needing attention first (failing checks or a failed sync, then open pull requests, then commits waiting to be released): its open pull requests with review and CI state, branches without a pull request and how far behind the default branch they are, and the last sync. A CI pill opens that commit's Actions runs and jobs. Operators can sync from the page. The *Open pull requests* summary card can be added to the Overview.
+
 Syncs also run on request:
 
 ```sh
@@ -198,7 +200,7 @@ curl -X POST -H "Authorization: Bearer $KINTSUGI_TOKEN" -d '{"repositories": ["O
 | Endpoint | Who | What |
 |---|---|---|
 | `POST /api/v1/github/sync` | operator | Syncs the named repositories (all when the body is empty) and answers with each one's result, or `202` after 60 s while it carries on. A repository no source covers is a `400`. Written to the audit log (`github.sync_requested`). |
-| `GET /api/v1/github/repositories` | viewer | The synced repositories: release state, open pull requests, default branch CI, last sync and its error |
+| `GET /api/v1/github/repositories` | viewer | The synced repositories: source, release state, open and failing pull requests, branches without a pull request (up to 20), default branch CI, last sync and its error |
 | `GET /api/v1/github/repositories/{owner}/{repo}` | viewer | One repository: branches, open and the latest 50 closed pull requests, the latest 50 runs, the last 10 syncs |
 | `GET /api/v1/github/pull-requests` | viewer | Pull requests across repositories, most recently updated first. Query: `state` (open, closed, merged), `since` (RFC 3339), `repository`, `limit` (≤ 500) |
 

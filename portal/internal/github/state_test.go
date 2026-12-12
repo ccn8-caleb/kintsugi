@@ -55,3 +55,18 @@ func TestCIState(t *testing.T) {
 		}
 	}
 }
+
+func TestWebURLKeepsOnlyHTTPLinks(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://github.com/o/r/pull/1": "https://github.com/o/r/pull/1",
+		"http://127.0.0.1:9/o/r":        "http://127.0.0.1:9/o/r",
+		"javascript:alert(1)":           "",
+		"data:text/html,hi":             "",
+		"//github.com/o/r":              "",
+		"":                              "",
+	} {
+		if got := webURL(raw); got != want {
+			t.Errorf("webURL(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

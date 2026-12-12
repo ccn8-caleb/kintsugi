@@ -10,3 +10,8 @@
 - **Portal: Settings → GitHub sets the sync interval.** Admins pick it on a slider that shows the
   requests an hour each token would use against its GitHub rate limit, measured from recent syncs;
   an interval that would use up the limit is refused. `GITHUB_SYNC_INTERVAL` is the default.
+- **Portal: the Repositories page.** One card per synced repository, the ones needing attention
+  first: open pull requests with review and CI state, branches without a pull request and how far
+  behind they are, commits waiting to be released, the last sync and its error. A CI pill opens that
+  commit's Actions runs and jobs; operators can sync from the page. An *Open pull requests* card
+  for the Overview sums them up.

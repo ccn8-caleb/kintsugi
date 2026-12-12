@@ -181,8 +181,16 @@ type GitHubRepository struct {
 	UnreleasedCommits *int       `json:"unreleasedCommits"`
 	SyncedAt          *time.Time `json:"syncedAt"`
 	SyncError         string     `json:"syncError"`
-	OpenPullRequests  int        `json:"openPullRequests"`
-	Branches          int        `json:"branches"`
+	// Source is the GITHUB_SOURCES_FILE source it's read with: the page
+	// shows it, so an admin sees what each token exposes.
+	Source              string `json:"source"`
+	OpenPullRequests    int    `json:"openPullRequests"`
+	FailingPullRequests int    `json:"failingPullRequests"` // open, CI failing
+	Branches            int    `json:"branches"`
+	// BranchesWithoutPullRequest are the branches other than the default,
+	// master and development with no open pull request from this
+	// repository (at most maxIdleBranchesSQL, most behind first).
+	BranchesWithoutPullRequest []GitHubBranch `json:"branchesWithoutPullRequest"`
 	// The latest run of each workflow on the default branch, summed up:
 	// '', pending, success or failure.
 	DefaultBranchCI string `json:"defaultBranchCi"`
@@ -190,9 +198,23 @@ type GitHubRepository struct {
 
 const githubRepositoriesSQL = `
 	SELECT r.full_name, r.html_url, r.default_branch, r.private, r.archived, r.latest_release, r.latest_tag,
-	       r.unreleased_commits, r.synced_at, r.sync_error,
+	       r.unreleased_commits, r.synced_at, r.sync_error, r.source,
 	       (SELECT COUNT(*) FROM github_pull_requests p WHERE p.repository = r.full_name AND p.state = 'open'),
+	       (SELECT COUNT(*) FROM github_pull_requests p WHERE p.repository = r.full_name AND p.state = 'open' AND p.ci_state = 'failure'),
 	       (SELECT COUNT(*) FROM github_branches b WHERE b.repository = r.full_name AND b.deleted_at IS NULL),
+	       COALESCE((
+	           SELECT json_agg(json_build_object('name', i.name, 'headSha', i.head_sha, 'ahead', i.ahead, 'behind', i.behind,
+	                                             'protected', i.protected))
+	           FROM (
+	               SELECT b.name, b.head_sha, b.ahead, b.behind, b.protected FROM github_branches b
+	               WHERE b.repository = r.full_name AND b.deleted_at IS NULL
+	                 AND b.name NOT IN (r.default_branch, 'master', 'development')
+	                 AND NOT EXISTS (
+	                     SELECT 1 FROM github_pull_requests p
+	                     WHERE p.repository = r.full_name AND p.state = 'open' AND p.head_ref = b.name
+	                       AND LOWER(p.head_repository) = LOWER(r.full_name))
+	               ORDER BY b.behind DESC NULLS LAST, b.name
+	               LIMIT ` + maxIdleBranchesSQL + `) i), '[]'),
 	       COALESCE((
 	           WITH latest AS (
 	               SELECT DISTINCT ON (c.workflow) c.status, c.conclusion
@@ -209,14 +231,21 @@ const githubRepositoriesSQL = `
 	           FROM latest), '')
 	FROM github_repositories r`
 
+// maxIdleBranchesSQL caps a repository's BranchesWithoutPullRequest.
+const maxIdleBranchesSQL = "20"
+
 func scanGitHubRepositories(rows pgx.Rows) ([]GitHubRepository, error) {
 	defer rows.Close()
 	out := []GitHubRepository{}
 	for rows.Next() {
 		var g GitHubRepository
+		var idle []byte
 		if err := rows.Scan(&g.FullName, &g.HTMLURL, &g.DefaultBranch, &g.Private, &g.Archived, &g.LatestRelease,
-			&g.LatestTag, &g.UnreleasedCommits, &g.SyncedAt, &g.SyncError, &g.OpenPullRequests, &g.Branches,
-			&g.DefaultBranchCI); err != nil {
+			&g.LatestTag, &g.UnreleasedCommits, &g.SyncedAt, &g.SyncError, &g.Source, &g.OpenPullRequests,
+			&g.FailingPullRequests, &g.Branches, &idle, &g.DefaultBranchCI); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(idle, &g.BranchesWithoutPullRequest); err != nil {
 			return nil, err
 		}
 		out = append(out, g)

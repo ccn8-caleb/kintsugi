@@ -9,6 +9,7 @@ import (
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/auth"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/github"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/github/githubtest"
 )
@@ -24,8 +25,9 @@ func githubEnv(t *testing.T) (*testEnv, *githubtest.Server, string) {
 	now := time.Now().UTC().Truncate(time.Second)
 	f.Repos[repo] = &githubtest.Repo{
 		DefaultBranch: "development",
-		Branches:      map[string]string{"development": "d1", "master": "m1", "feat/x": "f1"},
-		Compare:       map[string][2]int{"development...master": {0, 1}, "development...feat/x": {2, 0}, "master...development": {1, 0}},
+		Branches:      map[string]string{"development": "d1", "master": "m1", "feat/x": "f1", "old/z": "z1"},
+		Compare: map[string][2]int{"development...master": {0, 1}, "development...feat/x": {2, 0}, "master...development": {1, 0},
+			"development...old/z": {0, 5}},
 		Pulls: []githubtest.Pull{
 			{Number: 4, Title: "<script>alert(1)</script> Add x", Author: "dev", HeadRef: "feat/x", HeadSHA: "f1", HeadRepo: repo,
 				BaseRef: "development", State: "open", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Minute)},
@@ -94,14 +96,24 @@ func TestGitHubSyncAndRead(t *testing.T) {
 		}
 	}
 	if found == nil || found["openPullRequests"] != float64(1) || found["unreleasedCommits"] != float64(1) ||
-		found["latestRelease"] != "v1.0.0" || found["defaultBranchCi"] != "success" || found["syncError"] != "" {
+		found["latestRelease"] != "v1.0.0" || found["defaultBranchCi"] != "success" || found["syncError"] != "" ||
+		found["source"] != "test" || found["failingPullRequests"] != float64(0) {
 		t.Fatalf("repository: %v", found)
+	}
+	// feat/x has an open pull request, and development and master are the
+	// release branches: only old/z is idle (merged, 5 behind).
+	idle, _ := found["branchesWithoutPullRequest"].([]any)
+	if len(idle) != 1 {
+		t.Fatalf("branches without a pull request: %v", found["branchesWithoutPullRequest"])
+	}
+	if b := idle[0].(map[string]any); b["name"] != "old/z" || b["ahead"] != float64(0) || b["behind"] != float64(5) || b["headSha"] != "z1" {
+		t.Fatalf("idle branch: %v", b)
 	}
 
 	r = viewer.do("GET", "/api/v1/github/repositories/"+repo, nil)
 	expectStatus(t, "detail", r, http.StatusOK)
 	branches := r.Body["branches"].([]any)
-	if len(branches) != 3 || branches[0].(map[string]any)["name"] != "development" {
+	if len(branches) != 4 || branches[0].(map[string]any)["name"] != "development" {
 		t.Fatalf("branches: %v", branches)
 	}
 	pulls := r.Body["pullRequests"].([]any)
@@ -140,7 +152,7 @@ func TestGitHubSyncAndRead(t *testing.T) {
 	f.Mu.Unlock()
 	expectStatus(t, "second sync", operator.do("POST", "/api/v1/github/sync", nil), http.StatusOK)
 	r = viewer.do("GET", "/api/v1/github/repositories/"+repo, nil)
-	if len(r.Body["branches"].([]any)) != 2 {
+	if len(r.Body["branches"].([]any)) != 3 {
 		t.Fatalf("deleted branch still listed: %v", r.Body["branches"])
 	}
 	if open := r.Body["pullRequests"].([]any)[0].(map[string]any); open["ciState"] != "failure" {
@@ -247,5 +259,27 @@ func TestGitHubSyncIntervalSetting(t *testing.T) {
 	expectStatus(t, "back to the default", r, http.StatusOK)
 	if r.Body["fromSetting"] != false || r.Body["intervalMinutes"] != r.Body["defaultMinutes"] {
 		t.Fatalf("after reset: %s", r.Raw)
+	}
+}
+
+func TestPullRequestsCard(t *testing.T) {
+	two := 2
+	var card Card
+	pullRequestsCard(nil, false, &card)
+	if card.Value != "—" || !strings.Contains(card.Detail, "GITHUB_SOURCES_FILE") {
+		t.Errorf("off: %+v", card)
+	}
+	card = Card{Tone: "neutral"}
+	pullRequestsCard([]db.GitHubRepository{
+		{FullName: "o/a", OpenPullRequests: 2, FailingPullRequests: 1, UnreleasedCommits: &two},
+		{FullName: "o/b", OpenPullRequests: 1, SyncError: "boom"},
+	}, true, &card)
+	if card.Value != "3" || card.Tone != "fail" || card.Detail != "2 repositories · 1 failing CI · 1 with work to release · 1 sync error" {
+		t.Errorf("busy: %+v", card)
+	}
+	card = Card{Tone: "neutral"}
+	pullRequestsCard([]db.GitHubRepository{{FullName: "o/a", SyncError: "boom"}}, true, &card)
+	if card.Value != "0" || card.Tone != "warn" {
+		t.Errorf("sync error only: %+v", card)
 	}
 }
