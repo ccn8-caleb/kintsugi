@@ -6,6 +6,7 @@ import { applyBrandName, fetchBranding } from './branding';
 import { bindCommandDrawer } from './drawer';
 import { fetchEnvironments, saveSelectedEnvironment, savedEnvironment } from './environments';
 import { openRepoSettingsModal } from './modal';
+import { foldRows } from './phone-rows';
 import { bindThemeToggle } from './theme';
 import { getHostOS, getRepoRoot } from './vscode';
 
@@ -99,7 +100,10 @@ function labelTableCells(): void {
       }
     }
   };
-  const labelAll = () => document.querySelectorAll<HTMLTableElement>('main table').forEach(label);
+  const labelAll = () => document.querySelectorAll<HTMLTableElement>('main table').forEach((table) => {
+    label(table);
+    foldRows(table);
+  });
   labelAll();
   let queued = false;
   new MutationObserver(() => {
