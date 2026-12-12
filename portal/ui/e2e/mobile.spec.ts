@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers';
 
-const PAGES = ['/', '/clusters', '/containers', '/audits', '/pipelines', '/secrets', '/templates', '/templates/use', '/templates/edit', '/templates/blocks/edit',
-  '/settings#users', '/settings#environments', '/settings#policies', '/settings#costs', '/settings#branding', '/settings#tokens', '/settings#integrations'];
+const PAGES = ['/', '/clusters', '/containers', '/audits', '/repositories', '/pipelines', '/secrets', '/templates', '/templates/use', '/templates/edit', '/templates/blocks/edit',
+  '/settings#users', '/settings#environments', '/settings#policies', '/settings#costs', '/settings#branding', '/settings#tokens', '/settings#integrations', '/settings#github'];
 // Phone widths (§5.4 applies at ≤640px). Tablets may scroll wide tables inside their frame.
 const WIDTHS = [360, 390];
 
@@ -27,6 +27,17 @@ async function measure(page: Page) {
       if (!visible(el) || inScroller(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.right > vw + 1 && r.left < vw) issues.push(`overflows right by ${Math.round(r.right - vw)}px: ${el.tagName.toLowerCase()}${label(el)}`);
+    }
+    // A label that wraps must not run into the next line of its card
+    for (const td of document.querySelectorAll('.table-wrap td[data-label]')) {
+      if (vw > 640 || !visible(td) || getComputedStyle(td, '::before').content === 'none') continue;
+      const before = getComputedStyle(td, '::before');
+      if (parseFloat(before.height) > td.getBoundingClientRect().height + 1) issues.push(`label taller than its cell: ${(td as HTMLElement).dataset.label}`);
+    }
+    // Buttons that touch
+    for (const row of document.querySelectorAll('.btn-row')) {
+      const boxes = [...row.children].filter(visible).map((el) => el.getBoundingClientRect());
+      if (boxes.some((a, i) => boxes.slice(i + 1).some((b) => a.left < b.right + 2 && b.left < a.right + 2 && a.top < b.bottom + 2 && b.top < a.bottom + 2))) issues.push(`buttons touch: ${label(row)}`);
     }
     // Tables that need sideways scrolling
     for (const w of document.querySelectorAll('.table-wrap')) {
@@ -61,6 +72,52 @@ test('phones: every page fits, in both themes', async ({ page }) => {
     }
   }
   expect(problems, problems.join('\n')).toEqual([]);
+});
+
+test('phones: long tables open a few rows at a time; wider screens show them all', async ({ page }) => {
+  await signIn(page);
+  const entry = (i: number) => ({ id: String(i), actorEmail: 'a@example.com', action: 'auth.login', target: `t${i}`, environment: 'all', createdAt: '2026-12-01T10:00:00Z' });
+  await page.route('**/api/v1/audit/log?*', (route) => {
+    const older = new URL(route.request().url()).searchParams.has('before');
+    return route.fulfill({ json: older ? { entries: [entry(20), entry(21)], next: null } : { entries: Array.from({ length: 20 }, (_, i) => entry(i)), next: 'x' } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/audits');
+  const card = page.locator('section.card', { has: page.locator('#audit-tbody') });
+  const rows = card.locator('#audit-tbody tr').filter({ visible: true });
+  const more = card.locator('.phone-more button');
+  const older = page.locator('#audit-load-more');
+  await expect(rows).toHaveCount(5);
+  await expect(older).toBeHidden();
+  await expect(more).toHaveText('Show 10 more (5 of 20 shown)');
+  await more.click();
+  await expect(rows).toHaveCount(15);
+  await more.click();
+  await expect(rows).toHaveCount(20);
+  await expect(more).toBeHidden();
+  // Then the next page, which opens in full.
+  await older.click();
+  await expect(rows).toHaveCount(22);
+
+  await page.reload();
+  await expect(rows).toHaveCount(5);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(rows).toHaveCount(20);
+  await expect(more).toBeHidden();
+  await expect(older).toBeVisible();
+});
+
+test('phones: the closed menu is out of reach, the open one works', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const menu = page.locator('#app-sidebar');
+  await expect(menu).toBeHidden();
+  await page.click('#mobile-menu-btn');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('link', { name: 'Pipelines' }).click();
+  await expect(page).toHaveURL(/\/pipelines$/);
+  await expect(menu).toBeHidden();
 });
 
 test('phones: the template composer and block editor are view-only', async ({ page }) => {

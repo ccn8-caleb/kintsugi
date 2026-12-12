@@ -11,6 +11,8 @@
 // - Computed (template preview, policy dry-run): answered from a recording
 //   when the request matches one, otherwise "runs on the server".
 
+import { DEFAULT_VIEW, isDashboardView } from './summary-cards';
+
 export type Role = 'viewer' | 'operator' | 'admin';
 export const ROLES: Role[] = ['viewer', 'operator', 'admin'];
 
@@ -57,6 +59,8 @@ type Kind = 'block' | 'template';
 export interface DemoState {
   dashboards: Partial<Record<Role, string[] | null>>;
   views: Partial<Record<Role, string>>;
+  /** How the summary is drawn; optional, as tabs opened before it existed lack it. */
+  dashboardViews?: Partial<Record<Role, string>>;
   /** Template and block versions created or changed, by id. */
   items: Record<string, Item & { kind: Kind }>;
   deleted: string[];
@@ -248,11 +252,13 @@ export class DemoApi {
 
   private async dashboard(rec: Recording): Promise<DemoResponse> {
     const layout = this.state.dashboards[this.role];
+    const d = rec.body as Record<string, unknown>;
+    const view = this.state.dashboardViews?.[this.role];
+    if (view !== undefined) d.view = view || DEFAULT_VIEW;
     if (layout === undefined) return rec;
     const pool = await this.recorded(this.role, 'demo:dashboard-cards');
     const cards = (pool?.body as { cards: { id: string }[] } | undefined)?.cards ?? [];
     const ids = layout ?? DEFAULT_CARDS;
-    const d = rec.body as Record<string, unknown>;
     d.layout = ids;
     d.isDefault = layout === null;
     d.cards = ids.map((id) => cards.find((c) => c.id === id)).filter(Boolean);
@@ -340,11 +346,14 @@ export class DemoApi {
 
   private async keepInner(route: DemoRoute, params: string[], body: Record<string, unknown>): Promise<DemoResponse> {
     if (route.path === '/api/v1/me/dashboard') {
-      const cards = body.reset ? null : [...new Set((body.cards as string[] | undefined) ?? [])];
+      const view = String(body.view ?? '');
+      if (view && !isDashboardView(view)) return error(400, `unknown view "${view}"`);
+      const cards = body.reset || !body.cards ? null : [...new Set(body.cards as string[])];
       const rec = await this.recorded(this.role, '/api/v1/dashboard');
       const max = (rec?.body as { maxCards?: number } | undefined)?.maxCards ?? 8;
       if (cards && cards.length > max) return error(400, `choose at most ${max} cards`);
-      this.state.dashboards[this.role] = cards;
+      if (body.reset || cards) this.state.dashboards[this.role] = cards;
+      if (body.reset || view) this.state.dashboardViews = { ...this.state.dashboardViews, [this.role]: view };
       return rec ? this.dashboard(rec) : error(404, 'Not in the demo recording');
     }
     if (route.path === '/api/v1/me/container-view') {

@@ -25,7 +25,7 @@ There are two themes:
 | ***Night Kiln*** (dark, default) | `dark`, or no attribute | Near-black blue canvas, cobalt glaze, cool pale-blue rims. |
 | ***Daylight Washi*** (light) | `light` | Paper-white surfaces on a pale blue-grey canvas, the same cobalt glaze (a little brighter), white top rims, navy shadows. |
 
-The **topbar, `.ceramic-stat` tiles, `.btn-ceramic` and `.nav-item.active` stay cobalt in both themes.** Only canvas, panels, cards, wells and text flip. This is deliberate: the glaze is the brand, and it MUST NOT be replaced by a white or grey button style in light mode.
+The **topbar, `.btn-ceramic` and `.nav-item.active` stay cobalt in both themes.** Only canvas, panels, cards, wells and text flip. This is deliberate: the glaze is the brand, and it MUST NOT be replaced by a white or grey button style in light mode.
 
 ### 1.2 Tokens
 
@@ -52,14 +52,8 @@ A **well** is a recessed surface: things you type into, values you read, and sec
 | `--glaze-mid` | `#15376b` | `#1b4482` | Topbar top stop; hover bottom stop |
 | `--glaze-bot` | `#0d2246` | `#123161` | Bottom stop |
 | `--glaze-hover` | `#2558a6` | `#2d66b8` | Hover top stop on `.btn-ceramic` |
-| `--celadon-top` / `--celadon-bot` | `#1c5c4a` / `#11382d` | `#1d6b54` / `#144d3c` | `.ceramic-stat.tone-celadon` |
-| `--celadon-text` | `#6ee7b7` | `#d1fae5` | Value text on celadon |
-| `--vermilion-top` / `--vermilion-bot` | `#6b2329` / `#401317` | `#8f2d35` / `#631c22` | `.ceramic-stat.tone-vermilion` |
-| `--vermilion-text` | `#fca5a5` | `#fee2e2` | Value text on vermilion |
-| `--amber-top` / `--amber-bot` | `#7a5410` / `#4d3407` | `#8a6014` / `#5e420a` | `.ceramic-stat.tone-amber` |
-| `--amber-text` | `#fcd34d` | `#fef3c7` | Value text on amber |
 
-Glaze is always a vertical `linear-gradient(180deg, top 0%, bot 100%)`. Raised glaze (stat tiles, primary buttons) also gets a **specular glint**: a `radial-gradient` at `15–20% 0%` of pale blue (`rgba(150–190, 198–224, 255, 0.2–0.3)`) fading to transparent at 55%, layered over the linear gradient.
+Glaze is always a vertical `linear-gradient(180deg, top 0%, bot 100%)`. Raised glaze (primary buttons) also gets a **specular glint**: a `radial-gradient` at `15–20% 0%` of pale blue (`rgba(150–190, 198–224, 255, 0.2–0.3)`) fading to transparent at 55%, layered over the linear gradient.
 
 #### Rims (edges and bevels)
 
@@ -93,7 +87,7 @@ Glaze is always a vertical `linear-gradient(180deg, top 0%, bot 100%)`. Raised g
 
 Text hierarchy: **primary** for content, **secondary** for supporting copy and labels, **muted** for column headers and metadata only. Every text token MUST reach 4.5:1 on both `--bg-surface` and `--bg-well` in both themes. Light `--text-muted` was darkened from `#647996` to `#56698a` for this (4.66:1 on the well). Check a new text token against both surfaces before adding it.
 
-Text on glaze is a fixed near-white (`#f0f6ff` on buttons and stat tiles, `#edf3fc` on the topbar, `#f4f8ff` on the wordmark and active nav) in **both** themes, because glaze stays dark. Never put theme text tokens on glaze.
+Text on glaze is a fixed near-white (`#f0f6ff` on buttons, `#edf3fc` on the topbar, `#f4f8ff` on the wordmark and active nav) in **both** themes, because glaze stays dark. Never put theme text tokens on glaze.
 
 #### Fonts
 
@@ -136,7 +130,7 @@ Contract:
 |---|---|
 | `8px` | **Controls and small wells:** `.btn-ceramic`, `input`, `select`, `.nav-item`, `pre`, `.uri-preview-box`, `.stat-item`, `.fieldset`, `.code-pane`, `.label-table`, `.totp-qr` |
 | `10px` | **Nested panels:** `.container-tile`, `.sidebar-footer`, `.composer-palette`, `.composer-inspector`, `.file-card`, `#new-file-drop` |
-| `12px` | **Top-level surfaces:** `.card`, `.ceramic-stat`, `.ceramic-dialog` |
+| `12px` | **Top-level surfaces:** `.card`, `.stat-tile`, `.ceramic-dialog` |
 | `6px` | List rows inside a panel: `.palette-item`, `.instance`, `.card-picker li` |
 | `4px` | `.notice` (left-rule callout) |
 | `999px` | Pills and chips only: `.badge`, `.pill`, `.chip` |
@@ -155,16 +149,21 @@ padding: 1.1rem 1.2rem;
 box-shadow: var(--shadow-tile);   /* includes the inset 0 1px 0 var(--rim-top) bevel */
 ```
 
-- Cards do **not** react to hover. A whole-card hover lift implies the card is clickable. If it is, make it a `<a>` or `<button>` and give it the `.ceramic-stat` hover treatment.
+- Cards do **not** react to hover. A whole-card hover lift implies the card is clickable. If it is, make it a `<a>` or `<button>` and lift it on hover (`translateY(-1.5px)`, border `var(--rim-hover)`).
 - A card that needs emphasis switches its border to `var(--rim-hover)` (as `.command-drawer` does). Do not use colour fills or glows.
 - Sibling cards MUST sit in a gap container (`.stack-col`, `.content-split`, `.sub-split`, `.builder-split`). They must never be bare siblings in `<main>`. `.stack-col` is a `minmax(0, 1fr)` grid, so a wide table scrolls inside its `.table-wrap` instead of widening the column.
 
-**`.ceramic-stat`: raised glaze tile (Overview summary)**
+**`.stat-tile`, `.stat-row` and `.stat-attention`: summary cards (Overview)**
 
-- `border-radius: 12px`, `border: 1px solid var(--rim-side)`, `box-shadow: var(--shadow-tile)`, glaze gradient plus a radial glint at `15% 0%`.
-- Hover: **lifts** `transform: translateY(-1.5px)` and the border becomes `var(--rim-hover)` (transition `0.15s ease`).
-- Tones come from `lib/dashboard.ts` `TONE_CLASS`: `ok → tone-celadon`, `fail → tone-vermilion`, `warn → tone-amber`, `neutral → ''` (plain cobalt). Tones replace the background gradient and the `.stat-value` colour only.
-- Inner text: `.stat-label` (0.78rem/600, `rgba(232,242,255,0.85)`), `.stat-value` (1.75rem/800, `tabular-nums`, letter-spacing −0.02em; 1.4rem at ≤640px), and an optional `.stat-detail` (0.74rem).
+- Drawn by `lib/summary-cards.ts` in the style each user picks: *Quiet*, *Meters* (default) or *Grouped*.
+- **Colour means attention.** `ok` and `neutral` cards are plain: `--bg-surface`, `--rim-side`, `12px` radius, `--shadow-tile`. `warn` and `fail` tint the background (7% of `--warn` or `--danger`) and the border (45%), and colour the value.
+- **Colour is never the only sign.** `warn` adds a diamond and *Check*, `fail` a square and *Act on this*.
+- `.stat-meter` (8px) is decorative and `aria-hidden`: the value and detail say the same in words. Only values with a limit get one. Up to 20 items draw as segments, more as one split bar.
+- `.stat-tile`, `.stat-row` and each attention item are `<button>`s (`data-open-card`) that open the card's details in the shared dialog. They hold spans, not divs. Hover changes the border on tiles and underlines rows.
+- `.hud` (`scripts/hud.ts`) makes the summary fill the screen at `z-index: 55`. Tiles scale with `--hud-scale`, from about 0.8 to 3; below that they keep normal size and the grid scrolls. `#hud-alerts` lists changes, coloured by tone and timed. A tile that just changed has a 2px outline.
+- `.stat-subject` is the one thing behind a value (*Busiest*, the container, its figure). The name is a `code` chip on `--bg-well`. It shortens with … and has the full name in its `title`, so a long name never widens the card.
+- They don't react to hover, because they aren't clickable.
+- Inner text is left-aligned: `.stat-label` (0.8rem/600), `.stat-value` (1.6rem/800, `tabular-nums`; 1.4rem at ≤640px, 1.15rem in a row), `.stat-detail` (0.78rem).
 
 **`.btn-ceramic`: raised glaze control (primary action)**
 
@@ -190,7 +189,7 @@ Physics in one line: **tiles lift on hover (−1.5px), buttons press on click (+
   - *Daylight Washi*: `#b91c1c` on `#e4ecf5` = **5.43:1** ✓
 - Red text on cobalt glaze fails in both themes (light: **1.07–1.98:1**, dark: 3.09:1). It is forbidden. `.btn-ceramic.btn-danger` sets its own well background, so the rule holds even if `btn-subtle` is forgotten.
 - Destructive actions are never the primary button of a row. Before anything irreversible, confirm through the shared `<dialog>` (§5.2) with `openConfirmModal({ …, danger: true })`. This styles the dialog's submit button as destructive, and `cleanup()` removes that styling again. Users & Access Delete does this, together with the authenticator re-prompt.
-- Do not create a filled red ("vermilion glaze") button. Vermilion glaze is reserved for `.ceramic-stat.tone-vermilion` status tiles.
+- Do not create a filled red ("vermilion glaze") button.
 
 **Inputs (`input`, `select`, `textarea`)**: well background, `--rim-side` border, 8px radius, `padding: 0.42rem 0.68rem`, 0.81rem (16px on phones, which stops iOS zooming in). `textarea` adds `line-height: 1.45; resize: vertical`. `input.mono` / `textarea.mono` switch to JetBrains Mono. `select` has `max-width: 100%`, and `.field` is a `minmax(0, 1fr)` grid, so long option text cannot widen the page. Placeholders use `--text-muted`.
 
@@ -203,7 +202,7 @@ Physics in one line: **tiles lift on hover (−1.5px), buttons press on click (+
 1. **No corner cracks or fracture decorations on cards, tiles, buttons, pills or inputs.** That covers pseudo-elements (`::before` / `::after`), SVG overlays, background images and border-image tricks that draw cracks, chips, seams or gold corners. *Current:* the only pseudo-elements in `global.css` are the status dots on `.badge-2fa::before` and `.badge-2fa-off::before`, and that is the full allowance.
 2. **No gold on general UI.** Gold lacquer belongs to the Kintsugi emblem's seam, the 2FA dot, and a deliberate **structural divider** (one hairline at most, between major regions, e.g. a future Settings section break). No gold borders, gold text, gold hover rims or gold buttons. Hover and selection always use `--rim-hover` (azure).
 3. **No `window.prompt()`, `window.alert()` or `window.confirm()`.** Use the shared `#kintsugi-modal` (§5.2). A codebase search today finds none. Keep it that way.
-4. **No hard-coded theme colours** in component CSS when a token exists. The exceptions are deliberate: fixed light-on-glaze colours inside `.topbar`, `.ceramic-stat` and `.btn-ceramic`, which are glaze in both themes, and `pre`, which stays dark in both themes so it reads as a terminal.
+4. **No hard-coded theme colours** in component CSS when a token exists. The exceptions are deliberate: fixed light-on-glaze colours inside `.topbar` and `.btn-ceramic`, which are glaze in both themes, and `pre`, which stays dark in both themes so it reads as a terminal.
 5. **No new shadow recipes.** Use `--shadow-tile`, `--shadow-btn` or `--shadow-btn-pressed`. The dialog's `0 24px 48px -12px` is the single exception for floating layers.
 6. **No glassmorphism on content.** `backdrop-filter: blur()` is limited to overlays: `.drawer-backdrop` (3px) and `.ceramic-dialog::backdrop` (4px).
 7. **No undefined tokens.** Every `var(--x)` must name a token declared for both themes.
@@ -331,10 +330,10 @@ There are two parallel vocabularies, and both map from the same `Tone` (`'ok' | 
 
 | Tone | Pill (`lib/status.ts` `pill()`) | Stat tile (`lib/dashboard.ts`) | Meaning |
 |---|---|---|---|
-| `ok` | `.pill.pill-ok`: 14% `#34d399` fill, `--ok` text, 30% border | `.ceramic-stat.tone-celadon` | Healthy, passing, aligned, active |
-| `warn` | `.pill.pill-sleep`: 14% `#fbbf24` fill, `--warn` text | `.ceramic-stat.tone-amber` | Drift, starting, sleeping, restarting |
-| `fail` | `.pill.pill-fail`: 14% `#f87171` fill, `--danger` text | `.ceramic-stat.tone-vermilion` | Violation, unhealthy, non-zero exit, disabled |
-| `neutral` | `.pill` (`--rim-side` border only) | plain `.ceramic-stat` | Informational, clean stop |
+| `ok` | `.pill.pill-ok`: 14% `#34d399` fill, `--ok` text, 30% border | plain `.stat-tile` | Healthy, passing, aligned, active |
+| `warn` | `.pill.pill-sleep`: 14% `#fbbf24` fill, `--warn` text | `.stat-tile.tone-warn` | Drift, starting, sleeping, restarting |
+| `fail` | `.pill.pill-fail`: 14% `#f87171` fill, `--danger` text | `.stat-tile.tone-fail` | Violation, unhealthy, non-zero exit, disabled |
+| `neutral` | `.pill` (`--rim-side` border only) | plain `.stat-tile` | Informational, clean stop |
 
 Rules:
 
@@ -346,7 +345,7 @@ Rules:
 
 ### 4.4 Container icons (Overview *Platform Containers*)
 
-`scripts/overview.ts` `containerIcon()` renders each watched container as `a.container-icon` linking to `/containers?container=<name>`, which opens that container's Details modal and then drops the parameter.
+`scripts/overview.ts` `containerIcon()` renders each watched container as `a.container-icon` whose click opens that container's Details modal in place. Its link, `/containers?container=<name>`, is for a new tab: that page opens the same modal and then drops the parameter.
 
 | Part | Driven by | Look |
 |---|---|---|
@@ -438,7 +437,7 @@ New layouts MUST reuse these widths. Do not add new breakpoints.
 ### 5.4 Phone rules (≤640px): required for new UI (Roadmap Item 9)
 
 1. **No horizontal page scroll** at 360–430px. Grid tracks that can hold a table, code or a long select MUST be `minmax(0, 1fr)`, never `1fr` or `auto`. Today this covers `.app-shell`, `.stack-col` and `.field`.
-2. **Tables collapse into stacked cards** (implemented). Every table in a `.table-wrap` becomes one bordered well per row. `lib/shell.ts` labels each `td` from its column header (`data-label`, kept current with a MutationObserver), and the label sits in a 34% left gutter so any mix of text, pills and meta lines stays in the value column at natural width. Unlabelled cells (actions, empty states with `colspan`) use the full width. Page scripts need nothing extra; new tables just need a `<thead>`. Above 640px wide tables may scroll inside `.table-wrap`.
+2. **Tables collapse into stacked cards** (implemented). Every table in a `.table-wrap` becomes one bordered well per row. `lib/shell.ts` labels each `td` from its column header (`data-label`, kept current with a MutationObserver), and the label floats in a 6.6rem left gutter, so any mix of text, pills and meta lines stays in the value column at natural width and a long label makes its line taller. Unlabelled cells (empty states with `colspan`) and cells of buttons (`td.btn-row`) use the full width. Tables show 5 rows, then a *Show more* button (`lib/phone-rows.ts`); tables with fields to edit show all. Page scripts need nothing extra; new tables just need a `<thead>`. Above 640px wide tables may scroll inside `.table-wrap`.
 3. **Modals become full-screen sheets** (implemented): `.ceramic-dialog` fills `100% × 100dvh` with no radius. `.modal-card` becomes a full-height flex column, and `.modal-actions` is pinned to the bottom above `env(safe-area-inset-bottom)`.
 4. **Touch targets are at least 44px high** for `.btn-ceramic`, `select`, text inputs and `.nav-item`, and at least 44px wide for icon buttons (☰, ✕, ↪ and every topbar button) (implemented). Chips and pill-as-buttons added later must meet the same rule.
 5. Toolbar controls that do not fit (`#env-filter`, Local Path) fold into the drawer. The topbar holds only ☰, the lockup, the theme toggle and logout.
@@ -478,7 +477,7 @@ The table below keeps the original findings for reference.
 | **R-07** | Card stacking on `/admin` | The three `.card` sections are bare siblings in `<main>` with no gap; their borders touch. | `admin.astro` wraps its sections in `.stack-col` (1.25rem gap), like `audits.astro` and `templates.astro`. No page has bare adjacent cards. |
 | **R-08** | Unstyled `textarea` | Block editor (`#f-description`, `#f-select`), composer (`data-inst-select`) and the modal (`#modal-text`) textareas get browser defaults: white fill in *Night Kiln*, system font, square corners. | `textarea` shares the `input` rule (well, rim, 8px, `--font-sans`; `.mono` respected) and looks the same as inputs in both themes. |
 | **R-09** | Undefined token | `.palette-item { background: var(--surface, transparent) }`: `--surface` does not exist. | Uses `var(--bg-surface)` or `var(--bg-well)` on purpose. No `var(--x)` references a token that is not declared in both theme blocks. |
-| **R-10** | Hard-coded theme colours | `.ceramic-stat.tone-amber` (`#7a5410`, `#4d3407`, `#fcd34d`) `pre` (`#060b14` / `#bae6fd` in both themes), `.pill-*` fills (dark-theme rgba). | `--amber-top`, `--amber-bot` and `--amber-text` tokens. `pre` is either deliberately always dark (written down here) or tokenised. Pill fills derive from `color-mix(in srgb, var(--ok) 14%, transparent)`, etc. |
+| **R-10** | Hard-coded theme colours | `pre` (`#060b14` / `#bae6fd` in both themes), `.pill-*` fills (dark-theme rgba). | `pre` is either deliberately always dark (written down here) or tokenised. Pill fills derive from `color-mix(in srgb, var(--ok) 14%, transparent)`, etc. |
 | **R-11** | Touch targets | `.btn-ceramic`, `input`, `select` and `.nav-item` measure 31–38px high, with no ≤640px override. | At ≤640px every interactive control is ≥ 44px high (and ≥ 44px wide for icon buttons ☰, ✕, ↪). |
 | **R-12** | Keyboard focus | There is no `:focus-visible` style apart from `.link-button`. Focus relies on browser outlines, which are faint on glaze. | One shared `:focus-visible` ring (2px `var(--rim-hover)` with a 2px offset) on buttons, links, inputs, selects, textareas and `.nav-item`. Visible on canvas, cards, wells and glaze in both themes. |
 | **R-13** | Muted text on wells, *Daylight Washi* | `--text-muted` on `--bg-well` = **3.73:1** (e.g. `.stat-item dt`, `th` inside `.label-table`). | Muted text on wells ≥ 4.5:1: use `--text-secondary`, or darken light `--text-muted` to about `#56698a` (4.66:1 on the well). |

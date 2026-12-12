@@ -112,6 +112,15 @@ describe('DemoApi', () => {
     expect((await call('PUT', '/api/v1/me/dashboard', { cards: ['a', 'b', 'c'] })).status).toBe(400);
   });
 
+  it('keeps the dashboard view without touching the cards', async () => {
+    const { call } = demo('admin');
+    const before = (await call('GET', '/api/v1/dashboard')).body as { layout: string[] };
+    expect((await call('PUT', '/api/v1/me/dashboard', { view: 'grouped' })).body).toMatchObject({ view: 'grouped', layout: before.layout });
+    expect((await call('GET', '/api/v1/dashboard')).body).toMatchObject({ view: 'grouped', layout: before.layout });
+    expect((await call('PUT', '/api/v1/me/dashboard', { view: 'nope' })).status).toBe(400);
+    expect((await call('PUT', '/api/v1/me/dashboard', { reset: true })).body).toMatchObject({ view: 'meters', isDefault: true });
+  });
+
   it('runs a block through review across roles, with audit log entries', async () => {
     const state = emptyState();
     const op = demo('operator', state);

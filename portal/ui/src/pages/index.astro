@@ -3,13 +3,21 @@ import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
 import SampleBadge from '../components/SampleBadge.astro';
 ---
 <ControlTowerLayout title="Control Tower" activePage="overview">
-  <h2 class="section-heading">
-    <span>Control Tower Summary</span>
-    <button type="button" class="btn-ceramic btn-subtle" id="customize-summary-btn" aria-label="Customize summary cards">⚙ Customize</button>
-  </h2>
+  <!-- HUD mode (scripts/hud.ts) makes this block fill the screen -->
+  <div id="hud">
+    <h2 class="section-heading">
+      <span>Control Tower Summary</span>
+      <span class="btn-row nowrap">
+        <span class="muted meta" id="hud-updated"></span>
+        <button type="button" class="btn-ceramic btn-subtle" id="hud-btn" title="Show the cards full screen, with a bar of what changes"><svg class="hud-icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4" fill="none" stroke="currentColor" stroke-width="2" /></svg> <span id="hud-btn-label">HUD</span></button>
+        <button type="button" class="btn-ceramic btn-subtle" id="customize-summary-btn" aria-label="Customize summary cards">⚙ Customize</button>
+      </span>
+    </h2>
+    <div class="hud-bar" id="hud-bar" hidden><div id="hud-alerts" role="status"></div></div>
 
-  <!-- Cards chosen per user (lib/dashboard.ts); values come from /api/v1/dashboard -->
-  <section class="summary-grid" id="summary-cards" aria-label="Summary metrics" aria-busy="true"></section>
+    <!-- Cards chosen per user (lib/dashboard.ts); values come from /api/v1/dashboard -->
+    <section class="summary-grid" id="summary-cards" aria-label="Summary metrics" aria-busy="true"></section>
+  </div>
 
   <div class="content-split">
     <div class="stack-col">

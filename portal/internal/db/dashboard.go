@@ -30,6 +30,28 @@ func (s *Store) SetDashboardCards(ctx context.Context, userID string, cards []st
 	return err
 }
 
+// DashboardView returns how the user's summary is drawn, or "" for the default.
+func (s *Store) DashboardView(ctx context.Context, userID string) (string, error) {
+	var view *string
+	err := s.pool.QueryRow(ctx, `SELECT dashboard_view FROM user_preferences WHERE user_id = $1`, userID).Scan(&view)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && view == nil) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return *view, nil
+}
+
+// SetDashboardView saves how the user's summary is drawn; "" resets it to the default.
+func (s *Store) SetDashboardView(ctx context.Context, userID, view string) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO user_preferences (user_id, dashboard_view) VALUES ($1, NULLIF($2, ''))
+		ON CONFLICT (user_id) DO UPDATE SET dashboard_view = EXCLUDED.dashboard_view, updated_at = NOW()`,
+		userID, view)
+	return err
+}
+
 // Setting loads a portal setting into dst; found is false when it was never set.
 func (s *Store) Setting(ctx context.Context, key string, dst any) (found bool, err error) {
 	var raw []byte
@@ -41,6 +63,12 @@ func (s *Store) Setting(ctx context.Context, key string, dst any) (found bool, e
 		return false, err
 	}
 	return true, json.Unmarshal(raw, dst)
+}
+
+// DeleteSetting removes a portal setting (back to its default).
+func (s *Store) DeleteSetting(ctx context.Context, key string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM portal_settings WHERE key = $1`, key)
+	return err
 }
 
 // SetSetting stores a portal setting.

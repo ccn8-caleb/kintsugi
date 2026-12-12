@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,30 +20,51 @@ import (
 type cardDef struct {
 	ID          string `json:"id"`
 	Title       string `json:"title"`
+	Group       string `json:"group"` // its heading in the grouped view
 	Description string `json:"description"`
 }
 
+// Headings of the grouped view.
+const (
+	groupHost     = "Containers and host"
+	groupPolicy   = "Policy"
+	groupDelivery = "Delivery"
+	groupPortal   = "Portal"
+)
+
+// Views: how the summary cards are drawn. The UI describes each one (lib/dashboard.ts).
+const (
+	viewQuiet   = "quiet"   // colour only on cards that need attention
+	viewMeters  = "meters"  // quiet, plus a small bar on cards with a limit
+	viewGrouped = "grouped" // what needs attention first, then the figures by group
+)
+
+var dashboardViews = []string{viewQuiet, viewMeters, viewGrouped}
+
+const defaultView = viewMeters
+
 var cardCatalog = []cardDef{
-	{"containers", "Containers running", "Watched containers (kintsugi.watch=true) that are running, and how many fail their health check."},
-	{"host_capacity", "Host capacity", "CPUs and memory of the Docker host, and all containers running on it."},
-	{"docker_disk", "Docker disk usage", "Space used by images, container layers, volumes and build cache."},
-	{"policy_violations", "Policy violations", "Resources failing a blocking policy rule in the latest audit scans."},
-	{"compliance", "Policy compliance", "Share of checked resources that pass every policy rule."},
-	{"last_scan", "Last audit scan", "When the most recent audit scan ran, and its result."},
-	{"pipelines", "Pipeline runs (7d)", "Pipeline runs reported by bh in the last 7 days, how many failed, and the slowest step."},
-	{"audit_events", "Audit events (24h)", "Entries written to the audit log in the last 24 hours."},
-	{"sign_ins", "Sign-ins (24h)", "Successful sign-ins in the last 24 hours."},
-	{"users", "Users", "Active portal users, and pending invitations."},
-	{"templates", "Templates", "Published templates, and blocks or templates waiting for review."},
-	{"monthly_cost", "Est. monthly cost", "Estimated hosting cost from power draw, electricity price and fixed costs (set by an admin)."},
-	{"uptime", "Portal uptime", "Time since the portal server last started."},
-	{"container_cpu", "Container CPU", "CPU used by watched containers (100% = one core), and the busiest one."},
-	{"container_memory", "Container memory", "Memory used by watched containers (without page cache), and the largest one."},
-	{"container_network", "Container network", "Network traffic of watched containers, received and sent per second."},
-	{"container_disk_io", "Container disk I/O", "Disk reads and writes of watched containers per second."},
-	{"host_storage", "Host storage", "Used space on the host's disks (the fullest of METRICS_DISK_PATHS)."},
-	{"host_memory", "Host memory", "Memory in use on the host, excluding reclaimable cache."},
-	{"host_load", "Host load", "Average number of processes running or waiting for CPU, compared with the number of CPUs."},
+	{"containers", "Containers running", groupHost, "Watched containers (kintsugi.watch=true) that are running, and how many fail their health check."},
+	{"host_capacity", "Host capacity", groupHost, "CPUs and memory of the Docker host, and all containers running on it."},
+	{"docker_disk", "Docker disk usage", groupHost, "Space used by images, container layers, volumes and build cache."},
+	{"policy_violations", "Policy violations", groupPolicy, "Resources failing a blocking policy rule in the latest audit scans."},
+	{"compliance", "Policy compliance", groupPolicy, "Share of checked resources that pass every policy rule."},
+	{"last_scan", "Last audit scan", groupPolicy, "When the most recent audit scan ran, and its result."},
+	{"pipelines", "Pipeline runs (7d)", groupDelivery, "Pipeline runs reported by bh in the last 7 days, how many failed, and the slowest step."},
+	{"pull_requests", "Open pull requests", groupDelivery, "Open pull requests in the synced GitHub repositories, how many fail CI, and the repositories with work waiting to be released."},
+	{"audit_events", "Audit events (24h)", groupPortal, "Entries written to the audit log in the last 24 hours."},
+	{"sign_ins", "Sign-ins (24h)", groupPortal, "Successful sign-ins in the last 24 hours."},
+	{"users", "Users", groupPortal, "Active portal users, and pending invitations."},
+	{"templates", "Templates", groupDelivery, "Published templates, and blocks or templates waiting for review."},
+	{"monthly_cost", "Est. monthly cost", groupPortal, "Estimated hosting cost from power draw, electricity price and fixed costs (set by an admin)."},
+	{"uptime", "Portal uptime", groupPortal, "Time since the portal server last started."},
+	{"container_cpu", "Container CPU", groupHost, "CPU used by watched containers (100% = one core), and the busiest one."},
+	{"container_memory", "Container memory", groupHost, "Memory used by watched containers (without page cache), and the largest one."},
+	{"container_network", "Container network", groupHost, "Network traffic of watched containers, received and sent per second."},
+	{"container_disk_io", "Container disk I/O", groupHost, "Disk reads and writes of watched containers per second."},
+	{"host_storage", "Host storage", groupHost, "Used space on the host's disks (the fullest of METRICS_DISK_PATHS)."},
+	{"host_memory", "Host memory", groupHost, "Memory in use on the host, excluding reclaimable cache."},
+	{"host_load", "Host load", groupHost, "Average number of processes running or waiting for CPU, compared with the number of CPUs."},
 }
 
 var defaultCards = []string{"containers", "policy_violations", "last_scan", "monthly_cost"}
@@ -65,6 +87,36 @@ type Card struct {
 	Value  string `json:"value"`
 	Detail string `json:"detail"`
 	Tone   string `json:"tone"` // ok | warn | fail | neutral
+	Group  string `json:"group"`
+	// Subject is the one thing behind the value, such as the busiest container.
+	// It's apart from Detail so the UI can set the name off from the words.
+	Subject *Subject `json:"subject,omitempty"`
+	Meter   *Meter   `json:"meter,omitempty"` // only for values with a limit
+}
+
+// Subject names something and its own figure: Busiest, shop-api-1, 24%.
+type Subject struct {
+	Label string `json:"label"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Meter is the small bar under a card's value: how full something is
+// (Percent), or how many of Count items are in trouble (Bad).
+type Meter struct {
+	Percent float64 `json:"percent"`
+	Count   int     `json:"count,omitempty"`
+	Bad     int     `json:"bad,omitempty"`
+}
+
+func percentMeter(pct float64) *Meter { return &Meter{Percent: min(max(pct, 0), 100)} }
+
+// countMeter is nil without items: there's nothing to draw.
+func countMeter(count, bad int) *Meter {
+	if count <= 0 {
+		return nil
+	}
+	return &Meter{Percent: float64(count-bad) / float64(count) * 100, Count: count, Bad: bad}
 }
 
 // ---- Hosting cost ------------------------------------------------------------------
@@ -146,20 +198,31 @@ func (s *Server) handleSetHostingCost(w http.ResponseWriter, r *http.Request) {
 
 // ---- Layout preference ----------------------------------------------------------------
 
+// handleSetDashboardCards saves the user's cards, their order and the view.
+// Cards or view can be left out to keep what's saved; reset restores both defaults.
 func (s *Server) handleSetDashboardCards(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Cards []string `json:"cards"`
-		Reset bool     `json:"reset"`
+		Cards *[]string `json:"cards"`
+		View  string    `json:"view"`
+		Reset bool      `json:"reset"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
+	if req.View != "" && !slices.Contains(dashboardViews, req.View) {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown view %q", req.View))
+		return
+	}
+	if req.Cards == nil && req.View == "" && !req.Reset {
+		writeError(w, http.StatusBadRequest, "send cards, view or reset")
+		return
+	}
 	var cards []string
-	if !req.Reset {
+	if !req.Reset && req.Cards != nil {
 		cards = []string{}
 		seen := map[string]bool{}
-		for _, id := range req.Cards {
+		for _, id := range *req.Cards {
 			if !knownCard(id) {
 				writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown card %q", id))
 				return
@@ -174,9 +237,17 @@ func (s *Server) handleSetDashboardCards(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	if err := s.store.SetDashboardCards(r.Context(), userFrom(r).ID, cards); err != nil {
-		s.serverError(w, "save dashboard layout", err)
-		return
+	if req.Reset || req.Cards != nil {
+		if err := s.store.SetDashboardCards(r.Context(), userFrom(r).ID, cards); err != nil {
+			s.serverError(w, "save dashboard layout", err)
+			return
+		}
+	}
+	if req.Reset || req.View != "" {
+		if err := s.store.SetDashboardView(r.Context(), userFrom(r).ID, req.View); err != nil {
+			s.serverError(w, "save dashboard view", err)
+			return
+		}
 	}
 	s.handleDashboard(w, r)
 }
@@ -195,6 +266,14 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if isDefault {
 		layout = defaultCards
 	}
+	view, err := s.store.DashboardView(ctx, userFrom(r).ID)
+	if err != nil {
+		s.serverError(w, "load dashboard view", err)
+		return
+	}
+	if !slices.Contains(dashboardViews, view) {
+		view = defaultView
+	}
 	src := &cardSources{s: s, ctx: ctx}
 	cards := make([]Card, 0, len(layout))
 	for _, id := range layout {
@@ -203,7 +282,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"cards": cards, "layout": layout, "isDefault": isDefault, "catalog": cardCatalog, "maxCards": maxCards,
+		"cards": cards, "layout": layout, "isDefault": isDefault, "view": view, "catalog": cardCatalog, "maxCards": maxCards,
 	})
 }
 
@@ -247,7 +326,7 @@ func (c *cardSources) card(id string) Card {
 	card := Card{ID: id, Tone: "neutral"}
 	for _, d := range cardCatalog {
 		if d.ID == id {
-			card.Title = d.Title
+			card.Title, card.Group = d.Title, d.Group
 		}
 	}
 	unavailable := func(err error) Card {
@@ -269,7 +348,7 @@ func (c *cardSources) card(id string) Card {
 		if w.Daemon.State != docker.DaemonConnected {
 			return dockerDown(w.Daemon)
 		}
-		running, unhealthy := 0, 0
+		running, unhealthy, bad := 0, 0, 0
 		for _, ct := range w.Containers {
 			if ct.State == "running" {
 				running++
@@ -277,8 +356,12 @@ func (c *cardSources) card(id string) Card {
 			if ct.Health == "unhealthy" {
 				unhealthy++
 			}
+			if ct.State != "running" || ct.Health == "unhealthy" {
+				bad++
+			}
 		}
 		card.Value = fmt.Sprintf("%d / %d", running, len(w.Containers))
+		card.Meter = countMeter(len(w.Containers), bad)
 		switch {
 		case len(w.Containers) == 0:
 			card.Detail = "No containers labelled kintsugi.watch=true"
@@ -338,6 +421,7 @@ func (c *cardSources) card(id string) Card {
 		pct := float64(counts.Passing) / float64(total) * 100
 		card.Value = fmt.Sprintf("%.0f%%", math.Floor(pct))
 		card.Detail = fmt.Sprintf("%d of %d resources pass", counts.Passing, total)
+		card.Meter = percentMeter(pct)
 		card.Tone = map[bool]string{true: "ok", false: "warn"}[pct >= 95]
 
 	case "pipelines":
@@ -346,6 +430,12 @@ func (c *cardSources) card(id string) Card {
 			return unavailable(err)
 		}
 		pipelinesCard(a, &card)
+	case "pull_requests":
+		repos, err := c.s.store.ListGitHubRepositories(c.ctx)
+		if err != nil {
+			return unavailable(err)
+		}
+		pullRequestsCard(repos, c.s.github != nil, &card)
 	case "last_scan":
 		counts, err := c.portalCounts()
 		if err != nil {

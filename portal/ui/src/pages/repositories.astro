@@ -1,0 +1,49 @@
+---
+import ControlTowerLayout from '../layouts/ControlTowerLayout.astro';
+---
+<ControlTowerLayout title="Repositories" activePage="repositories">
+  <div class="stack-col">
+    <!-- GitHub repositories, synced read-only (decision 006): pull requests, branches, CI, release state -->
+    <section class="card">
+      <div class="section-heading">
+        <span>Repositories</span>
+        <div class="btn-row">
+          <span class="muted" id="repo-sync-status"></span>
+          <button type="button" id="repo-sync" class="btn-ceramic" hidden>Sync now</button>
+        </div>
+      </div>
+      <p class="muted intro">
+        Pull requests, branches and Actions runs, read from GitHub on a schedule. GitHub stays the source of truth: nothing here is written back. Repositories needing attention come first: failing checks, then pull requests to review or merge, then work waiting to be released.
+      </p>
+      <p class="muted intro" id="repo-off" hidden></p>
+      <p class="meta" id="repo-sync-message" role="status"></p>
+    </section>
+
+    <div class="repo-grid" id="repo-cards"></div>
+
+    <!-- One pull request's or branch's CI runs, shown when its CI pill is pressed -->
+    <section class="card" id="repo-runs" hidden>
+      <div class="section-heading">
+        <span id="repo-runs-title">Runs</span>
+        <button type="button" id="repo-runs-close" class="btn-ceramic btn-subtle">Close</button>
+      </div>
+      <p class="muted intro" id="repo-runs-meta"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Workflow</th>
+              <th>Result</th>
+              <th>Started</th>
+              <th>Jobs</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="repo-runs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="../scripts/repositories.ts"></script>
+</ControlTowerLayout>

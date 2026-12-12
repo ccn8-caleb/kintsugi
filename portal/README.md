@@ -76,6 +76,7 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 | `cmd/kintsugi-audit` | CLI that runs the policy scan and uploads results to the portal; `upload-bh-report` uploads `bh run` reports |
 | `cmd/kintsugi-demo` | Builds the public demo's recorded API responses, and checks a built demo site (see *Public demo build*) |
 | `internal/pipeline` | Parses and checks `bh run` reports (schema 1) |
+| `internal/github` | Reads repositories, branches, pull requests and Actions runs from GitHub's REST API (sources file, client, sync); `githubtest` is a fake GitHub for tests |
 | `internal/demo` | The demo's synthetic organisation (seeded through the API), its findings example repository, seeded containers and host metrics, the recorder and the site check |
 | `internal/config` | All settings, read once at startup (`config.go`, `oidc.go`) |
 | `internal/server` | HTTP server (`server.go`), middleware, handlers by area, OIDC, admin, invitations |
@@ -164,6 +165,69 @@ go run ./cmd/kintsugi-audit upload-bh-report -repository OWNER/REPO bh-report.js
 
 In CI, upload in a last step that always runs (`if: always()` on GitHub, `when: always` on GitLab), so failed runs arrive too. Uploading the same report again is harmless: records already stored (same repository, run, directory, step and start) are counted as skipped. The portal refuses reports with an unknown schema, more than 5000 records or fields it can't trust (for example a CI link that isn't http(s)); the error says which. Each upload is written to the audit log, and records older than `PIPELINE_RETENTION_DAYS` are deleted.
 
+### From GitHub Actions artifacts
+
+With [GitHub sync](#github-repositories) on, the portal also imports reports from the synced repositories' Actions runs, with no upload step and no portal token in CI. Save the report as an artifact named `bh-report`, or `bh-report-<job>` when several jobs write one each, in a last step that always runs:
+
+```yaml
+    env:
+      BH_REPORT: ${{ github.workspace }}/bh-report.json
+    steps:
+      # ...
+      - run: bh run --name "go test" -- go test ./...
+      - name: Save the bh report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bh-report-${{ github.job }}
+          path: ${{ env.BH_REPORT }}
+          retention-days: 7
+          if-no-files-found: ignore
+```
+
+Each sync looks at the artifacts of finished runs it hasn't looked at since they last changed (at most 20 runs a sync, newest first), so a re-run's new report arrives too. Because anyone can open a pull request on a public repository and make its workflow upload anything, runs from forks are skipped, and an artifact is imported only if it's at most 1 MiB compressed and holds exactly one `.json` file of at most 2 MiB that passes the same checks as an upload. The download follows GitHub's redirect to its storage without the token. A report that fails a check is logged and skipped; it doesn't fail the sync. Imports are written to the audit log as `pipeline.report_received` by `github-sync`, and on the *Repositories* page a run with an imported report links to its steps.
+
+## GitHub repositories
+
+The portal keeps a dated copy of its GitHub repositories' branches, pull requests and Actions runs ([decision 006](../docs/decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md), [design](../docs/design/github-repositories.md)). It only reads from GitHub: no file contents, diffs, pull request bodies or comments, and nothing is written back.
+
+Turn it on with a sources file (`GITHUB_SOURCES_FILE`) and a token per source:
+
+```json
+{
+  "sources": [
+    { "name": "public", "token_env": "GITHUB_TOKEN_PUBLIC", "repositories": ["OWNER/REPO", "OWNER/OTHER"] },
+    { "name": "mine", "token_env": "GITHUB_TOKEN_MINE", "all_accessible": true, "exclude": ["OWNER/SCRATCH"] }
+  ]
+}
+```
+
+A source lists its repositories, or takes every repository its token can read (`all_accessible`, archived ones skipped). The file is checked at startup: an unknown field, a source with both or neither, a repeated name, or a `token_env` that isn't `GITHUB_TOKEN_*` or isn't set stops the portal with an error naming the source. A repository two sources cover is read with the first one's token.
+
+Use fine-grained personal access tokens, read-only. For public repositories, one with *Repository access: Public repositories* and no permissions is enough, and it can't read anything private. A private repository needs *Metadata*, *Contents*, *Pull requests*, *Actions* and *Commit statuses* (read) on that repository.
+
+Each sync reads, per repository: the repository and its latest release and tag; branches, with how far each is ahead of and behind the default branch; how many commits `development` has that `master` doesn't; pull requests updated since the last sync plus every open one, with their review state; and the Actions runs (with jobs) and commit statuses on open pull requests and on the default, `development` and `master` heads. Repeated requests are conditional (`If-None-Match`), which GitHub doesn't count against the 5,000-an-hour limit, and a sync stops early with fewer than 200 requests left. A failed step keeps what the earlier steps read and shows the error on the repository.
+
+Syncs run every `GITHUB_SYNC_INTERVAL` minutes (a minute after start first). An admin can change the interval under **Settings → GitHub**: a slider from off to once a day that shows, for each source, the requests an hour it would use against the token's limit (the average of each repository's last 10 syncs, counting only what GitHub counts: 304s are free). It warns past half the limit, since a GitHub account's tokens and tools share it, and the portal refuses an interval that would leave fewer than 200 requests an hour for syncs people ask for (`PUT /api/v1/settings/github-sync`, admin, audited as `settings.github_sync_interval`; `{"intervalMinutes": null}` returns to the default).
+
+The **Repositories** page shows one card per repository, the ones needing attention first (failing checks or a failed sync, then open pull requests, then commits waiting to be released): its open pull requests with review and CI state, branches without a pull request and how far behind the default branch they are, and the last sync. A CI pill opens that commit's Actions runs and jobs. Operators can sync from the page. The *Open pull requests* summary card can be added to the Overview.
+
+Syncs also run on request:
+
+```sh
+curl -X POST -H "Authorization: Bearer $KINTSUGI_TOKEN" -d '{"repositories": ["OWNER/REPO"]}' \
+  https://kintsugi.example/api/v1/github/sync
+```
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /api/v1/github/sync` | operator | Syncs the named repositories (all when the body is empty) and answers with each one's result, or `202` after 60 s while it carries on. A repository no source covers is a `400`. Written to the audit log (`github.sync_requested`). |
+| `GET /api/v1/github/repositories` | viewer | The synced repositories: source, release state, open and failing pull requests, branches without a pull request (up to 20), default branch CI, last sync and its error |
+| `GET /api/v1/github/repositories/{owner}/{repo}` | viewer | One repository: branches, open and the latest 50 closed pull requests, the latest 50 runs, the last 10 syncs |
+| `GET /api/v1/github/pull-requests` | viewer | Pull requests across repositories, most recently updated first. Query: `state` (open, closed, merged), `since` (RFC 3339), `repository`, `limit` (≤ 500) |
+
+Pull request titles and branch names come from anyone who can open a pull request on a public repository: show them as text. Data older than `GITHUB_RETENTION_DAYS` is deleted, open pull requests excepted.
+
 ## Containers
 
 The portal reads containers from the Docker Engine API (`DOCKER_HOST`: a unix socket or plain `tcp://`; results are cached for 3 seconds). Containers labelled `kintsugi.watch=true` appear on **Platform Containers** with their health check result and exit code; the page explains when Docker can't be reached.
@@ -208,7 +272,19 @@ The CI `demo` job does all of the above on every pull request: the build, `-chec
 
 ## Dashboard cards
 
-Each user picks up to 12 summary cards on the Overview (**Customize**). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
+Each user picks up to 12 summary cards on the Overview (**Customize**), their order, and how they're drawn:
+
+| Style | What it shows |
+| --- | --- |
+| Quiet | Plain tiles, with colour only on the ones that need attention |
+| Meters (default) | Quiet, plus a small bar on values with a limit: percentages, and items with how many are in trouble |
+| Grouped | What needs attention as a list, then the figures by topic, in the order of the user's cards |
+
+Clicking a card opens what's behind it in a pop-up, without leaving the page. A container card (CPU, memory, network, disk I/O) opens the container it names, with the same live details as on Platform Containers. The others list the items behind the number, such as failing findings, pipeline runs or open pull requests, or explain the figure if that's all there is.
+
+**HUD** shows the cards full screen, for a wall display or a quick look from across the room. The cards grow to fill the screen, refresh every 15 seconds and still open their details. A bar lists what changed since the HUD opened, newest first: counts such as containers or policy violations when they change, and measurements such as CPU or storage only when they cross a warning threshold. If the portal stops answering, the cards stay and the header says since when. Escape or *Exit HUD* goes back.
+
+The choice is saved to the account (`PUT /api/v1/me/dashboard` with `view`, `cards` or both). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
 
 | Card | Source |
 | --- | --- |
