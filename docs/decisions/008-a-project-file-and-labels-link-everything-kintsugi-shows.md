@@ -30,7 +30,7 @@ There's no notion of a **project**. A Compose project is the closest, but it cov
 - **Little to maintain:** a link that exists in the data is never typed in again.
 - **Trustworthy:** a link says why it's there, and a guess never looks like a fact.
 - **Same on every part:** one way to say "this belongs to the shop", whatever the part is.
-- **Reviewed and kept in Git,** like policy rules, and templates if decision 007 is accepted.
+- **Reviewed and kept in Git,** like policy rules, and templates after [decision 007](007-templates-live-in-a-git-repository-and-kintsugi-is-an-overlay-on-it.md).
 - **Useful with partial data:** one labelled container is already worth showing.
 
 ## Options
