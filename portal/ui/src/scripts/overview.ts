@@ -1,6 +1,6 @@
 // portal/ui/src/scripts/overview.ts — the Control Tower summary page.
 import { fetchMe, fetchOverview, getSelectedEnv, matchesEnv, onViewChange, type OverviewResponse } from '../lib/api';
-import { fetchDashboard, openDashboardSettings, renderSummaryCards, type Dashboard } from '../lib/dashboard';
+import { fetchDashboard, openDashboardSettings, renderSummary, type Dashboard } from '../lib/dashboard';
 import { showCommandDrawer } from '../lib/drawer';
 import { environmentName } from '../lib/environments';
 import { html, setHtml } from '../lib/html';
@@ -144,7 +144,7 @@ async function loadSummary(): Promise<void> {
     return;
   }
   dashboard = r.data;
-  renderSummaryCards(byId('summary-cards'), dashboard.cards);
+  renderSummary(byId('summary-cards'), dashboard);
 }
 
 byId('customize-summary-btn').addEventListener('click', async () => {
@@ -152,7 +152,7 @@ byId('customize-summary-btn').addEventListener('click', async () => {
   const updated = await openDashboardSettings(dashboard, await fetchMe());
   if (updated) {
     dashboard = updated;
-    renderSummaryCards(byId('summary-cards'), dashboard.cards);
+    renderSummary(byId('summary-cards'), dashboard);
   }
 });
 

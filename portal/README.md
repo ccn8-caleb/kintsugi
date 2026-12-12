@@ -272,7 +272,15 @@ The CI `demo` job does all of the above on every pull request: the build, `-chec
 
 ## Dashboard cards
 
-Each user picks up to 12 summary cards on the Overview (**Customize**). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
+Each user picks up to 12 summary cards on the Overview (**Customize**), their order, and how they're drawn:
+
+| Style | What it shows |
+| --- | --- |
+| Quiet | Plain tiles, with colour only on the ones that need attention |
+| Meters (default) | Quiet, plus a small bar on values with a limit: percentages, and items with how many are in trouble |
+| Grouped | What needs attention as a list, then the figures by topic, in the order of the user's cards |
+
+The choice is saved to the account (`PUT /api/v1/me/dashboard` with `view`, `cards` or both). Besides portal data (containers, audits, users, templates, cost estimate), these cards report resource usage:
 
 | Card | Source |
 | --- | --- |

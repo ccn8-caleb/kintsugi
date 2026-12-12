@@ -2,14 +2,7 @@
 import type { Operator } from './api';
 import { html, setHtml } from './html';
 import { getModalElements } from './modal';
-
-export interface SummaryCard {
-  id: string;
-  title: string;
-  value: string;
-  detail: string;
-  tone: 'ok' | 'warn' | 'fail' | 'neutral';
-}
+import { DASHBOARD_VIEWS, DEFAULT_VIEW, summaryHtml, type DashboardView, type SummaryCard } from './summary-cards';
 
 interface CardDef {
   id: string;
@@ -21,6 +14,7 @@ export interface Dashboard {
   cards: SummaryCard[];
   layout: string[];
   isDefault: boolean;
+  view: DashboardView;
   catalog: CardDef[];
   maxCards: number;
 }
@@ -32,8 +26,6 @@ export interface HostingCost {
   fixedMonthly: number;
   fixedNote: string;
 }
-
-const TONE_CLASS: Record<SummaryCard['tone'], string> = { ok: 'tone-celadon', fail: 'tone-vermilion', warn: 'tone-amber', neutral: '' };
 
 async function json<T>(method: string, url: string, body?: unknown): Promise<{ ok: boolean; data: T; error?: string; problems?: string[] }> {
   const res = await fetch(url, {
@@ -47,28 +39,21 @@ async function json<T>(method: string, url: string, body?: unknown): Promise<{ o
 
 export const fetchDashboard = () => json<Dashboard>('GET', '/api/v1/dashboard');
 
-export function renderSummaryCards(container: HTMLElement, cards: SummaryCard[]): void {
+export function renderSummary(container: HTMLElement, d: Dashboard): void {
   container.setAttribute('aria-busy', 'false');
+  container.dataset.view = d.view;
   setHtml(
     container,
-    cards.length === 0
+    d.cards.length === 0
       ? html`<p class="muted summary-empty">No summary cards selected. Use <strong>⚙ Customize</strong> to add some.</p>`
-      : cards.map(
-          (c) => html`
-            <div class="ceramic-stat ${TONE_CLASS[c.tone] ?? ''}" data-card="${c.id}">
-              <div class="stat-label">${c.title}</div>
-              <div class="stat-value">${c.value}</div>
-              <div class="stat-detail">${c.detail}</div>
-            </div>
-          `
-        )
+      : summaryHtml(d.cards, d.view)
   );
 }
 
 // ---- Settings modal --------------------------------------------------------------------
 
 /**
- * Opens the summary settings: choose and order cards. (Hosting cost lives in
+ * Opens the summary settings: choose the view, and the cards and their order. (Hosting cost lives in
  * Settings → Costs.) Resolves to the updated dashboard, or null
  * if cancelled.
  */
@@ -78,14 +63,16 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
 
   // Working copy: chosen cards in order, then the rest of the catalog.
   let chosen = [...current.layout];
+  let view = current.view;
   const byId = new Map(current.catalog.map((c) => [c.id, c]));
 
   titleEl.textContent = 'Customize summary';
-  descEl.textContent = `Choose up to ${current.maxCards} cards and their order. Your layout is saved to your account.`;
+  descEl.textContent = `Choose a style, up to ${current.maxCards} cards, and their order. Saved to your account.`;
   submitBtn.textContent = 'Save';
   form.classList.add('wide');
 
   fieldsEl.innerHTML = `
+    <fieldset class="view-picker"><legend>Style</legend><div id="dash-views"></div></fieldset>
     <div class="btn-row"><strong id="dash-count"></strong>
       <button type="button" class="btn-ceramic btn-subtle" id="dash-reset">Reset to default</button></div>
     <ul class="card-picker" id="dash-picker"></ul>
@@ -95,6 +82,23 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const picker = $<HTMLUListElement>('dash-picker');
   $('dash-cost-link').hidden = !isAdmin;
+
+  const drawViews = () =>
+    setHtml(
+      $('dash-views'),
+      DASHBOARD_VIEWS.map(
+        (v) => html`
+          <label>
+            <input type="radio" name="dash-view" value="${v.id}" ${v.id === view ? html`checked` : ''} />
+            <span><strong>${v.title}</strong><br /><span class="muted meta">${v.description}</span></span>
+          </label>
+        `
+      )
+    );
+  $('dash-views').addEventListener('change', (e) => {
+    view = (e.target as HTMLInputElement).value as DashboardView;
+  });
+  drawViews();
 
   const drawPicker = () => {
     const rest = current.catalog.filter((c) => !chosen.includes(c.id));
@@ -141,6 +145,8 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
   let reset = false;
   $('dash-reset').addEventListener('click', () => {
     reset = true;
+    view = DEFAULT_VIEW;
+    drawViews();
     chosen = current.catalog.filter((c) => ['containers', 'policy_violations', 'last_scan', 'monthly_cost'].includes(c.id)).map((c) => c.id);
     drawPicker();
   });
@@ -173,7 +179,7 @@ export async function openDashboardSettings(current: Dashboard, me: Operator | n
       e.preventDefault();
       showProblems([]);
       const isDefaultOrder = reset && chosen.join() === 'containers,policy_violations,last_scan,monthly_cost';
-      const saved = await json<Dashboard>('PUT', '/api/v1/me/dashboard', isDefaultOrder ? { reset: true } : { cards: chosen });
+      const saved = await json<Dashboard>('PUT', '/api/v1/me/dashboard', isDefaultOrder ? { reset: true, view } : { cards: chosen, view });
       if (!saved.ok) return showProblems([saved.error ?? 'Could not save the layout']);
       cleanup(saved.data);
     };

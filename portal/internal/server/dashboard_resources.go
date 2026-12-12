@@ -35,6 +35,7 @@ func (c *cardSources) resourceCard(id string, card *Card) bool {
 		card.Value = fmt.Sprintf("%.0f%%", mem.UsedPercent)
 		card.Detail = fmt.Sprintf("%s of %s used", humanBytes(mem.UsedBytes), humanBytes(mem.TotalBytes))
 		card.Tone = percentTone(mem.UsedPercent, memoryWarn, memoryFail)
+		card.Meter = percentMeter(mem.UsedPercent)
 	case "host_load":
 		load, err := c.s.host.Load()
 		if err != nil {
@@ -105,7 +106,8 @@ func (c *cardSources) containerStatsCard(id string, card *Card) {
 			total += s.CPUPercent
 		}
 		card.Value = fmt.Sprintf("%.0f%%", total)
-		card.Detail = fmt.Sprintf("busiest: %s %.0f%% · %d CPUs", top.Name, top.CPUPercent, c.hostCPUs())
+		card.Detail = fmt.Sprintf("%d CPUs, 100%% each", c.hostCPUs())
+		card.Subject = &Subject{"Busiest", top.Name, fmt.Sprintf("%.0f%%", top.CPUPercent)}
 		if capacity := float64(c.hostCPUs()) * 100; capacity > 0 {
 			card.Tone = percentTone(total/capacity*100, 80, 95)
 		}
@@ -119,11 +121,12 @@ func (c *cardSources) containerStatsCard(id string, card *Card) {
 			}
 		}
 		card.Value = humanBytes(total)
-		card.Detail = fmt.Sprintf("largest: %s %s", top.Name, humanBytes(top.MemoryBytes))
+		card.Subject = &Subject{"Largest", top.Name, humanBytes(top.MemoryBytes)}
 		if info, err := c.s.docker.Info(c.ctx); err == nil && info.MemoryBytes > 0 {
 			pct := float64(total) / float64(info.MemoryBytes) * 100
-			card.Detail += fmt.Sprintf(" · %.0f%% of host", pct)
+			card.Detail = fmt.Sprintf("%.0f%% of the host's memory", pct)
 			card.Tone = percentTone(pct, memoryWarn, memoryFail)
+			card.Meter = percentMeter(pct)
 		}
 	case "container_network":
 		var rx, tx float64
@@ -135,7 +138,7 @@ func (c *cardSources) containerStatsCard(id string, card *Card) {
 			}
 		}
 		card.Value = fmt.Sprintf("↓ %s ↑ %s", humanRate(rx), humanRate(tx))
-		card.Detail = fmt.Sprintf("busiest: %s %s", top.Name, humanRate(top.NetRxPerSec+top.NetTxPerSec))
+		card.Subject = &Subject{"Busiest", top.Name, humanRate(top.NetRxPerSec + top.NetTxPerSec)}
 	case "container_disk_io":
 		var r, w float64
 		top := ready[0]
@@ -146,7 +149,7 @@ func (c *cardSources) containerStatsCard(id string, card *Card) {
 			}
 		}
 		card.Value = fmt.Sprintf("R %s · W %s", humanRate(r), humanRate(w))
-		card.Detail = fmt.Sprintf("busiest: %s %s", top.Name, humanRate(top.DiskReadPerSec+top.DiskWritePerSec))
+		card.Subject = &Subject{"Busiest", top.Name, humanRate(top.DiskReadPerSec + top.DiskWritePerSec)}
 	}
 }
 
@@ -166,7 +169,8 @@ func (c *cardSources) hostStorageCard(card *Card) {
 		}
 	}
 	card.Value = fmt.Sprintf("%.0f%%", fullest.UsedPercent)
-	card.Detail = fmt.Sprintf("%s · %s free of %s", fullest.Path, humanBytes(fullest.FreeBytes), humanBytes(fullest.TotalBytes))
+	card.Detail = fmt.Sprintf("%s free of %s", humanBytes(fullest.FreeBytes), humanBytes(fullest.TotalBytes))
+	card.Subject = &Subject{"Fullest", fullest.Path, fmt.Sprintf("%.0f%%", fullest.UsedPercent)}
 	if len(disks) > 1 {
 		others := make([]string, 0, len(disks)-1)
 		for _, d := range disks {
@@ -177,6 +181,7 @@ func (c *cardSources) hostStorageCard(card *Card) {
 		card.Detail += " · " + strings.Join(others, " · ")
 	}
 	card.Tone = percentTone(fullest.UsedPercent, storageWarn, storageFail)
+	card.Meter = percentMeter(fullest.UsedPercent)
 }
 
 func percentTone(pct, warn, fail float64) string {

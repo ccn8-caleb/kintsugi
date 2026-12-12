@@ -145,13 +145,14 @@ func pipelinesCard(a db.PipelineActivity, card *Card) {
 		return
 	}
 	card.Value = strconv.Itoa(a.Runs)
+	card.Meter = countMeter(a.Runs, a.Failed)
 	if a.Failed > 0 {
 		card.Detail, card.Tone = fmt.Sprintf("%d failed", a.Failed), "fail"
 	} else {
 		card.Detail, card.Tone = "none failed", "ok"
 	}
 	if a.Slowest != "" {
-		card.Detail += fmt.Sprintf(" · slowest step %s (%s)", a.Slowest, stepDuration(a.SlowestMS))
+		card.Subject = &Subject{"Slowest step", a.Slowest, stepDuration(a.SlowestMS)}
 	}
 }
 

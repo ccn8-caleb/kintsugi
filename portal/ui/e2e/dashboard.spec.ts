@@ -8,7 +8,7 @@ test('summary cards show real metrics and can be customized', async ({ page }) =
   await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
 
   await page.goto('/');
-  const cards = page.locator('#summary-cards .ceramic-stat');
+  const cards = page.locator('#summary-cards .stat-tile');
   await expect(cards).toHaveCount(4);
   await expect(page.locator('[data-card="containers"] .stat-label')).toHaveText('Containers running');
   await expect(page.locator('[data-card="last_scan"]')).toBeVisible();
@@ -70,7 +70,7 @@ test('host resource cards report real usage', async ({ page }) => {
   });
 
   await page.goto('/');
-  await expect(page.locator('#summary-cards .ceramic-stat')).toHaveCount(4);
+  await expect(page.locator('#summary-cards .stat-tile')).toHaveCount(4);
   // The test machine is Linux, so storage and memory come back as percentages.
   await expect(page.locator('[data-card="host_storage"] .stat-value')).toHaveText(/^\d+%$/);
   await expect(page.locator('[data-card="host_memory"] .stat-value')).toHaveText(/^\d+%$/);
@@ -80,4 +80,43 @@ test('host resource cards report real usage', async ({ page }) => {
 
   noErrors();
   await page.request.put('/api/v1/me/dashboard', { data: { reset: true } });
+});
+
+test('each user picks how the summary is drawn', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  await page.request.put('/api/v1/me/dashboard', { data: { cards: ['host_memory', 'host_load', 'users'], view: 'quiet' } });
+  const summary = page.locator('#summary-cards');
+
+  await page.goto('/');
+  await expect(summary.locator('.stat-tile')).toHaveCount(3);
+  await expect(summary.locator('.stat-meter')).toHaveCount(0);
+
+  const choose = async (view: string) => {
+    await page.click('#customize-summary-btn');
+    await page.locator(`input[name="dash-view"][value="${view}"]`).check();
+    await page.click('#modal-submit-btn');
+    await expect(summary).toHaveAttribute('data-view', view);
+  };
+  await choose('meters');
+  await expect(summary.locator('[data-card="host_memory"] .stat-meter')).toHaveCount(1);
+  await expect(summary.locator('[data-card="users"] .stat-meter')).toHaveCount(0);
+
+  await choose('grouped');
+  await expect(summary.locator('.stat-attention')).toContainText(/attention/);
+  await expect(summary.locator('.stat-group h3')).toHaveText(['Containers and host', 'Portal']);
+
+  // Saved to the account, and the cards are untouched.
+  await page.reload();
+  await expect(summary).toHaveAttribute('data-view', 'grouped');
+  await expect(summary.locator('[data-card]')).toHaveCount(3);
+
+  // Reset brings back both defaults.
+  await page.click('#customize-summary-btn');
+  await page.click('#dash-reset');
+  await expect(page.locator('input[name="dash-view"][value="meters"]')).toBeChecked();
+  await page.click('#modal-submit-btn');
+  await expect(summary).toHaveAttribute('data-view', 'meters');
+  await expect(summary.locator('.stat-tile')).toHaveCount(4);
+  noErrors();
 });

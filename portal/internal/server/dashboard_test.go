@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +64,51 @@ func TestDashboardDefaultsAndLayout(t *testing.T) {
 	reset := c.do("PUT", "/api/v1/me/dashboard", map[string]any{"reset": true})
 	if reset.Body["isDefault"] != true {
 		t.Error("reset should restore the default layout")
+	}
+}
+
+func TestDashboardView(t *testing.T) {
+	env := newTestEnv(t)
+	c := roleClient(t, env, roleViewer)
+	put := func(body map[string]any) response { return c.do("PUT", "/api/v1/me/dashboard", body) }
+
+	if v := c.do("GET", "/api/v1/dashboard", nil).Body["view"]; v != defaultView {
+		t.Errorf("view = %v, want the default %s", v, defaultView)
+	}
+	expectStatus(t, "cards", put(map[string]any{"cards": []string{"users", "uptime"}}), http.StatusOK)
+	// A view on its own keeps the cards, and the other way round.
+	r := put(map[string]any{"view": "grouped"})
+	if r.Body["view"] != "grouped" || len(r.Body["cards"].([]any)) != 2 {
+		t.Errorf("after the view: %s", r.Raw)
+	}
+	r = put(map[string]any{"cards": []string{"users"}})
+	if r.Body["view"] != "grouped" || len(r.Body["cards"].([]any)) != 1 {
+		t.Errorf("after the cards: %s", r.Raw)
+	}
+	if v := env.adminClient().do("GET", "/api/v1/dashboard", nil).Body["view"]; v != defaultView {
+		t.Errorf("one user's view leaked to another: %v", v)
+	}
+	expectStatus(t, "unknown view", put(map[string]any{"view": "nope"}), http.StatusBadRequest)
+	expectStatus(t, "nothing to save", put(map[string]any{}), http.StatusBadRequest)
+	if r = put(map[string]any{"reset": true}); r.Body["view"] != defaultView || r.Body["isDefault"] != true {
+		t.Errorf("after reset: %s", r.Raw)
+	}
+}
+
+func TestCardGroupsAndMeters(t *testing.T) {
+	for _, d := range cardCatalog {
+		if !slices.Contains([]string{groupHost, groupPolicy, groupDelivery, groupPortal}, d.Group) {
+			t.Errorf("card %s has group %q", d.ID, d.Group)
+		}
+	}
+	if m := countMeter(8, 2); m.Percent != 75 || m.Count != 8 || m.Bad != 2 {
+		t.Errorf("countMeter = %+v", m)
+	}
+	if countMeter(0, 0) != nil {
+		t.Error("no items, no meter")
+	}
+	if percentMeter(130).Percent != 100 || percentMeter(-1).Percent != 0 {
+		t.Error("percentMeter must stay within 0 and 100")
 	}
 }
 
@@ -171,10 +217,16 @@ func TestHostResourceCards(t *testing.T) {
 	if m := cards["host_memory"]; m["value"] != "96%" || m["tone"] != "fail" {
 		t.Errorf("host memory card = %v (960 MB of 1 GB used)", m)
 	}
+	if m, _ := cards["host_memory"]["meter"].(map[string]any); m["percent"] != 96.0 {
+		t.Errorf("host memory meter = %v", cards["host_memory"]["meter"])
+	}
+	if cards["host_load"]["meter"] != nil {
+		t.Errorf("host load has no limit, so no meter: %v", cards["host_load"])
+	}
 	if l := cards["host_load"]; l["value"] != "0.20" || l["tone"] != "ok" {
 		t.Errorf("host load card = %v", l)
 	}
-	if d := cards["host_storage"]; !strings.Contains(d["detail"].(string), disk) || !strings.HasSuffix(d["value"].(string), "%") {
+	if d := cards["host_storage"]; d["subject"].(map[string]any)["name"] != disk || !strings.HasSuffix(d["value"].(string), "%") {
 		t.Errorf("host storage card = %v", d)
 	}
 	// The sampler only runs under ListenAndServe; before its first sample the card says so.
