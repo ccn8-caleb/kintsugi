@@ -6,6 +6,69 @@ Every release bumps the patch number; the minor number only moves for a mileston
 development: settings, policy files and the API may change in any release, so read the entries
 since the version you run before upgrading. An item that needs you to change something says so.
 
+## [0.7.2] — 2026-12-12 — GitHub repositories, a new Overview and HUD mode
+
+Kintsugi now shows what's happening in your GitHub repositories: open pull requests with their review and CI state, branches, and commits waiting for a release, with `bh` reports imported from Actions artifacts. The Overview is redesigned, with three styles to choose from, cards that open what's behind their number, and a full-screen HUD mode that lists what changes. Phones get shorter pages and a tidier layout, and the README is new.
+
+### Added
+
+- **Portal: three styles for the Overview summary.** *Customize* now also picks how the cards are
+  drawn: *Quiet* (colour only on cards that need attention), *Meters* (the same, plus a small bar on
+  values with a limit; the default) or *Grouped* (what needs attention as a list, then the figures
+  by topic). Saved per user, with migration 020. `GET /api/v1/dashboard` returns `view`, and each
+  card's `group`, `meter` and `subject` (the busiest container, the slowest step); `PUT /api/v1/me/dashboard` takes `view` with or without `cards`.
+- **Portal: summary cards open their details in place.** Clicking a card on the Overview shows what's
+  behind its number in a pop-up: the busiest container's live details, failing policy findings,
+  pipeline runs, open pull requests, sign-ins and so on, with a link to the full page.
+- **Portal: HUD mode for the Overview summary.** The *HUD* button shows the summary cards full screen,
+  refreshed every 15 seconds, with a bar of what has changed since it opened. Changes and cards open
+  their details there too.
+- **Portal: GitHub repositories, pull requests and Actions runs.** With `GITHUB_SOURCES_FILE` and a
+  token per source (`GITHUB_TOKEN_*`), the portal syncs each repository's branches, pull requests
+  (with review and CI state), Actions runs and release state every `GITHUB_SYNC_INTERVAL` minutes
+  (default 10), and when an operator calls `POST /api/v1/github/sync`. Read them with
+  `GET /api/v1/github/repositories`, `GET /api/v1/github/repositories/{owner}/{repo}` and
+  `GET /api/v1/github/pull-requests`. Read-only towards GitHub; data older than
+  `GITHUB_RETENTION_DAYS` (default 365) is deleted. Off unless configured. Decision 006.
+- **Portal: Settings → GitHub sets the sync interval.** Admins pick it on a slider that shows the
+  requests an hour each token would use against its GitHub rate limit, measured from recent syncs;
+  an interval that would use up the limit is refused. `GITHUB_SYNC_INTERVAL` is the default.
+- **Portal: the Repositories page.** One card per synced repository, the ones needing attention
+  first: open pull requests with review and CI state, branches without a pull request and how far
+  behind they are, commits waiting to be released, the last sync and its error. A CI pill opens that
+  commit's Actions runs and jobs; operators can sync from the page. An *Open pull requests* card
+  for the Overview sums them up.
+- **Portal: bh reports imported from GitHub Actions artifacts.** For synced repositories, a run's
+  `bh-report` or `bh-report-<job>` artifact is imported into Pipelines, without an upload step or a
+  portal token in CI. Runs from forks are skipped, artifacts are size-limited and checked like
+  uploads, and a run on the Repositories page links to its imported steps.
+- **CI: Kintsugi's own `ui`, `go` and `e2e` jobs run their steps through `bh run`** and save the
+  reports as artifacts, so the portal shows its own pipelines.
+
+### Changed
+
+- **Portal: container icons on the Overview open that container's details in place**, instead of
+  going to Platform Containers. Opening the link in a new tab still goes there.
+- **Portal: names in summary cards stand apart.** The busiest or largest container, the fullest disk
+  and the slowest pipeline step are set in a chip with their figure beside them, instead of inside
+  the sentence.
+- **Portal: the fully coloured summary tiles are gone.** The new styles replace them, and cards that
+  need attention say so in words as well as colour.
+- **README in the concatn8 layout.** A header with the lockup, badges and a screenshot, *At a
+  glance* with the tests and what works today (the public demo is live), screenshots from the
+  demo, getting started, and credits with every library and font. The roadmap moved to
+  `docs/roadmap.md` and covers the portal only: reference infrastructure (the Terraform
+  cloud foundation and GitOps cluster state) is in
+  [infra-nexus](https://github.com/ccn8-caleb/infra-nexus).
+
+### Fixed
+
+- **Portal: phone layout.** Long tables (Pipelines, Audits & Policy, Templates) show five rows with a
+  *Show more* button, instead of pages of scrolling. Long column labels no longer run into the next
+  line, buttons in tables have space between them, and the closed menu no longer casts a shadow on
+  the page or takes keyboard focus.
+- **Demo: the banner fits on phones.** It shows a short commit instead of the full hash.
+
 ## [0.7.1] — 2026-12-11 — Microsoft 365 SSO verified, and the platform services moved out
 
 Single sign-on with Microsoft 365 is now verified against a real Entra tenant, with two fixes it turned up: an invitation now needs an email from the provider, and the "sign in again" refusal is a clear dialog. Kintsugi no longer ships its owner's monitoring and OpenBao stacks: it documents what it needs from these services, and gives an example Compose stack for anyone without them. Read-only pop-ups have one close button. Two changes are breaking: Microsoft 365 invitations need the optional `email` claim and a user with a mailbox, and anyone running `infra/monitoring` or `infra/openbao` from a Kintsugi checkout must run them from elsewhere first.
