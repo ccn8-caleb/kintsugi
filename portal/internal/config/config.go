@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ccn8-caleb/kintsugi/portal/internal/github"
 )
 
 // Well-known local development defaults. They are only ever used when
@@ -78,6 +80,18 @@ type Config struct {
 	// ago than this are deleted (PIPELINE_RETENTION_DAYS, default 400: a year
 	// of trends, with a month to spare).
 	PipelineRetention time.Duration
+
+	// GitHub sync (decision 006, docs/design/github-repositories.md).
+	// GitHubSources is empty when GITHUB_SOURCES_FILE is unset: sync is off.
+	GitHubSources []github.Source
+	// GitHubSyncInterval: time between scheduled syncs (GITHUB_SYNC_INTERVAL,
+	// minutes, default 10; 0 turns the schedule off).
+	GitHubSyncInterval time.Duration
+	// GitHubRetention: closed pull requests, runs, deleted branches and sync
+	// results older than this are deleted (GITHUB_RETENTION_DAYS, default 365).
+	GitHubRetention time.Duration
+	// GitHubAPIURL is GitHub's REST API (GITHUB_API_URL).
+	GitHubAPIURL string
 
 	// MetricsDiskPaths are the mount points whose usage the host storage card
 	// shows (METRICS_DISK_PATHS, comma-separated, default "/").
@@ -167,6 +181,9 @@ func Load(logger *slog.Logger) (Config, error) {
 		return Config{}, fmt.Errorf("PIPELINE_RETENTION_DAYS must be a whole number of days (at least 1)")
 	}
 	cfg.PipelineRetention = time.Duration(days) * 24 * time.Hour
+	if err := loadGitHub(&cfg); err != nil {
+		return Config{}, err
+	}
 
 	for _, p := range strings.Split(envOrDefault("METRICS_DISK_PATHS", "/"), ",") {
 		if p = strings.TrimSpace(p); p == "" {
@@ -355,6 +372,31 @@ func loadSecretsStore(cfg *Config) error {
 		}
 	default:
 		return fmt.Errorf("SECRETS_BACKEND must be aws-ssm, openbao or empty, got %q", cfg.SecretsBackend)
+	}
+	return nil
+}
+
+func loadGitHub(cfg *Config) error {
+	days, err := strconv.Atoi(envOrDefault("GITHUB_RETENTION_DAYS", "365"))
+	if err != nil || days < 1 {
+		return fmt.Errorf("GITHUB_RETENTION_DAYS must be a whole number of days (at least 1)")
+	}
+	cfg.GitHubRetention = time.Duration(days) * 24 * time.Hour
+	mins, err := strconv.Atoi(envOrDefault("GITHUB_SYNC_INTERVAL", "10"))
+	if err != nil || mins < 0 {
+		return fmt.Errorf("GITHUB_SYNC_INTERVAL must be a whole number of minutes (0 turns the schedule off)")
+	}
+	cfg.GitHubSyncInterval = time.Duration(mins) * time.Minute
+	cfg.GitHubAPIURL = envOrDefault("GITHUB_API_URL", "https://api.github.com")
+	if u, err := url.Parse(cfg.GitHubAPIURL); err != nil || u.Host == "" || (u.Scheme != "https" && !(cfg.DevMode && u.Scheme == "http")) {
+		return fmt.Errorf("GITHUB_API_URL must be an absolute https URL")
+	}
+	if path := os.Getenv("GITHUB_SOURCES_FILE"); path != "" {
+		sources, err := github.LoadSources(path, os.Getenv)
+		if err != nil {
+			return err
+		}
+		cfg.GitHubSources = sources
 	}
 	return nil
 }

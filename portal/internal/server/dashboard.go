@@ -30,6 +30,7 @@ var cardCatalog = []cardDef{
 	{"compliance", "Policy compliance", "Share of checked resources that pass every policy rule."},
 	{"last_scan", "Last audit scan", "When the most recent audit scan ran, and its result."},
 	{"pipelines", "Pipeline runs (7d)", "Pipeline runs reported by bh in the last 7 days, how many failed, and the slowest step."},
+	{"pull_requests", "Open pull requests", "Open pull requests in the synced GitHub repositories, how many fail CI, and the repositories with work waiting to be released."},
 	{"audit_events", "Audit events (24h)", "Entries written to the audit log in the last 24 hours."},
 	{"sign_ins", "Sign-ins (24h)", "Successful sign-ins in the last 24 hours."},
 	{"users", "Users", "Active portal users, and pending invitations."},
@@ -346,6 +347,12 @@ func (c *cardSources) card(id string) Card {
 			return unavailable(err)
 		}
 		pipelinesCard(a, &card)
+	case "pull_requests":
+		repos, err := c.s.store.ListGitHubRepositories(c.ctx)
+		if err != nil {
+			return unavailable(err)
+		}
+		pullRequestsCard(repos, c.s.github != nil, &card)
 	case "last_scan":
 		counts, err := c.portalCounts()
 		if err != nil {

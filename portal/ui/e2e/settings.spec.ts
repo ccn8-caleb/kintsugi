@@ -8,7 +8,7 @@ test('settings: tabs, /admin redirect, environments editor, costs, integrations'
 
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/settings#users$/);
-  await expect(page.locator('.settings-tabs a:not([hidden])')).toHaveText(['Users & Access', 'Environments', 'Policies', 'Costs', 'Branding', 'Access tokens', 'Integrations']);
+  await expect(page.locator('.settings-tabs a:not([hidden])')).toHaveText(['Users & Access', 'Environments', 'Policies', 'Costs', 'GitHub', 'Branding', 'Access tokens', 'Integrations']);
   await expect(page.locator('#users-tbody tr').first()).toBeVisible();
   await expect(page.locator('.nav-item.active')).toHaveText('⚙ Settings');
 

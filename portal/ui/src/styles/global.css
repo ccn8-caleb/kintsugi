@@ -1885,6 +1885,52 @@ td.num {
   color: var(--text-primary);
 }
 
+/* Settings → GitHub: the interval slider and each token's share of its rate limit. */
+#github-interval {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.rate-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -0.25rem;
+}
+
+.rate-estimate {
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.rate-source {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.rate-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--bg-well);
+  overflow: hidden;
+}
+
+.rate-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ok);
+}
+
+.rate-bar.warn > span {
+  background: var(--warn);
+}
+
+.rate-bar.over > span {
+  background: var(--danger);
+}
+
 .integrations dd {
   margin: 0;
   line-height: 1.6;
@@ -2345,4 +2391,73 @@ td.num {
   background: var(--bg-panel);
   color: var(--text-primary);
   box-shadow: var(--shadow-tile);
+}
+
+/* ---------- Repositories (GitHub sync) ---------- */
+.repo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.repo-card .section-heading a {
+  color: inherit;
+}
+
+.repo-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0.2rem 0 0.4rem;
+}
+
+.repo-error {
+  overflow-wrap: anywhere;
+}
+
+/* A status pill that opens the runs behind it. */
+.pill-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pill-button:focus-visible .pill,
+.pill-button:hover .pill {
+  outline: 1px solid var(--gold);
+}
+
+.repo-pulls td {
+  vertical-align: top;
+}
+
+.repo-branches summary {
+  cursor: pointer;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.repo-branches ul,
+.repo-jobs {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+.repo-branches li,
+.repo-jobs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0;
+}
+
+.btn-small {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.74rem;
 }

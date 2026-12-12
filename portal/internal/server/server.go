@@ -9,11 +9,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/config"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/db"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/docker"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/github"
 )
 
 const sessionCookie = "kintsugi_session"
@@ -40,6 +42,13 @@ type Server struct {
 	sso []*ssoProvider
 	// secretsCache holds the Configs & Secrets inventory and the secret store client.
 	secretsCache secretsCache
+	// github syncs repositories from GitHub (nil when GITHUB_SOURCES_FILE is unset).
+	github *github.Syncer
+	// githubInterval is the scheduled sync interval in minutes (0 = off):
+	// GITHUB_SYNC_INTERVAL, or the admin's setting. githubWake tells the
+	// schedule it changed.
+	githubInterval atomic.Int64
+	githubWake     chan struct{}
 }
 
 // New builds the server. When OIDC is configured it runs provider discovery,
@@ -47,11 +56,12 @@ type Server struct {
 func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.Logger, ui fs.FS) (*Server, error) {
 	s := &Server{
 		cfg: cfg, store: store, logger: logger, ui: ui,
-		logins:    newLoginGuard(),
-		invites:   newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
-		genTokens: newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
-		started:   time.Now(),
-		host:      procHost{procDir: cfg.HostProcPath, diskPaths: cfg.MetricsDiskPaths},
+		logins:     newLoginGuard(),
+		invites:    newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		genTokens:  newFailureLimiter(10, 15*time.Minute, 15*time.Minute),
+		started:    time.Now(),
+		githubWake: make(chan struct{}, 1),
+		host:       procHost{procDir: cfg.HostProcPath, diskPaths: cfg.MetricsDiskPaths},
 	}
 	dockerClient := docker.NewClientFromEnv()
 	s.docker, s.sampler = dockerClient, dockerClient.NewSampler(statsInterval)
@@ -61,6 +71,15 @@ func New(ctx context.Context, cfg config.Config, store *db.Store, logger *slog.L
 		secretStore, s.secretsCache.storeErr = unavailableStore{name: cfg.SecretsBackend}, err
 	}
 	s.secretsCache.store = secretStore
+	s.githubInterval.Store(int64(cfg.GitHubSyncInterval / time.Minute))
+	if len(cfg.GitHubSources) > 0 {
+		gh, err := github.NewSyncer(cfg.GitHubSources, cfg.GitHubAPIURL, nil, store, logger, cfg.GitHubRetention)
+		if err != nil {
+			return nil, fmt.Errorf("GitHub sync: %w", err)
+		}
+		s.github = gh
+		logger.Info("GitHub sync enabled", "sources", len(cfg.GitHubSources), "interval", cfg.GitHubSyncInterval)
+	}
 	for _, pc := range cfg.OIDCProviders {
 		p, err := newSSOProvider(ctx, cfg.PublicURL, pc)
 		if err != nil {
@@ -135,6 +154,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 
 	go s.runMaintenance(ctx)
 	go s.sampler.Run(ctx)
+	go s.runGitHubSync(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -184,6 +204,11 @@ func (s *Server) runMaintenance(ctx context.Context) {
 				s.logger.Error("failed to prune pipeline records", "error", err)
 			} else if n > 0 {
 				s.logger.Info("pruned pipeline records", "records", n)
+			}
+			if n, err := s.store.PruneGitHub(ctx, s.cfg.GitHubRetention); err != nil {
+				s.logger.Error("failed to prune GitHub data", "error", err)
+			} else if n > 0 {
+				s.logger.Info("pruned GitHub data", "rows", n)
 			}
 			if err := s.store.DeleteExpiredOIDCLoginStates(ctx); err != nil {
 				s.logger.Error("failed to delete expired OIDC login states", "error", err)

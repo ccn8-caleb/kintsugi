@@ -1,6 +1,6 @@
 # Design: Repositories, pull requests and CI runs from GitHub
 
-**Status:** decided, being built · decision [006](../decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md) · **Owner:** portal · **Last updated:** 2026-12-11
+**Status:** decided, built (steps 2–5 of §10) · decision [006](../decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md) · **Owner:** portal · **Last updated:** 2026-12-12
 
 The portal syncs a copy of what's happening in a set of GitHub repositories: open pull requests and their checks, branches, what's waiting to be released, and the `bh` reports their CI saves. A *Repositories* page shows it, *Pipelines* gets real data from it, and Claude sessions read and refresh it through the API as they open pull requests. Why it works this way: decision 006.
 
@@ -89,8 +89,8 @@ All of these go into `portal/.env.example` in the build pull request. Entering t
 
 ### 4.1 When
 
-- **On a schedule:** every `GITHUB_SYNC_INTERVAL` minutes, every repository, starting a minute after the portal starts.
-- **On request:** `POST /api/v1/github/sync`, optionally with `{"repositories": ["owner/repo"]}`. It runs those repositories now and answers when done (up to 60 s, then `202` with "still running"), with what changed: pull requests added or updated, runs imported, errors. A repository no source covers is a `400` naming it.
+- **On a schedule:** every `GITHUB_SYNC_INTERVAL` minutes, every repository, starting a minute after the portal starts. An admin can change the interval under *Settings → GitHub* without a restart (§4.4); `GITHUB_SYNC_INTERVAL` is then only the default.
+- **On request:** `POST /api/v1/github/sync`, optionally with `{"repositories": ["owner/repo"]}`. It runs those repositories now and answers when done, with each repository's result (pull requests and runs read, requests made, errors). A first sync reads a year of pull requests and takes longer than the 60 s the call waits: it then answers `202` with "still running" and carries on. A repository no source covers is a `400` naming it.
 
 ### 4.2 Who may call it
 
@@ -106,9 +106,10 @@ For each repository, one at a time per repository (a second request for a reposi
 
 1. The repository: default branch, visibility, archived. An archived repository is kept but not synced further.
 2. Branches, then a compare of each branch's head against the default branch for ahead/behind, only when its head commit changed since the last sync.
-3. Open pull requests, and pull requests updated since the last sync (to catch merges and closes). For each changed one: reviews, and the Actions runs for its head commit with their jobs.
-4. `development` against `master` (where both exist): commits waiting to be released. The latest release and tag.
-5. Finished Actions runs since the last sync: import their `bh-report` artifacts (§6).
+3. `development` against `master` (where both exist): commits waiting to be released, compared again only when either head moved. The latest release and tag.
+4. The Actions runs on the default branch's, `development`'s and `master`'s heads, with their jobs (a run's jobs are read again only when the run changed).
+5. Open pull requests, and pull requests updated since the last sync (to catch merges and closes). Reviews, and the Actions runs and commit statuses on the head commit, only for pull requests still in play: open, or closed in the last 7 days. Older ones (a first sync goes back a year) are stored without them, to spare the rate limit.
+6. Finished runs read in steps 4 and 5 that haven't been looked at since they last changed: import their `bh-report` artifacts (§6).
 
 A failure in one step is recorded for that repository and the sync moves on: an error in one repository never stops the others.
 
@@ -116,7 +117,11 @@ A failure in one step is recorded for that repository and the sync moves on: an 
 
 A personal access token gets 5,000 requests an hour. A first full sync of 12 repositories with 3 open pull requests and 5 branches each is about 12 × (1 + 1 + 5 + 2 + 3 × 3 + 2 + 1) ≈ 250 requests. After that, most calls are **conditional** (`If-None-Match` with the stored ETag), and GitHub doesn't count a `304` against the limit. So the schedule costs little more than the requests whose answers changed.
 
-The portal reads `X-RateLimit-Remaining` from every response, stores the latest per source, and stops a sync early with *rate limit low* below 200, leaving room for on-request syncs.
+The portal reads `X-RateLimit-Remaining` from every response and stops a sync early with *rate limit low* below 200, leaving room for on-request syncs.
+
+ETags and answers are cached in memory, per source, not in the database: after a restart the first sync of each repository pays full price once. Measured on 10 public repositories: a first sync about 630 counted requests in 4 minutes, then about 90 requests a sync, all `304`s when nothing changed.
+
+*Settings → GitHub* (admins) sets the interval on a slider and shows, per source, the requests an hour it would use against the token's limit: the average of each repository's last 10 syncs, counting only what GitHub counts (first syncs left out once later ones exist). It warns past half the limit, since a GitHub account's tokens and tools share it, and refuses an interval that would leave fewer than 200 requests an hour. Changes are audited (`settings.github_sync_interval`).
 
 ## 5. Storage
 
@@ -127,13 +132,12 @@ Migration `019`:
 | `github_repositories` | full name, source, default branch, private, archived, latest release and tag, commits waiting to be released, last sync time and result | full name |
 | `github_branches` | name, head commit and its time, ahead/behind the default branch, protected, deleted (time) | repository, name |
 | `github_pull_requests` | number, title, author, head branch and commit, base, draft, state (open, closed, merged), times (created, updated, closed, merged), review state, CI state, link | repository, number |
-| `github_ci_runs` | Actions run: workflow name, event, head commit, branch, status, conclusion, times, link, and its jobs as JSON (name, conclusion, times) | repository, run id |
-| `github_sync_results` | each repository's sync: time, trigger (schedule or who requested it), duration, requests made, errors, rate limit left | id |
-| `github_etags` | the last ETag per request path, for conditional requests | source, path |
+| `github_ci_runs` | Actions run: workflow name, event, head commit, branch, status, conclusion, times, link, its jobs as JSON (name, conclusion, times), run number, whether its artifacts were looked at, and the Pipelines run imported from them | repository, run id |
+| `github_sync_results` | each repository's sync: time, trigger (schedule or who requested it), duration, requests made and how many were `304`s, whether it was the first, errors, rate limit and what was left | id |
 
 What isn't stored: file contents, diffs, pull request descriptions and comments, review text. Titles and branch names are stored up to 300 characters.
 
-`bh` reports from artifacts go into the existing `pipeline_records` table (§6), linked to `github_ci_runs` by repository and run id (`ci_pipeline`), and to pull requests by head commit (`ci_commit`).
+`bh` reports from artifacts go into the existing `pipeline_records` table (§6). bh records GitHub's run *number* as the pipeline, so the import stores the Pipelines run key on the `github_ci_runs` row it came from, and pull requests reach it through their head commit.
 
 ## 6. Real pipeline data: `bh` reports from CI artifacts
 
@@ -156,14 +160,16 @@ The name is Kintsugi's convention, documented in its README. bh stays generic: n
 
 ### 6.2 Import
 
-For each finished run found in §4.3 step 5, the portal lists its artifacts, downloads those whose name is `bh-report` or starts with `bh-report-`, and stores their records with the parser uploads use (`internal/pipeline`). Then `received_via = import`, the repository is the run's, and the existing key skips records already stored.
+For each finished run found in §4.3 step 6, newest first and at most 20 a sync, the portal lists its artifacts, downloads those whose name is `bh-report` or starts with `bh-report-`, and stores their records with the parser uploads use (`internal/pipeline`), in the same transaction as the rest of the sync. Then `received_via = import`, the repository is the run's, the audit log's actor is `github-sync`, and the existing key skips records already stored. A run is looked at again when it changes, so a re-run's new report arrives too. A report that fails a check is logged and skipped, and a run whose artifacts couldn't be listed is tried next time: neither fails the sync.
+
+Only runs on the release branches' heads and on pull requests in play are read (§4.3), so a run on a commit that stopped being a head between two syncs isn't imported.
 
 Limits, because a public repository's artifacts are untrusted:
 
 - **Only runs from the repository itself.** A run whose head repository is a fork is skipped: anyone can open a pull request on a public repository and make its workflow upload anything.
 - **An artifact over 1 MiB compressed is skipped** (GitHub gives the size before download), and decompression stops at 2 MiB. The zip must hold exactly one `.json` file.
 - **The usual report checks** (§2.1 of the delivery-data design): known schema, at most 5,000 records, strings at most 1 KiB.
-- Artifact downloads redirect to GitHub's storage. The client follows the redirect **without** the `Authorization` header (Go's HTTP client drops it when the host changes; a test pins that).
+- Artifact downloads redirect to GitHub's storage. The client follows the redirect **without** the `Authorization` header: it removes it on any redirect off the API host, and follows only https redirects (a test against a fake storage host pins that).
 
 Artifacts expire (the example keeps them 7 days), so a run older than that can't be imported. The schedule's 10 minutes is well inside that.
 
@@ -192,16 +198,17 @@ Others follow one pull request each, when the owner wants them.
   - its open pull requests: number, title, author, branch → base, draft, review state, and a CI pill (passing, failing, running) that opens the runs;
   - branches with no pull request, and how far behind the default branch they are;
   - *N commits waiting to be released* when `development` is ahead of `master`;
-  - when it was last synced, and the error if the last sync failed.
-- **A pull request's runs** list each workflow's jobs, and where a `bh-report` was imported, the `bh` steps from *Pipelines*.
+  - when it was last synced, and the error if the last sync failed;
+  - its source, latest release or tag, and the default branch's CI.
+- **A pull request's runs** (or a branch's) list each workflow's jobs, and where a `bh-report` was imported, link to the run's `bh` steps in *Pipelines* (`/pipelines?repository=…&run=…` opens it).
 - **Sync now** (operators) syncs the page's repositories.
-- **An Overview card:** open pull requests, failing, waiting to be released.
+- **An Overview card**, *Open pull requests*: open, failing CI, repositories with work to release, sync errors. Not on by default: add it with *Customize*.
 
 Everything from GitHub (titles, branch names, authors, workflow names) is rendered as text through the same `html` template tag the other pages use, never as HTML or Markdown.
 
 ### 7.3 The demo
 
-Not in the first build. The static demo could show the public repositories' real data, since decision 002 allows public data (§11).
+Not in the first build: the demo records the page's list reads and shows it empty (one repository's detail is left out, since only a card calls it). The static demo could show the public repositories' real data, since decision 002 allows public data (§11).
 
 ## 8. How Claude uses it
 
@@ -220,7 +227,7 @@ Not in the first build. The static demo could show the public repositories' real
 
 ## 10. Build order
 
-One pull request each, in this order:
+One pull request each, in this order. Steps 2 to 5 went into one pull request instead: the owner tried the sync on their repositories before it opened and asked for the page and the Pipelines import in the same pass (2026-12-12).
 
 1. **This design and decision 006** (docs).
 2. **Sync, storage and API:** sources file, GitHub client (ETags, rate limit, redirects), migration `019`, the sync with its schedule, `POST /api/v1/github/sync` and the read endpoints, audit entries, `.env.example`, README. Tests against recorded GitHub responses. Before it: check the public-repository behaviour (§2) against the real API.

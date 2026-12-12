@@ -171,6 +171,8 @@ func (r *recorder) variants(path string) ([]string, error) {
 		return urls, nil
 	case "/api/v1/secrets":
 		return []string{path, path + "?refresh=1"}, nil
+	case "/api/v1/github/pull-requests":
+		return []string{q(path, "state", "open", "limit", "500")}, nil
 	}
 	if strings.Contains(path, "{") {
 		return nil, fmt.Errorf("the recorder doesn't know where %s's IDs come from: add it to variants", path)
