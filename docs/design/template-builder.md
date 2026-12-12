@@ -1,6 +1,6 @@
 # Design: Template Builder
 
-**Status:** phases 1–2 implemented, the builder reworked into tabs (§3.1); phase 3 (repo write via the VSCode extension) next · **Owner:** portal · **Last updated:** 2026-12-12
+**Status:** phases 1–2 implemented, the builder reworked into tabs (§3.1) with the template's text in an editor (§4.4); phase 3 (repo write via the VSCode extension) next · **Owner:** portal · **Last updated:** 2026-12-12
 
 An in-portal builder for infrastructure templates. Authors assemble reusable **blocks** (fragments of Terraform, Kubernetes, CI/CD and configuration files) in a VSCode-like editor by drag and drop. Users fill in a form, preview the result, and have the files **written into their local repository** through the Kintsugi VSCode extension.
 
@@ -63,9 +63,9 @@ Examples of blocks:
 ### 2.2 Compose a template (operator)
 
 1. **New template**; add files (path pattern + format).
-2. Drag blocks from the **palette** onto a file. For fragment blocks, the portal works out the valid targets in that file. If there is more than one (two Deployments, say), it asks which one.
-3. In the **inspector**, bind each block parameter to a template parameter or a fixed value.
-4. The **center pane** shows each file as it will be generated, with block regions outlined; clicking a region selects that block instance.
+2. Write its text, or drag blocks from the **palette** onto it. A fragment block goes into every place in the file that it fits.
+3. For each block, bind its settings to the template's inputs or to fixed values.
+4. Edit the text freely: what each block added stays framed (§3.1).
 5. The **policy panel** runs the portal's audit rules (required tags and labels) against the generated output, so problems show up before anyone uses the template.
 6. Save as draft, then submit for review.
 
@@ -90,12 +90,18 @@ One page (`/templates/edit`) with four tabs. Switching tabs, saving, a review st
 
 | Tab | Holds |
 |---|---|
-| **Template** | Name, description, and each file with its blocks in order. A selected block's settings open under its row: bindings to the template's inputs, placement, its own text |
+| **Template** | Name, description, and the text of each file in an editor. What a block added has a frame around it, with its name and version (§4.4) |
 | **Inputs** | The parameters people fill in, and the example values the output is generated with. The tab shows how many there are |
-| **Output** | The generated files, problems and the policy check. The tab shows the number of problems. On screens over 1280px it also sits beside Template and Inputs, unless turned off |
-| **History** | Every version, and a diff between any two, or with the unsaved changes on screen: the definition (inputs, files, blocks and their settings, as text) or the generated files. It starts against the last released version, which is what a reviewer needs (§2.3) |
+| **Output** | The generated files, problems and the policy check. The tab shows the number of problems. On screens over 1280px it also sits beside Template and Inputs, when *Output beside* is on |
+| **History** | Every version, and a diff between any two, or with the unsaved changes on screen: the definition (the inputs, and the files' text with comment lines where each block starts and ends) or the generated files. It starts against the last released version, which is what a reviewer needs (§2.3) |
 
-**Tablets and phones:** below 1100px the block palette is a sheet opened by *Add block*, and blocks move with ↑ and ↓, so everything works without dragging. A block's own text is edited in a plain text area on touch screens, because Monaco doesn't support touch keyboards. The block editor is still view-only on phones.
+**Adding a block:** press *+* or drag it onto the text. A dialog asks for its settings, filled in with the template's inputs of the same name; *Ask for it* makes a setting an input of the template. The server then puts the text where the block's placement says, so a probe lands inside the container. A block of another format starts a new file.
+
+**Frames** stay however much the text in them changes, until someone presses *Remove frame* (the text stays) or ✕ (the text goes too). An edited block says so, and *Show original* compares it with what was added. A newer published version of the block is mentioned in its frame.
+
+**Undo and redo** (↶ ↷, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) cover everything on the page except the slug: text, frames, files, inputs and example values. Typing without a pause is one step. Undoing a change made on another tab opens that tab. Steps survive a save, and end when another version is opened or the page is left.
+
+**Tablets and phones:** below 1100px the block palette is a sheet opened by *Add block*, so nothing needs dragging. On touch screens and phones the text is in plain text areas, one per stretch between frames, because Monaco doesn't support touch keyboards. The block editor is still view-only on phones.
 
 History needs no API of its own: the versions come from `GET /api/v1/templates`, so viewers see the released ones. The first build was one long page with a separate inspector column, as sketched here:
 
@@ -127,8 +133,8 @@ History needs no API of its own: the versions come from `GET /api/v1/templates`,
 └───────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Drag and drop** uses the browser's native drag-and-drop. Every drag action also has a keyboard path: **Add to file…** in the block's menu.
-- **The center pane is read-only** and generated from the blocks. Text is edited in a block (authors), or through a per-instance **override** of the block's text inside this template. An override stops that instance from tracking new block versions, and the inspector shows that.
+- **Drag and drop** uses the browser's native drag-and-drop. Every drag action also has a keyboard path: **+** next to each block.
+- The sketch's read-only center pane, the inspector and per-block overrides are gone: the template's text is edited directly (2026-12-12).
 
 ### 3.2 Use template
 
@@ -207,6 +213,29 @@ On every preview, and required to pass before publishing:
 2. **Policy check:** the existing audit scanner (`internal/audit`) runs on the generated files in memory, using the same rules as repository scans. It needs a small refactor to read from an in-memory file system instead of disk. A template that generates untagged Terraform resources shows the same drift or violation a repository scan would.
 3. **Later:** schema validation of Kubernetes manifests (kubeconform-style, against bundled schemas) and `terraform validate`-style checks.
 
+### 4.4 Files as text
+
+A template's file is its text, with placeholders, plus a list of frames. A frame is a range of lines with the block it came from and the text the block added:
+
+```jsonc
+{
+  "path": "gitops/apps/{{% .app %}}/app.yaml",
+  "format": "k8s-yaml",
+  "text": "apiVersion: apps/v1\nkind: Deployment\n…",
+  "frames": [
+    { "block": "<template_blocks.id>", "slug": "k8s-deployment", "name": "Deployment (non-root)", "version": 1,
+      "start": 0, "end": 42,          // lines, 0-based, end not included
+      "original": "apiVersion: …" }   // what it added, to compare with
+  ]
+}
+```
+
+- **Generating a file** fills in the placeholders and checks that the result parses. Frames play no part, and don't pin blocks: deleting a block version leaves the templates that used it as they are.
+- **Adding a block** (`internal/templates/text.go`) uses the placement rules of §4.2, but only inserts or replaces the lines the block changes; every other line, its comments and spacing stay as written. The placeholders are swapped for plain words while the file is parsed. Settings are filled in once: fixed values become text, and inputs stay placeholders.
+- **Frames nest** (a probe inside a Deployment) and never overlap partly.
+- **JSON files** are edited as text only: a block can't be merged into one.
+- **Versions saved before this** hold a list of blocks (§5) and still generate exactly what they did. `?as=text` converts one to text when the builder opens it, and saving stores the text. Anything that can't be converted is listed above the editor.
+
 ---
 
 ## 5. Data model
@@ -262,7 +291,7 @@ CREATE TABLE template_generations (       -- built in migration 011
 
 **Retention:** the record is permanent; only `contents` expire. Rendering is deterministic, so **Generate again** re-renders the same template version with the stored parameters and reports whether the files are identical (by SHA-256).```
 
-**Why `composition` is JSONB rather than join tables:** a published version is immutable and always read and copied as a whole. One validated document keeps versioning atomic, and "edit → new draft" is a row copy. Its shape is checked by the server on every save:
+**Why `composition` is JSONB rather than join tables:** a published version is immutable and always read and copied as a whole. One validated document keeps versioning atomic, and "edit → new draft" is a row copy. Its shape is checked by the server on every save. Files are now text and frames (§4.4); versions saved before that look like this:
 
 ```jsonc
 {
@@ -347,6 +376,8 @@ POST   /api/v1/template-blocks/{id}/new-version         copy into a new draft
 
 (same set for /api/v1/templates)
 
+GET    /api/v1/templates[/{id}]?as=text                 files as text and frames, also in versions saved as a list of blocks (§4.4)
+POST   /api/v1/templates/add-block                      {file, block, bind} → the file with the block's text and frame, or 422 with the problem per setting (operator)
 POST   /api/v1/templates/preview                        {composition|templateId, parameters} → files, errors, policy findings
 POST   /api/v1/templates/{id}/generate                  {values} → generation record + vscode:// link (one-time token) + zip URL + policy
 GET    /api/v1/generations[?all=1]                      own generations (admins: everyone's with all=1)

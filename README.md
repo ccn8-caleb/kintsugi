@@ -35,7 +35,7 @@
 | | |
 | --- | --- |
 | **Version** | Alpha: early development. The badge above shows the latest release, and the [changelog](CHANGELOG.md) what each one changed. A [public demo](https://kintsugi-demo.concatn8.com) runs in the browser on synthetic data |
-| **Tests** | 208 Go tests (279 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 97 UI unit tests, 49 browser tests against the running portal and 36 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
+| **Tests** | 216 Go tests (309 with subtests) in 18 packages: **75% of statements** and 90% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 114 UI unit tests, 52 browser tests against the running portal and 37 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
 | **Requires** | Docker, Go and Node to run it locally (PostgreSQL comes up in Docker). A secret store and Grafana are optional ([what it needs](docs/platform-requirements.md)) |
 | **Your data** | In the portal's PostgreSQL. It reads metadata only: secret values are never read from the store, and nothing is written to GitHub or the clusters |
 
@@ -80,8 +80,9 @@ All from the [demo](https://kintsugi-demo.concatn8.com), on synthetic data.
 | --- | --- |
 | <img src="docs/readme/audits.webp" alt="Audits & Policy: the latest scans from the portal, the CLI and infra-nexus, and the tagging and label policy results with violations and drift" width="420"> | <img src="docs/readme/pipelines-dark.webp" alt="Pipelines in the dark theme: bh run reports from CI, each with its repository, ref, result, steps, time and slowest step" width="420"> |
 | <img src="docs/readme/secrets.webp" alt="Configs & Secrets: the secrets the repository declares, the store holds and containers use, with findings such as rotation due or not declared" width="420"> | <img src="docs/readme/templates.webp" alt="Templates: the template library with versions and review status, and the building blocks templates are made from" width="420"> |
-| <img src="docs/readme/containers.webp" alt="Platform Containers: the watched containers with their image, state, CPU and memory, and links to details and Grafana" width="420"> | <img src="docs/readme/phone-overview.webp" alt="The Overview on a phone in the dark theme, its summary cards two to a row" width="200"> |
-| <img src="docs/readme/hud-dark.webp" alt="HUD mode in the dark theme: the summary cards fill the screen under a bar that lists changes" width="420"> | <img src="docs/readme/card-details.webp" alt="The Container CPU card's pop-up over the Overview: the busiest container's resources, image, networks and labels" width="420"> |
+| <img src="docs/readme/template-builder.webp" alt="The template builder: a Deployment's text in an editor, framed with the block it came from, and a health probes block framed inside it" width="420"> | <img src="docs/readme/hud-dark.webp" alt="HUD mode in the dark theme: the summary cards fill the screen under a bar that lists changes" width="420"> |
+| <img src="docs/readme/containers.webp" alt="Platform Containers: the watched containers with their image, state, CPU and memory, and links to details and Grafana" width="420"> | <img src="docs/readme/card-details.webp" alt="The Container CPU card's pop-up over the Overview: the busiest container's resources, image, networks and labels" width="420"> |
+| <img src="docs/readme/phone-overview.webp" alt="The Overview on a phone in the dark theme, its summary cards two to a row" width="200"> | |
 
 ### Getting started
 
@@ -99,7 +100,7 @@ All from the [demo](https://kintsugi-demo.concatn8.com), on synthetic data.
 - **Pipelines:** runs reported by `bh run`, each run's steps, and each step's median and 90th-percentile time and failure rate over the last 30 runs.
 - **Repositories:** each GitHub repository's open pull requests, branches without one, CI runs and unreleased commits, the ones needing attention first.
 - **Configs & secrets:** what's declared, used and stored, cross-referenced, with what needs attention first.
-- **Templates:** a library of templates built from reviewed blocks, with a form and live preview to generate files. The builder keeps the template, its inputs, its output and its version history in tabs of one page, with a diff between any two versions, and works on a tablet or phone.
+- **Templates:** a library of templates built from reviewed blocks, with a form and live preview to generate files. The builder is a text editor where each block's text keeps a labelled frame however much it's edited, with inputs, output and version history in tabs of one page, undo and redo, and a diff between any two versions. It works on a tablet or phone.
 - **Settings:** users and roles, environments, policies, costs, GitHub sync interval, branding (name and sign-in message), access tokens for tools, and integrations.
 - **Security:** two-factor sign-in or SSO, every endpoint checked against the caller's role, every operator change in the audit log, and secrets never shown in the UI or logs.
 
@@ -124,12 +125,12 @@ Configuration, every setting (`portal/.env.example`), the Docker image and the A
 
 | Suite | What it covers | Run it |
 | --- | --- | --- |
-| **Go** (208 tests, 279 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
-| **UI unit** (97) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
-| **Browser** (49) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
-| **Demo** (36) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
+| **Go** (216 tests, 309 with subtests) | The API with every role, sign-in and SSO against a fake provider, the policy engine, the scanners, the secret stores against fakes, pipeline reports, the GitHub sync against a fake GitHub, the demo recorder. Integration tests use a real PostgreSQL | In `portal/`: `go test -race ./...` with `KINTSUGI_TEST_DATABASE_URL` set |
+| **UI unit** (114) | Rendering helpers, the demo's in-browser API, formatting | In `portal/ui/`: `npm test` |
+| **Browser** (52) | Every page against the running portal in Chromium, phones included | In `portal/ui/`: `npm run test:e2e` |
+| **Demo** (37) | Every page of the static demo in each role, with no request it can't answer | In `portal/ui/`: `npm run test:e2e-demo` after building the demo |
 
-Go coverage is **75% of statements** and 89% of functions, measured across all the Go packages (`go test -coverpkg=./... ./...`) on 2026-12-12. Go doesn't measure lines or branches. The UI's coverage isn't measured yet. CI runs every suite on each pull request ([`ci.yml`](.github/workflows/ci.yml)), and `gofmt`, `go vet` and `astro check` too.
+Go coverage is **75% of statements** and 90% of functions, measured across all the Go packages (`go test -coverpkg=./... ./...`) on 2026-12-12. Go doesn't measure lines or branches. The UI's coverage isn't measured yet. CI runs every suite on each pull request ([`ci.yml`](.github/workflows/ci.yml)), and `gofmt`, `go vet` and `astro check` too.
 
 ### Repository layout
 

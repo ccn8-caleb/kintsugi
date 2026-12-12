@@ -65,6 +65,7 @@ POST /api/v1/templates                                     operator             
 PUT /api/v1/templates/{id}                                 operator               keep
 POST /api/v1/templates/{id}/new-version                    operator               keep
 POST /api/v1/templates/preview                             viewer                 computed
+POST /api/v1/templates/add-block                           operator               computed
 POST /api/v1/templates/{id}/generate                       viewer                 absent
 GET /api/v1/generations                                    viewer                 absent
 GET /api/v1/generations/{id}                               viewer                 absent

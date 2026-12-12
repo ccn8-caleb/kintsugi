@@ -85,6 +85,19 @@ test('the template builder: a version waiting for review shows what it changes',
   await w.check();
 });
 
+test('the template builder: the text with its frames, and adding blocks to a new template', async ({ page }) => {
+  await viewAs(page, 'admin');
+  const heads = page.locator('.frame-head');
+  for (const name of ['Service (ClusterIP)', 'Deployment (non-root)']) {
+    await page.goto('/templates/edit');
+    await page.locator('.palette-item', { hasText: name }).locator('button[data-add-block]').click();
+    if (name.startsWith('Deployment')) await page.locator('[data-set="image"]', { hasText: 'Ask for it' }).click();
+    await page.click('#block-add-btn');
+    await expect(heads).toHaveCount(1);
+    await expect(page.locator('#template-text')).toContainText('metadata:');
+  }
+});
+
 test('every summary card opens its details from the recordings', async ({ page }) => {
   const w = watch(page);
   await viewAs(page, 'admin');

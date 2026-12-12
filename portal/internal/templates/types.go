@@ -67,9 +67,31 @@ type Composition struct {
 // FileSpec is one generated file.
 type FileSpec struct {
 	// Path may contain parameters, e.g. "gitops/apps/{{% .app %}}/deployment.yaml".
-	Path   string     `json:"path"`
-	Format Format     `json:"format"`
-	Blocks []Instance `json:"blocks"`
+	Path   string `json:"path"`
+	Format Format `json:"format"`
+	// Text is the file as the template editor shows it, with placeholders for
+	// the template's parameters. Frames mark the lines that came from a block.
+	Text   *string `json:"text,omitempty"`
+	Frames []Frame `json:"frames,omitempty"`
+	// Blocks is how files were stored before they were text: an ordered list
+	// of blocks, merged on every render. Only used when Text is nil; ToText
+	// converts it.
+	Blocks []Instance `json:"blocks,omitempty"`
+}
+
+// Frame marks the lines of a file that were added from a block. It stays
+// however much they are edited, until someone removes it. Frames nest (a probe
+// inside a Deployment) but never overlap partly.
+type Frame struct {
+	Block   string `json:"block"` // Block.ID the text was copied from; it may be gone since
+	Slug    string `json:"slug"`
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	// Start and End are 0-based line numbers; End is the line after the last.
+	Start int `json:"start"`
+	End   int `json:"end"`
+	// Original is the text as it was added, to show what was edited since.
+	Original string `json:"original"`
 }
 
 // Instance is a block used in a file.

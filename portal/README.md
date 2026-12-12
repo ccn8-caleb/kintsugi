@@ -89,7 +89,7 @@ Without `KINTSUGI_TEST_DATABASE_URL`, the database-backed tests are skipped. The
 | `internal/docker` | Reads containers labelled `kintsugi.watch=true` from the Docker socket |
 | `ui/src/pages` | One Astro page per route; `layouts/ControlTowerLayout.astro` is the shared frame |
 | `ui/src/scripts` | Per-page behaviour (`<page>.ts`) |
-| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode`; template builder: `catalog` (API client), `editor` (Monaco), `params` (forms and schema editor), `preview`; public demo: `demo` (installs it in the page), `demo-api` (answers the API from the recordings) |
+| `ui/src/lib` | Shared front-end code: `api` (data), `shell` (page frame), `drawer`, `modal`, `html` (escaping), `status`, `sso`, `theme`, `vscode`; template builder: `catalog` (API client), `editor` (Monaco), `frames` and `frame-editor` (a file's text and the frames of its blocks), `undo`, `params` (forms and schema editor), `preview`; public demo: `demo` (installs it in the page), `demo-api` (answers the API from the recordings) |
 | `ui/e2e` | Playwright browser tests |
 | `internal/templates` | Template engine (render + merge) and the starter blocks (`starter/`) |
 

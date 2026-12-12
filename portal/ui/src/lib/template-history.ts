@@ -1,22 +1,26 @@
 // Version history of a template: which versions to compare, and a template as
 // text, so two versions can be shown as a diff. No DOM (unit-tested).
-import type { Block, PreviewResult, Template } from './catalog';
+import type { FileSpec, PreviewResult, Template } from './catalog';
+import { splitLines } from './frames';
 import { paramsInOrder } from './schema';
 
 export type Definition = Pick<Template, 'name' | 'description' | 'parametersSchema' | 'composition' | 'exampleValues'>;
 
-/** Looks up a block version; undefined when it can't be read. */
-export type BlockNames = (id: string) => Pick<Block, 'name' | 'version'> | undefined;
+/** A file's text, with a comment line where each block starts and ends. */
+function describeFile(f: FileSpec): string[] {
+  const lines = splitLines(f.text ?? '');
+  const frames = f.frames ?? [];
+  const out: string[] = [];
+  for (let n = 0; n <= lines.length; n++) {
+    out.push(...frames.filter((b) => b.end === n).reverse().map((b) => `# kintsugi:end ${b.slug}`));
+    out.push(...frames.filter((b) => b.start === n).map((b) => `# kintsugi:block ${b.slug} v${b.version}`));
+    if (n < lines.length) out.push(lines[n]);
+  }
+  return out;
+}
 
-const indent = (text: string, by: string) =>
-  text
-    .replace(/\n$/, '')
-    .split('\n')
-    .map((l) => by + l)
-    .join('\n');
-
-/** The template as text: what it's called, what it asks for, and which blocks make up each file. */
-export function describeTemplate(t: Definition, block: BlockNames): string {
+/** The template as text: what it's called, what it asks for, and its files. */
+export function describeTemplate(t: Definition): string {
   const out = [`name: ${t.name}`, `description: ${t.description || '—'}`, '', 'inputs:'];
   const required = new Set(t.parametersSchema.required ?? []);
   const params = paramsInOrder(t.parametersSchema);
@@ -37,15 +41,7 @@ export function describeTemplate(t: Definition, block: BlockNames): string {
   if (t.composition.files.length === 0) out.push('  none');
   for (const f of t.composition.files) {
     out.push(`  ${f.path} (${f.format}):`);
-    for (const inst of f.blocks) {
-      const b = block(inst.block);
-      out.push(`    - ${b ? `${b.name} v${b.version}` : `block ${inst.block}`}`);
-      for (const [k, v] of Object.entries(inst.bind ?? {}).sort(([a], [b]) => a.localeCompare(b))) out.push(`        ${k} = ${v}`);
-      const select = Object.entries(inst.select ?? {});
-      if (select.length) out.push(`        only in: ${select.map(([k, v]) => `${k}=${v}`).join(', ')}`);
-      if (inst.address) out.push(`        only at: ${inst.address}`);
-      if (inst.override !== undefined) out.push('        own text:', indent(inst.override, '          '));
-    }
+    out.push(...describeFile(f).map((l) => (l ? `    ${l}` : '')));
   }
   return `${out.join('\n')}\n`;
 }

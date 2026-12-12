@@ -31,7 +31,9 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
       </div>
       <div class="ws-save">
         <span id="save-status" class="muted meta" role="status"></span>
-        <button type="button" class="btn-ceramic btn-subtle" id="dock-btn" aria-pressed="true" title="Keep the output beside the Template and Inputs tabs">Output beside</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="undo-btn" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" title="Undo (Ctrl+Z, or ⌘Z on a Mac)" disabled>↶</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="redo-btn" aria-label="Redo" aria-keyshortcuts="Control+Shift+Z Control+Y Meta+Shift+Z" title="Redo (Ctrl+Shift+Z, or ⇧⌘Z on a Mac)" disabled>↷</button>
+        <button type="button" class="btn-ceramic btn-subtle" id="dock-btn" aria-pressed="false" title="Keep the output beside the Template and Inputs tabs">Output beside</button>
         <button type="button" class="btn-ceramic" id="save-btn" aria-keyshortcuts="Control+S Meta+S" title="Save draft (Ctrl+S, or ⌘S on a Mac)">Save draft</button>
       </div>
     </div>
@@ -39,7 +41,7 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
 
     <div class="ws-body" id="ws-body" data-tab="template">
       <fieldset class="plain-fieldset ws-edit" id="tpl-fields" disabled>
-        <!-- Template: what it's called, and the blocks that make up each file -->
+        <!-- Template: what it's called, and the text of each file -->
         <div class="ws-panel" id="panel-template" role="tabpanel" aria-labelledby="tab-template">
           <div class="details-row">
             <label class="field"><span class="muted">Name *</span><input id="f-name" maxlength="120" /></label>
@@ -48,35 +50,32 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
           </div>
 
           <div class="composer">
-            <!-- Beside the files on a wide screen; opened by "Add block" on a narrow one. -->
+            <!-- Beside the text on a wide screen; opened by "Add block" on a narrow one. -->
             <dialog class="composer-palette" id="palette-dialog" aria-labelledby="palette-title">
               <div class="section-heading">
                 <h4 class="pane-title" id="palette-title">Blocks</h4>
                 <button type="button" class="btn-ceramic btn-subtle" id="palette-close" aria-label="Close">✕</button>
               </div>
-              <p class="muted meta" id="palette-target" hidden></p>
               <input type="search" id="palette-search" placeholder="Search blocks…" aria-label="Search blocks" />
               <div id="palette" class="palette-list"></div>
             </dialog>
 
             <div class="composer-files">
-              <div class="section-heading">
-                <h4 class="pane-title">Files</h4>
-                <button type="button" class="btn-ceramic btn-subtle" id="add-file-btn">+ Empty file</button>
+              <div class="file-bar">
+                <div id="template-files" class="btn-row file-tabs" role="group" aria-label="Files"></div>
+                <button type="button" class="btn-ceramic" id="add-block-btn">+ Add block</button>
               </div>
-              <div id="files"></div>
-              <button type="button" class="drop-zone" id="new-file-drop" data-drop="new">
-                <span class="for-drag">Drop a block here to start a new file, or press to choose one</span>
-                <span class="for-tap">+ Start a new file with a block</span>
-              </button>
-              <div id="settings-home" hidden>
-                <!-- The selected block's settings: moved under its row in the file. -->
-                <div id="block-settings">
-                  <div id="inspector"></div>
-                  <div id="override-pane" hidden>
-                    <div id="override-editor" class="code-pane short" aria-label="Override text"></div>
-                  </div>
+              <p id="no-files" class="muted" hidden>No files. <button type="button" class="btn-ceramic btn-subtle" id="first-file-btn">+ File</button></p>
+              <div id="file-view">
+                <div class="file-head">
+                  <input class="mono" id="f-path" aria-label="File path" spellcheck="false" autocapitalize="none" />
+                  <select id="f-format" aria-label="File format"></select>
+                  <button type="button" class="btn-ceramic btn-subtle" id="remove-file-btn">Remove file</button>
                 </div>
+                <div id="file-note" class="notice-info" role="status" hidden></div>
+                <p class="muted meta" id="empty-hint" hidden>Type here, or add a block. What a block adds gets a frame, and keeps it however you change the text, until you remove the frame.</p>
+                <div id="template-text" class="frame-editor" data-drop></div>
+                <ul id="file-problems" class="problem-list" hidden></ul>
               </div>
             </div>
           </div>
@@ -86,7 +85,7 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
         <div class="ws-panel" id="panel-inputs" role="tabpanel" aria-labelledby="tab-inputs" hidden>
           <fieldset class="fieldset">
             <legend>Parameters</legend>
-            <p class="muted meta intro">What people fill in to use the template. Refer to one in a file's path or a block's settings as <code>{'{{% .name %}}'}</code>.</p>
+            <p class="muted meta intro">What people fill in to use the template. Refer to one in a file's text or path, or in a block's settings, as <code>{'{{% .name %}}'}</code>.</p>
             <div id="schema-editor"></div>
           </fieldset>
           <fieldset class="fieldset">
@@ -124,7 +123,7 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
             <label class="field"><span class="muted">Compare</span><select id="diff-from"></select></label>
             <label class="field"><span class="muted">with</span><select id="diff-to"></select></label>
             <label class="field"><span class="muted">Show</span>
-              <select id="diff-what"><option value="definition">Inputs, files and blocks</option><option value="output">Generated files</option></select>
+              <select id="diff-what"><option value="definition">Inputs and files</option><option value="output">Generated files</option></select>
             </label>
           </div>
           <p class="muted meta" id="diff-status" role="status"></p>
@@ -133,6 +132,31 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
       </div>
     </div>
   </section>
+
+  <!-- A block's settings, before its text is added. -->
+  <dialog id="block-dialog" class="ceramic-dialog" aria-labelledby="block-title">
+    <form id="block-form" class="card modal-card" data-no-submit novalidate>
+      <div class="section-heading"><span id="block-title"></span></div>
+      <p class="muted intro" id="block-about"></p>
+      <div id="block-fields" class="modal-fields"></div>
+      <p class="form-error" id="block-error" role="alert" hidden></p>
+      <div class="btn-row modal-actions">
+        <button type="button" class="btn-ceramic btn-subtle" id="block-cancel-btn">Cancel</button>
+        <button type="submit" class="btn-ceramic" id="block-add-btn">Add block</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="original-dialog" class="ceramic-dialog" aria-labelledby="original-title">
+    <div class="card modal-card wide">
+      <div class="section-heading">
+        <span id="original-title"></span>
+        <button type="button" class="btn-ceramic btn-subtle" id="original-close" aria-label="Close">✕</button>
+      </div>
+      <p class="muted intro">What changed since the block was added.</p>
+      <div id="original-diff" class="code-pane" aria-label="What changed"></div>
+    </div>
+  </dialog>
 
   <script src="../../scripts/composer.ts"></script>
 </ControlTowerLayout>

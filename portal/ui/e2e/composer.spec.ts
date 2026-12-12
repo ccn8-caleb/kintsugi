@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn, watchForErrors } from './helpers';
 
-// Tall enough that palette and drop targets are on screen together: Playwright
+// Tall enough that the palette and the text are on screen together: Playwright
 // scrolls to the drop target after pressing on the source, and a page that
 // scrolls under the cursor would start the drag from a different block.
 test.use({ viewport: { width: 1600, height: 2000 } });
@@ -45,46 +45,72 @@ test('compose a template by drag and drop, then publish and use it', async ({ pa
   await page.getByRole('tab', { name: 'Template' }).click();
   await expect(page.locator('#f-name')).toHaveValue('Composed web app');
 
-  // Drag the Deployment block onto "new file".
-  await page.locator('.palette-item', { hasText: 'Deployment (non-root)' }).dragTo(page.locator('#new-file-drop'));
-  await expect(page.locator('.file-card')).toHaveCount(1);
-  await expect(page.locator('[data-file-path="0"]')).toHaveValue('{{% .app %}}/k8s-deployment.yaml');
-  await expect(page.locator('.instance.selected')).toContainText('Deployment (non-root)');
+  // Drag the Deployment block onto the text: it asks for its settings, then its
+  // text is there, with placeholders, in a frame.
+  const text = page.locator('#template-text');
+  const frames = text.locator('.frame-head');
+  await page.locator('.palette-item', { hasText: 'Deployment (non-root)' }).dragTo(text);
+  await expect(page.locator('#setting-name')).toHaveValue('{{% .app %}}');
+  await expect(page.locator('#setting-image')).toHaveValue('{{% .image %}}');
+  await page.screenshot({ path: 'test-results/screens/composer-add-block.png' });
+  await page.click('#block-add-btn');
+  await expect(frames).toHaveCount(1);
+  await expect(text).toContainText('kind: Deployment');
+  await expect(text).toContainText('image: {{% yamlString .image %}}');
 
-  await expect(page.locator('#count-output')).toHaveClass(/bad/); // and the Output tab counts it
-  // The required "name" binding is missing until set: the block is marked.
-  await expect(page.locator('.instance.has-problem')).toHaveCount(1);
-  await page.locator('#inspector [data-bind="name"]').focus();
-  await page.locator('#inspector [data-insert-param="app"]').click();
-  await expect(page.locator('#inspector [data-bind="name"]')).toHaveValue('{{% .app %}}');
-  await page.locator('#inspector [data-bind="image"]').focus();
-  await page.locator('#inspector [data-insert-param="image"]').click();
-  await expect(page.locator('.instance.has-problem'), await page.locator('#problems').innerText()).toHaveCount(0, { timeout: 8000 });
-
-  // Drag the probes block into the existing file; add the Service with the "+" button.
-  await page.locator('.palette-item', { hasText: 'liveness' }).dragTo(page.locator('.file-card').first());
+  // Probes go inside the Deployment; the Service after it, with the "+" button.
+  await page.locator('.palette-item', { hasText: 'liveness' }).dragTo(text);
+  await page.click('#block-add-btn');
+  await expect(frames).toHaveCount(2);
   await page.locator('.palette-item', { hasText: 'Service (ClusterIP)' }).locator('button[data-add-block]').click();
-  await expect(page.locator('.file-card .instance')).toHaveCount(3);
-  await page.locator('#inspector [data-bind="name"]').fill('{{% .app %}}');
+  await page.click('#block-add-btn');
+  await expect(frames).toHaveCount(3);
+
+  // A block keeps its frame however much it's edited.
+  await expect(text.getByText('edited')).toHaveCount(0);
+  await text.locator('.view-line', { hasText: 'kind: Deployment' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' # ours');
+  await expect(text.getByRole('group', { name: 'Block: Deployment (non-root)' })).toContainText('edited');
+  await expect(text.getByText('edited')).toHaveCount(1);
+  await text.getByRole('button', { name: 'Show original' }).click();
+  await expect(page.locator('#original-diff .line-insert').first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/screens/composer-original.png' });
+  await page.click('#original-close');
 
   // Typing in the path keeps focus while the preview refreshes.
-  const pathInput = page.locator('[data-file-path="0"]');
+  const pathInput = page.locator('#f-path');
   await pathInput.fill('');
   await pathInput.pressSequentially('gitops/apps/{{% .app %}}/app.yaml', { delay: 15 });
   await expect(pathInput).toBeFocused();
   await expect(pathInput).toHaveValue('gitops/apps/{{% .app %}}/app.yaml');
 
   // Live preview with the example values.
+  await page.click('#dock-btn');
   await expect(page.locator('#file-path')).toHaveText('gitops/apps/demo/app.yaml');
   await expect(page.locator('#preview-editor')).toContainText('kind: Deployment');
   await expect.poll(() => previewed('gitops/apps/demo/app.yaml')).toContain('livenessProbe');
   expect(previewed('gitops/apps/demo/app.yaml')).toContain('kind: Service');
+  expect(previewed('gitops/apps/demo/app.yaml')).toContain('kind: Deployment # ours');
   await expect(page.locator('#problems')).toBeHidden();
   await page.screenshot({ path: 'test-results/screens/composer.png', fullPage: true });
+  // Beside the output there's less room: a block's actions go in a menu.
+  await text.getByRole('button', { name: 'Actions for HTTP' }).click();
+  await expect(text.getByRole('button', { name: 'Delete block' })).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/screens/composer-menu.png', fullPage: true });
+  await page.click('#dock-btn');
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+  await page.screenshot({ path: 'test-results/screens/composer-dark.png', fullPage: true });
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
 
-  // Reordering: move the Service above the probes.
-  await page.locator('.file-card .instance').nth(2).locator('button[aria-label="Move up"]').click();
-  await expect(page.locator('.file-card .instance').nth(1)).toContainText('Service');
+  // Text that doesn't parse is marked where it is, and counted on the Output tab.
+  await text.locator('.view-line', { hasText: 'kind: Service' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(': [');
+  await expect(page.locator('#file-problems')).toContainText('line');
+  await expect(page.locator('#count-output')).toHaveClass(/bad/);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#file-problems')).toBeHidden();
 
   await page.click('#save-btn');
   await expect(page).toHaveURL(/\/templates\/edit\?id=/);
@@ -101,14 +127,115 @@ test('compose a template by drag and drop, then publish and use it', async ({ pa
   noErrors();
 });
 
-test('blocks of the wrong format are refused', async ({ page }) => {
+/** A template made through the API as text, open in the builder. */
+async function openText(page: Page, files: { path: string; format: string; text: string }[]): Promise<string> {
+  const data = {
+    slug: `text-${Math.random().toString(36).slice(2, 8)}`,
+    name: 'Text test',
+    description: '',
+    parametersSchema: { properties: { app: { type: 'string' } }, required: ['app'] },
+    composition: { files: files.map((f) => ({ ...f, frames: [] })) },
+    exampleValues: { app: 'demo' },
+  };
+  const created = await page.request.post('/api/v1/templates', { data });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { id } = await created.json();
+  await page.goto(`/templates/edit?id=${id}`);
+  await expect(page.locator('#tpl-fields[data-ready]')).toBeAttached();
+  return id;
+}
+
+const addBlock = async (page: Page, name: string) => {
+  await page.locator('.palette-item', { hasText: name }).locator('button[data-add-block]').click();
+};
+
+test('a block of another format gets a file of its own', async ({ page }) => {
+  await signIn(page);
+  await openText(page, [{ path: '{{% .app %}}.yaml', format: 'k8s-yaml', text: 'kind: ConfigMap\n' }]);
+  await addBlock(page, 'S3 bucket');
+  await expect(page.locator('#block-about')).toContainText('new file');
+  for (const input of await page.locator('#block-fields input[required]').all()) if (!(await input.inputValue())) await input.fill('logs');
+  await page.click('#block-add-btn');
+  await expect(page.locator('#template-files [data-file-tab]')).toHaveCount(2);
+  await expect(page.locator('#f-format')).toHaveValue('hcl');
+  await expect(page.locator('#f-path')).toHaveValue(/\.tf$/);
+  await page.locator('[data-file-tab="0"]').click();
+  await expect(page.locator('#template-text')).toContainText('kind: ConfigMap');
+  await expect(page.locator('.frame-head')).toHaveCount(0);
+});
+
+test('adding a block: what it needs is said next to the setting, or becomes an input', async ({ page }) => {
+  const noErrors = watchForErrors(page, [/422/]);
   await signIn(page);
   await page.goto('/templates/edit');
   await expect(page.locator('#tpl-fields[data-ready]')).toBeAttached();
-  await page.locator('.palette-item', { hasText: 'Deployment (non-root)' }).dragTo(page.locator('#new-file-drop'));
-  await page.locator('.palette-item', { hasText: 'S3 bucket' }).dragTo(page.locator('.file-card').first());
-  await expect(page.locator('#editor-errors')).toContainText("can't go into a k8s-yaml file");
-  await expect(page.locator('.file-card .instance')).toHaveCount(1);
+  await addBlock(page, 'Deployment (non-root)');
+  await expect(page.locator('#setting-image')).toBeFocused();
+  await page.click('#block-add-btn');
+  await expect(page.locator('#setting-image-error')).toBeVisible();
+  await expect(page.locator('#setting-image')).toBeFocused();
+  await page.locator('[data-set="image"]', { hasText: 'Ask for it' }).click();
+  await page.click('#block-add-btn');
+  await expect(page.locator('#block-dialog')).toBeHidden();
+  await expect(page.locator('#file-note')).toContainText('now asks for image');
+  await expect(page.locator('#count-inputs')).toHaveText('2');
+  await expect(page.locator('.frame-head')).toHaveCount(1);
+  // One step: the input goes with the block.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.frame-head')).toHaveCount(0);
+  await expect(page.locator('#count-inputs')).toHaveText('1');
+  noErrors();
+});
+
+test('frames: own text around blocks, removing a frame keeps the text, deleting a block takes it', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  const id = await openText(page, [{ path: '{{% .app %}}.yaml', format: 'k8s-yaml', text: '' }]);
+  const saved = async () => {
+    await page.keyboard.press('Control+s');
+    await expect(page.locator('#save-status')).toContainText('Saved');
+    return (await (await page.request.get(`/api/v1/templates/${id}`)).json()).composition.files[0] as { text: string; frames: { start: number; end: number; original: string }[] };
+  };
+  const heads = page.locator('.frame-head');
+  await addBlock(page, 'Service (ClusterIP)');
+  await page.click('#block-add-btn');
+  await expect(heads).toHaveCount(1);
+
+  // Above the block, outside its frame; and below it, on the last line.
+  await heads.getByRole('button', { name: 'Line above' }).click();
+  await page.keyboard.type('# Ask in #platform first.');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('# The end');
+  let file = await saved();
+  const lines = file.text.trimEnd().split('\n');
+  expect(lines[0]).toBe('# Ask in #platform first.');
+  expect(lines.at(-1)).toBe('# The end');
+  expect(file.frames).toHaveLength(1);
+  expect([file.frames[0].start, file.frames[0].end]).toEqual([1, lines.length - 1]);
+  await expect(heads).not.toContainText('edited');
+
+  // Lines added inside belong to the block.
+  await page.locator('.view-line', { hasText: 'kind: Service' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('# changed here');
+  await expect(heads).toContainText('edited');
+  const end = file.frames[0].end;
+  file = await saved();
+  expect(file.frames[0].end).toBe(end + 1);
+  await page.reload();
+  await expect(heads).toContainText('edited');
+
+  await heads.getByRole('button', { name: 'Remove frame' }).click();
+  await expect(heads).toHaveCount(0);
+  await expect(page.locator('#template-text')).toContainText('# changed here');
+  await page.keyboard.press('Control+z');
+  await expect(heads).toHaveCount(1);
+  await heads.getByRole('button', { name: '✕' }).click();
+  await expect(heads).toHaveCount(0);
+  file = await saved();
+  expect(file.text.trimEnd()).toBe('# Ask in #platform first.\n# The end');
+  noErrors();
 });
 
 /** A published template with a draft of its next version, made through the API. */
@@ -190,14 +317,15 @@ test('tabs work from the keyboard, and a reload keeps the tab', async ({ page })
   await expect(page.locator('#history-empty')).toContainText('once the template is saved');
 });
 
-test('the output sits beside the template on a wide screen, unless turned off', async ({ page }) => {
+test('the output sits beside the template on a wide screen, when turned on', async ({ page }) => {
   await signIn(page);
   await page.goto('/templates/edit');
+  await expect(page.locator('#panel-output')).toBeHidden();
+  await page.click('#dock-btn');
+  await expect(page.locator('#panel-output')).toBeVisible();
+  await page.reload();
   await expect(page.locator('#panel-output')).toBeVisible();
   await page.click('#dock-btn');
-  await expect(page.locator('#panel-output')).toBeHidden();
-  await page.reload();
-  await expect(page.locator('#panel-output')).toBeHidden();
   await page.getByRole('tab', { name: 'Output' }).click();
   await expect(page.locator('#panel-output')).toBeVisible();
 });
@@ -235,4 +363,68 @@ test('saving: Ctrl+S, what is typed meanwhile stays unsaved, and a refusal is br
   await expect(page.locator('#editor-errors')).toBeInViewport();
   const [bar, error] = [await page.locator('.ws-bar').boundingBox(), await page.locator('#editor-errors').boundingBox()];
   expect(error!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1);
+});
+
+test('undo and redo: text, files and inputs, back to what was saved', async ({ page }) => {
+  const noErrors = watchForErrors(page);
+  await signIn(page);
+  const { v2 } = await twoVersions(page);
+  await page.goto(`/templates/edit?id=${v2}`);
+  await expect(page.locator('#tpl-fields[data-ready]')).toBeAttached();
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const redo = page.getByRole('button', { name: 'Redo' });
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeDisabled();
+
+  // A removed file comes back with its text and frames.
+  await page.click('#remove-file-btn');
+  await expect(page.locator('#no-files')).toBeVisible();
+  await undo.click();
+  await expect(page.locator('.frame-head')).toHaveCount(1);
+  await expect(page.locator('#template-text')).toContainText('kind: Service');
+  await expect(page.locator('#save-status')).toContainText('Last saved'); // nothing left to save
+
+  // Typing is undone as a whole, and the cursor stays in the field.
+  const path = page.locator('#f-path');
+  await path.fill('');
+  await path.pressSequentially('typed.yaml');
+  await page.keyboard.press('Control+z');
+  await expect(path).toHaveValue('{{% .app %}}.yaml');
+  await expect(path).toBeFocused();
+  await page.keyboard.press('Control+Shift+z');
+  await expect(path).toHaveValue('typed.yaml');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+y');
+  await expect(path).toHaveValue('typed.yaml');
+  await expect(page.locator('#template-files [aria-pressed="true"]')).toHaveText('typed.yaml');
+
+  // Undoing a change made on another tab shows it.
+  await page.getByRole('tab', { name: 'Inputs' }).click();
+  await page.getByTitle('Remove parameter').click();
+  await expect(page.locator('#count-inputs')).toBeHidden();
+  await page.getByRole('tab', { name: 'Template' }).click();
+  await undo.click();
+  await expect(page.locator('#panel-inputs')).toBeVisible();
+  await expect(page.locator('#count-inputs')).toHaveText('1');
+  await expect(page.locator('#param-app')).toHaveValue('second-example');
+
+  // Saving keeps the steps: undoing past a save is a change again.
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('#save-status')).toContainText('Saved');
+  await undo.click();
+  await expect(path).toHaveValue('{{% .app %}}.yaml');
+  await expect(page.locator('#save-status')).toHaveText('Unsaved changes');
+  await redo.click();
+  await expect(page.locator('#save-status')).toContainText('Saved');
+
+  // The text shares the same steps, and the cursor stays in it.
+  await page.locator('.view-line', { hasText: 'kind: Service' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('X');
+  await expect(page.locator('#template-text')).toContainText('kind: ServiceX');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#template-text')).not.toContainText('kind: ServiceX');
+  await page.keyboard.type('Y');
+  await expect(page.locator('#template-text')).toContainText('kind: ServiceY');
+  noErrors();
 });

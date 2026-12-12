@@ -58,8 +58,25 @@ export interface Instance {
 export interface FileSpec {
   path: string;
   format: Format;
-  blocks: Instance[];
+  /** The file as text, and what came from blocks; missing in versions stored as a list of blocks. */
+  text?: string;
+  frames?: Frame[];
+  blocks?: Instance[];
 }
+
+/** Lines of a file that a block added (0-based, end is the line after the last). */
+export interface Frame {
+  block: string;
+  slug: string;
+  name: string;
+  version: number;
+  start: number;
+  end: number;
+  original: string;
+}
+
+/** A file as the template builder works on it. */
+export type TextFile = Required<Pick<FileSpec, 'path' | 'format' | 'text' | 'frames'>>;
 
 export interface Composition {
   files: FileSpec[];
@@ -97,6 +114,8 @@ export interface Template extends Meta {
   parametersSchema: Schema;
   composition: Composition;
   exampleValues: Record<string, unknown>;
+  /** Blocks that couldn't be placed in the text (getTemplateText only). */
+  problems?: Problem[];
 }
 
 /** Editable fields of a block, as sent to the API. */
@@ -140,7 +159,7 @@ export interface PreviewRequest {
 }
 
 /** Result of a write: the saved object, or an error with validation problems. */
-export type Saved<T> = { ok: true; data: T } | { ok: false; status: number; error: string; problems: string[] };
+export type Saved<T> = { ok: true; data: T } | { ok: false; status: number; error: string; problems: string[]; parameters: Record<string, string> };
 
 async function send<T>(method: string, url: string, body?: unknown): Promise<Saved<T>> {
   const res = await fetch(url, {
@@ -153,7 +172,7 @@ async function send<T>(method: string, url: string, body?: unknown): Promise<Sav
   }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    return { ok: false, status: res.status, error: json.error ?? `HTTP ${res.status}`, problems: json.problems ?? [] };
+    return { ok: false, status: res.status, error: json.error ?? `HTTP ${res.status}`, problems: json.problems ?? [], parameters: json.parameters ?? {} };
   }
   return { ok: true, data: json as T };
 }
@@ -171,6 +190,24 @@ export const getBlock = (id: string) => get<Block>(`/api/v1/template-blocks/${en
 export const listTemplates = (withHidden = false) =>
   get<{ templates: Template[] }>(`/api/v1/templates${withHidden ? '?hidden=1' : ''}`).then((r) => r.templates);
 export const getTemplate = (id: string) => get<Template>(`/api/v1/templates/${encodeURIComponent(id)}`);
+
+
+/** With every file as text and frames, also in versions stored as a list of blocks. */
+const asText = (t: Template): Template => ({
+  ...t,
+  composition: { files: t.composition.files.map((f) => ({ path: f.path, format: f.format, text: f.text ?? '', frames: f.frames ?? [] })) },
+});
+export const getTemplateText = (id: string) => get<Template>(`/api/v1/templates/${encodeURIComponent(id)}?as=text`).then(asText);
+export const listTemplateTexts = (withHidden = false) =>
+  get<{ templates: Template[] }>(`/api/v1/templates?as=text${withHidden ? '&hidden=1' : ''}`).then((r) => r.templates.map(asText));
+
+/** Adds a block's text to a file where the block says it goes. parameters are problems with its settings. */
+export async function addBlock(file: TextFile, block: string, bind: Record<string, string>): Promise<{ ok: true; file: TextFile; added: number[] } | { ok: false; error: string; parameters: Record<string, string> }> {
+  // The path doesn't matter for where a block goes.
+  const r = await send<{ file: FileSpec; added: number[] }>('POST', '/api/v1/templates/add-block', { file: { ...file, path: '' }, block, bind });
+  if (!r.ok) return { ok: false, error: r.error, parameters: r.parameters };
+  return { ok: true, file: { ...file, text: r.data.file.text ?? '', frames: r.data.file.frames ?? [] }, added: r.data.added };
+}
 
 export function saveBlock(id: string | null, input: BlockInput): Promise<Saved<Block>> {
   return id ? send('PUT', `/api/v1/template-blocks/${encodeURIComponent(id)}`, input) : send('POST', '/api/v1/template-blocks', input);
