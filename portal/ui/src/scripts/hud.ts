@@ -70,7 +70,7 @@ export function createHud(refresh: () => Promise<void>, redraw: () => void): Hud
     since = updated = new Date();
     root.classList.add('hud');
     document.body.classList.add('hud-open');
-    button.textContent = '✕ Exit HUD';
+    byId('hud-btn-label').textContent = 'Exit HUD';
     byId('hud-bar').hidden = false;
     // Everything behind the HUD is out of reach, except the dialog cards open.
     for (let el: HTMLElement = root; el !== document.body && el.parentElement; el = el.parentElement) {
@@ -99,7 +99,7 @@ export function createHud(refresh: () => Promise<void>, redraw: () => void): Hud
     clearInterval(timer);
     root.classList.remove('hud');
     document.body.classList.remove('hud-open');
-    button.textContent = '⛶ HUD';
+    byId('hud-btn-label').textContent = 'HUD';
     byId('hud-bar').hidden = true;
     cards.removeAttribute('style');
     behind.forEach((el) => (el.inert = false));

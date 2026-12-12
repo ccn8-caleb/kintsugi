@@ -663,6 +663,14 @@ a.brand-lockup:hover {
   display: none;
 }
 
+#hud-updated:empty {
+  display: none; /* no gap before the buttons */
+}
+
+.hud-icon {
+  vertical-align: -1px;
+}
+
 #hud-updated.stale {
   color: var(--danger);
   font-weight: 700;
