@@ -16,6 +16,7 @@ import (
 
 	"github.com/ccn8-caleb/kintsugi/portal/internal/audit"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/auth"
+	"github.com/ccn8-caleb/kintsugi/portal/internal/github"
 	"github.com/ccn8-caleb/kintsugi/portal/internal/server"
 )
 
@@ -34,6 +35,7 @@ type SeedInput struct {
 	BaseURL  string // the in-process server
 	CLIToken string
 	Pool     *pgxpool.Pool
+	Store    github.Store // takes the GitHub data, as the sync would save it
 	Now      time.Time
 	// ExampleRepo is the findings example written by WriteExampleRepo; it is
 	// also the server's repository (KINTSUGI_REPO_ROOT).
@@ -48,7 +50,7 @@ type Clients map[string]*Client
 
 // Seed fills a fresh portal with the demo organisation, through the
 // portal's own API wherever one exists, so the audit log and stored data are
-// what real use produces. Only users are inserted directly, and timestamps
+// what real use produces. Only users and the GitHub data are inserted directly, and timestamps
 // are spread back over the last weeks afterwards.
 func Seed(ctx context.Context, in SeedInput) (Clients, error) {
 	creds := map[string]credentials{}
@@ -140,7 +142,13 @@ func Seed(ctx context.Context, in SeedInput) (Clients, error) {
 		{"portal scan", func() error {
 			return operator.Expect("POST", "/api/v1/audit/run", nil, http.StatusOK, nil)
 		}},
-		{"pipelines", func() error { return seedPipelines(cli, in.Now) }},
+		{"pipelines and repositories", func() error {
+			runs, err := seedPipelines(cli, in.Now)
+			if err != nil {
+				return err
+			}
+			return seedRepositories(ctx, in.Store, in.Now, runs)
+		}},
 		{"templates", func() error { return seedTemplates(admin, operator, viewer) }},
 		{"policy change", func() error {
 			def := map[string]any{

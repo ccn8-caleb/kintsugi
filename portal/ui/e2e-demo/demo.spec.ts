@@ -91,6 +91,33 @@ test('every summary card opens its details from the recordings', async ({ page }
   await w.check();
 });
 
+test('repositories show pull requests, and CI runs that lead to their pipeline steps', async ({ page }) => {
+  const w = watch(page);
+  await viewAs(page, 'viewer');
+  await page.goto('/repositories');
+  await expect(page.locator('.repo-card')).toHaveCount(4);
+  await expect(page.locator('#repo-off')).toBeHidden();
+  // A failing check comes first.
+  await expect(page.locator('.repo-card').first()).toContainText('failing');
+
+  const api = page.locator('[data-repo="example-shop/api"]');
+  await api.locator('a', { hasText: '#212' }).click();
+  await expect(page.locator('#demo-note')).toContainText('GitHub');
+  await expect(page).toHaveURL(/\/repositories$/);
+
+  // Every CI pill and branch finds its runs.
+  for (const button of await page.locator('#repo-cards button[data-runs]').all()) {
+    await button.evaluate((b) => (b as HTMLElement).click());
+    await expect(page.locator('#repo-runs-title')).toContainText((await button.getAttribute('data-label'))!);
+    await expect(page.locator('#repo-runs-tbody .repo-jobs li').first()).toBeVisible();
+  }
+  await api.locator('tr', { hasText: '#212' }).locator('button').click();
+  await page.locator('#repo-runs a', { hasText: 'bh steps' }).click();
+  await expect(page).toHaveURL(/\/pipelines\?.*run=ci/);
+  await expect(page.locator('body')).toContainText('go test');
+  await w.check();
+});
+
 test('the sign-in page goes to the Overview', async ({ page }) => {
   await page.goto('/login');
   await expect(page).toHaveURL(/\/$/);

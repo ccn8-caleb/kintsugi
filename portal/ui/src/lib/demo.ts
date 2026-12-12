@@ -134,13 +134,17 @@ function bindLinksOut(): void {
       const target = e.target instanceof Element ? e.target : null;
       const vscode = target?.closest('a[href^="vscode:"], #vscode-terminal-btn');
       const grafana = target?.closest('[data-grafana-container], a[href*="grafana"]');
-      if (!vscode && !grafana) return;
+      // The invented repositories' pull requests and runs.
+      const github = target?.closest('a[href^="https://github.example.com/"]');
+      if (!vscode && !grafana && !github) return;
       e.preventDefault();
       e.stopPropagation();
       note(
         vscode
           ? 'In a full install this opens the file or runs the command in VSCode, through the Kintsugi bridge extension.'
-          : "In a full install this opens the container's Grafana dashboard.",
+          : grafana
+            ? "In a full install this opens the container's Grafana dashboard."
+            : 'In a full install this opens the page on GitHub. The repositories here are invented.',
       );
     },
     true,

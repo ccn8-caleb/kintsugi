@@ -145,6 +145,8 @@ func run() error {
 		SessionIdleTimeout: time.Hour, AuditRetention: 400 * 24 * time.Hour, PipelineRetention: 400 * 24 * time.Hour,
 		// No Grafana: the portal would probe it, and the demo shows its links disabled.
 		SecretsMaxAgeDays: 90,
+		// The pages show the sync as on. Nothing runs one: its data is seeded.
+		GitHubSources: demo.GitHubSources(), GitHubSyncInterval: 15 * time.Minute, GitHubRetention: 400 * 24 * time.Hour,
 	}
 	srv, err := server.New(ctx, cfg, store, logger, fstest.MapFS{})
 	if err != nil {
@@ -159,7 +161,7 @@ func run() error {
 	defer hs.Close()
 
 	clients, err := demo.Seed(ctx, demo.SeedInput{
-		BaseURL: hs.URL, CLIToken: cfg.CLIToken, Pool: pool, Now: now,
+		BaseURL: hs.URL, CLIToken: cfg.CLIToken, Pool: pool, Store: store, Now: now,
 		ExampleRepo: repo, InfraNexus: nexus,
 	})
 	if err != nil {
