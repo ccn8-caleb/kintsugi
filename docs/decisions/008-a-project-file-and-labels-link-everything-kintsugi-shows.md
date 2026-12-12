@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft (2026-12-12). Option C is recommended. Four questions for the owner are at the end of *Decision*.
+Decided (2026-12-12): option C. A project is a product, which can be split into services. The owner's answers are at the end of *Decision*.
 
 ## Context
 
@@ -39,13 +39,13 @@ There's no notion of a **project**. A Compose project is the closest, but it cov
 
 **B. Labels only.** Each part carries its project's name: a container label, a Kubernetes label, a Terraform tag. Nothing to keep in step, and the parts describe themselves. But GitHub repositories, secrets and pipelines have no such label to read, and there's nowhere to say what a project is, who owns it or where its documentation lives.
 
-**C. A short file per project, plus labels (recommended).** The file names the project and what can't name itself, mainly its repositories. Labels bring in the rest.
+**C. A short file per project, plus labels (recommended, the owner's choice).** The file names the project and what can't name itself, mainly its repositories. Labels bring in the rest.
 
 **D. Use an existing catalogue format,** such as Backstage's `catalog-info.yaml`. Useful to a team that already has those files, but it has more concepts than Kintsugi needs and says nothing about containers or secrets. Kintsugi could import it later.
 
 ## Decision
 
-**Option C is recommended.** One file per project in `.kintsugi/projects/<slug>.yaml`, beside the policy rules:
+**Option C.** One file per project in `.kintsugi/projects/<slug>.yaml`, beside the policy rules:
 
 ```yaml
 apiVersion: kintsugi/v1
@@ -57,6 +57,14 @@ owner: storefront-team
 repositories:
   - example/shop
   - example/shop-infra
+# Only when there's something to tell apart:
+services:
+  - id: api
+    name: Shop API
+    repositories: [example/shop]
+  - id: infra
+    name: Infrastructure
+    repositories: [example/shop-infra]
 # Only for what a label can't say:
 match:
   composeProjects: [shop]
@@ -73,6 +81,8 @@ links:
 2. **The project file:** a listed repository, Compose project, secret path or cluster.
 3. **Through another part:** a pipeline run belongs to its repository's project, a container to the repository its image was built from, a secret to the only project that uses it.
 
+**Services inside a project** are optional. A product with several pipelines or containers can be split into services, and a small one needs none. A part finds its service the same way as its project: from its own label first (`kintsugi.service` on a container, `app.kubernetes.io/name` on a Kubernetes object, a `service` tag in Terraform), then from the project file, then through another part. A Compose service's name is used when there's no label. Parts with a project but no service are shown under the project itself.
+
 Every link shows which of these it came from ("label", "project file", "from its image"). If two projects claim the same part by the same rule, Kintsugi shows both and reports the conflict.
 
 Three things follow from this:
@@ -85,7 +95,7 @@ Three things follow from this:
 
 - **A project chip on every part,** on every page, which opens the project. Each list can be filtered by project.
 - **A *Projects* page:** each project with its health, open pull requests, last pipeline and findings.
-- **A page per project,** following the path from code to what's running:
+- **A page per project,** which can be narrowed to one service, following the path from code to what's running:
 
   | Section | Shows | Opens |
   |---|---|---|
@@ -101,12 +111,12 @@ Three things follow from this:
 
 **Nothing is stored twice.** Links are worked out from the current data when a page asks, so there's no table of links to go stale. Viewers see what they can already see on the other pages, and no more.
 
-**Questions for the owner**
+**The owner's answers (2026-12-12)**
 
-1. **Is "project" the right word and size?** It could be a product (the shop), or smaller, a service (the shop's API). Recommended: the product, with `kintsugi.tier` and the part's own name to tell its services apart.
-2. **Should the portal also allow tags without Git,** for trying things out? Recommended: no. The *Unassigned* list makes the file quick to write, and two sources would disagree.
-3. **Should a policy rule require a project?** Recommended: as an `info` rule at first, so missing ones show in Audits without failing a scan.
-4. **Which comes first, this or the new template editor (007)?** Recommended: the template editor, because the one in `development` now shows no template text and blocks 0.7.3. Step 1 below can follow it.
+1. **A project is a product,** and can be split by service when it has several pipelines, containers and so on.
+2. **No tags set in the portal.** Project files and labels, both in Git, are the only source.
+3. **A policy rule asks for a project** at `info` level at first, so a missing one shows in Audits without failing a scan.
+4. **The template editor came first.**
 
 ## Consequences
 
@@ -118,8 +128,8 @@ Three things follow from this:
   - Links are only as good as the labels. Until they're added, pages look sparse.
   - Container images need the two standard labels to link to their code. Most images built by `docker build` alone don't have them.
   - Kintsugi has another file format to document and keep compatible.
-- **Next,** each step its own pull request:
-  1. Project files, the matching rules, and project chips on repositories, pipelines and containers, whose data is all there. The demo gets two projects.
+- **Next,** each step its own pull request, after the template editor (#37, for 0.7.3):
+  1. Project files with services, the matching rules, and project chips on repositories, pipelines and containers, whose data is all there. The demo gets two projects.
   2. The *Projects* page, a page per project and the *Unassigned* list.
   3. Secrets, findings and generated files. Scans and generations start recording their repository.
   4. Running commit against repository, from image labels.
@@ -134,4 +144,6 @@ Three things follow from this:
 ## Input
 
 On 2026-12-12 the owner asked: "We can work on linking different components stored in Kintsugi together. For example, tagging pipelines, repositories, containers, clusters, etc. to show their relationships. This will eventually allow us to render pages showing the bigger picture of a given project along with links to navigate to specific places in the stack".
+
+Asked what size a project is, the owner answered: "A product, but can also be segregated by service if there are multiple pipelines, containers, etc."
 
