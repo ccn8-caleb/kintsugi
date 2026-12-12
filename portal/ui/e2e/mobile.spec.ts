@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './helpers';
 
-const PAGES = ['/', '/clusters', '/containers', '/audits', '/pipelines', '/secrets', '/templates', '/templates/use', '/templates/edit', '/templates/blocks/edit',
-  '/settings#users', '/settings#environments', '/settings#policies', '/settings#costs', '/settings#branding', '/settings#tokens', '/settings#integrations'];
+const PAGES = ['/', '/clusters', '/containers', '/audits', '/repositories', '/pipelines', '/secrets', '/templates', '/templates/use', '/templates/edit', '/templates/blocks/edit',
+  '/settings#users', '/settings#environments', '/settings#policies', '/settings#costs', '/settings#branding', '/settings#tokens', '/settings#integrations', '/settings#github'];
 // Phone widths (§5.4 applies at ≤640px). Tablets may scroll wide tables inside their frame.
 const WIDTHS = [360, 390];
 

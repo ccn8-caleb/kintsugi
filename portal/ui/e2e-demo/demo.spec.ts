@@ -10,7 +10,7 @@ const ROLES = [
   { role: 'admin', email: 'avery@example.com' },
 ];
 
-const PAGES = ['/', '/clusters', '/containers', '/audits', '/pipelines', '/secrets', '/templates', '/settings'];
+const PAGES = ['/', '/clusters', '/containers', '/audits', '/repositories', '/pipelines', '/secrets', '/templates', '/settings'];
 
 /** Collects page errors and console errors; the demo logs each request it has no recording for as a warning. */
 function watch(page: Page): { check: () => Promise<void> } {
