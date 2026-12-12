@@ -70,6 +70,21 @@ test('template pages and the preview answer from the recordings', async ({ page 
   await w.check();
 });
 
+test('the template builder: a version waiting for review shows what it changes', async ({ page }) => {
+  const w = watch(page);
+  await viewAs(page, 'admin');
+  await page.goto('/templates');
+  await page.locator('#review-tbody').getByRole('link', { name: 'Review' }).first().click();
+  await expect(page.locator('#history-tbody tr')).toHaveCount(2);
+  await expect(page.locator('#diff-editor')).toContainText('replicas:');
+  await expect(page.locator('#diff-editor .line-insert').first()).toBeVisible();
+  await page.selectOption('#diff-what', 'output');
+  await expect(page.locator('#diff-editor')).toContainText('replicas: 3');
+  await page.getByRole('tab', { name: 'Output' }).click();
+  await expect(page.locator('#preview-editor')).toContainText('kind: Deployment');
+  await w.check();
+});
+
 test('every summary card opens its details from the recordings', async ({ page }) => {
   const w = watch(page);
   await viewAs(page, 'admin');

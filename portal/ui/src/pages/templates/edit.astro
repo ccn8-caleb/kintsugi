@@ -1,14 +1,13 @@
 ---
 import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
 ---
-<ControlTowerLayout title="Template Composer" activePage="templates">
-  <section class="card">
+<ControlTowerLayout title="Template Builder" activePage="templates">
+  <section class="card" id="workspace">
     <div class="section-heading">
       <span><span id="tpl-title">New template</span> <span id="tpl-status"></span></span>
       <div class="btn-row">
         <a href="/templates" class="btn-ceramic btn-subtle">← Library</a>
         <a id="use-link" class="btn-ceramic btn-subtle" hidden>Use ↗</a>
-        <button type="button" class="btn-ceramic" id="save-btn">Save draft</button>
         <button type="button" class="btn-ceramic btn-subtle" id="submit-btn" hidden>Submit for review</button>
         <button type="button" class="btn-ceramic" id="publish-btn" hidden>Publish</button>
         <button type="button" class="btn-ceramic btn-subtle" id="request-changes-btn" hidden>Request changes</button>
@@ -21,64 +20,118 @@ import ControlTowerLayout from '../../layouts/ControlTowerLayout.astro';
     </div>
     <p id="review-note" class="notice" hidden></p>
     <p id="readonly-note" class="muted intro" hidden></p>
-    <div id="editor-errors" class="form-error" role="status" hidden></div>
-    <p id="save-status" class="muted meta" role="status"></p>
 
-    <fieldset class="plain-fieldset" id="tpl-fields" disabled>
-      <div class="details-row">
-        <label class="field"><span class="muted">Name *</span><input id="f-name" maxlength="120" /></label>
-        <label class="field"><span class="muted">Slug *</span><input id="f-slug" class="mono" spellcheck="false" /></label>
-        <label class="field details-wide"><span class="muted">Description</span><input id="f-description" /></label>
+    <!-- Tabs of one page: switching keeps everything typed, saved or not (lib/tabs.ts). -->
+    <div class="ws-bar">
+      <div class="ws-tabs" role="tablist" aria-label="Template">
+        <button type="button" role="tab" id="tab-template" data-tab="template" aria-controls="panel-template" aria-selected="true">Template</button>
+        <button type="button" role="tab" id="tab-inputs" data-tab="inputs" aria-controls="panel-inputs" aria-selected="false">Inputs <span class="ws-count" id="count-inputs" hidden></span></button>
+        <button type="button" role="tab" id="tab-output" data-tab="output" aria-controls="panel-output" aria-selected="false">Output <span class="ws-count" id="count-output" hidden></span></button>
+        <button type="button" role="tab" id="tab-history" data-tab="history" aria-controls="panel-history" aria-selected="false">History <span class="ws-count" id="count-history" hidden></span></button>
       </div>
+      <div class="ws-save">
+        <span id="save-status" class="muted meta" role="status"></span>
+        <button type="button" class="btn-ceramic btn-subtle" id="dock-btn" aria-pressed="true" title="Keep the output beside the Template and Inputs tabs">Output beside</button>
+        <button type="button" class="btn-ceramic" id="save-btn" aria-keyshortcuts="Control+S Meta+S" title="Save draft (Ctrl+S, or ⌘S on a Mac)">Save draft</button>
+      </div>
+    </div>
+    <div id="editor-errors" class="form-error" role="alert" hidden></div>
 
-      <div class="composer">
-        <aside class="composer-palette" aria-label="Blocks">
-          <h4 class="pane-title">Blocks</h4>
-          <input type="search" id="palette-search" placeholder="Search blocks…" aria-label="Search blocks" />
-          <div id="palette" class="palette-list"></div>
-        </aside>
-
-        <div class="composer-files">
-          <div class="section-heading">
-            <h4 class="pane-title">Files</h4>
-            <button type="button" class="btn-ceramic btn-subtle" id="add-file-btn">+ Add file</button>
+    <div class="ws-body" id="ws-body" data-tab="template">
+      <fieldset class="plain-fieldset ws-edit" id="tpl-fields" disabled>
+        <!-- Template: what it's called, and the blocks that make up each file -->
+        <div class="ws-panel" id="panel-template" role="tabpanel" aria-labelledby="tab-template">
+          <div class="details-row">
+            <label class="field"><span class="muted">Name *</span><input id="f-name" maxlength="120" /></label>
+            <label class="field"><span class="muted">Slug *</span><input id="f-slug" class="mono" spellcheck="false" autocapitalize="none" /></label>
+            <label class="field details-wide"><span class="muted">Description</span><input id="f-description" /></label>
           </div>
-          <div id="files"></div>
-          <div class="drop-zone" id="new-file-drop" data-drop="new">Drop a block here to start a new file</div>
+
+          <div class="composer">
+            <!-- Beside the files on a wide screen; opened by "Add block" on a narrow one. -->
+            <dialog class="composer-palette" id="palette-dialog" aria-labelledby="palette-title">
+              <div class="section-heading">
+                <h4 class="pane-title" id="palette-title">Blocks</h4>
+                <button type="button" class="btn-ceramic btn-subtle" id="palette-close" aria-label="Close">✕</button>
+              </div>
+              <p class="muted meta" id="palette-target" hidden></p>
+              <input type="search" id="palette-search" placeholder="Search blocks…" aria-label="Search blocks" />
+              <div id="palette" class="palette-list"></div>
+            </dialog>
+
+            <div class="composer-files">
+              <div class="section-heading">
+                <h4 class="pane-title">Files</h4>
+                <button type="button" class="btn-ceramic btn-subtle" id="add-file-btn">+ Empty file</button>
+              </div>
+              <div id="files"></div>
+              <button type="button" class="drop-zone" id="new-file-drop" data-drop="new">
+                <span class="for-drag">Drop a block here to start a new file, or press to choose one</span>
+                <span class="for-tap">+ Start a new file with a block</span>
+              </button>
+              <div id="settings-home" hidden>
+                <!-- The selected block's settings: moved under its row in the file. -->
+                <div id="block-settings">
+                  <div id="inspector"></div>
+                  <div id="override-pane" hidden>
+                    <div id="override-editor" class="code-pane short" aria-label="Override text"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <aside class="composer-inspector" aria-label="Selected block">
-          <h4 class="pane-title">Inspector</h4>
-          <div id="inspector"><p class="muted">Select a block in a file to set its parameters.</p></div>
-          <div id="override-pane" hidden>
-            <div id="override-editor" class="code-pane short" aria-label="Override text"></div>
+        <!-- Inputs: what the template asks for, and the values this page tries it with -->
+        <div class="ws-panel" id="panel-inputs" role="tabpanel" aria-labelledby="tab-inputs" hidden>
+          <fieldset class="fieldset">
+            <legend>Parameters</legend>
+            <p class="muted meta intro">What people fill in to use the template. Refer to one in a file's path or a block's settings as <code>{'{{% .name %}}'}</code>.</p>
+            <div id="schema-editor"></div>
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend>Example values</legend>
+            <p class="muted meta intro">The output is generated with these, and publishing checks that they work.</p>
+            <form id="examples-form" class="sample-grid" data-no-submit></form>
+          </fieldset>
+        </div>
+      </fieldset>
+
+      <!-- Output: what the example values generate -->
+      <div class="ws-panel" id="panel-output" role="tabpanel" aria-labelledby="tab-output" hidden>
+        <h4 class="pane-title">Generated files</h4>
+        <ul id="problems" class="problem-list" hidden></ul>
+        <div id="file-tabs" class="btn-row file-tabs" role="group" aria-label="Generated files"></div>
+        <div class="file-actions btn-row">
+          <code id="file-path" class="grow break-all"></code>
+          <button type="button" class="btn-ceramic btn-subtle" id="copy-file-btn">Copy</button>
+        </div>
+        <div id="preview-editor" class="code-pane tall" aria-label="Generated file"></div>
+        <div id="policy-panel" class="policy-panel"></div>
+      </div>
+
+      <!-- History: every version, and what changed between two -->
+      <div class="ws-panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <p class="muted" id="history-empty" hidden></p>
+        <div id="history-view">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Version</th><th>Status</th><th>By</th><th>Reviewed by</th><th>Updated</th><th></th></tr></thead>
+              <tbody id="history-tbody"></tbody>
+            </table>
           </div>
-        </aside>
+          <div class="diff-controls">
+            <label class="field"><span class="muted">Compare</span><select id="diff-from"></select></label>
+            <label class="field"><span class="muted">with</span><select id="diff-to"></select></label>
+            <label class="field"><span class="muted">Show</span>
+              <select id="diff-what"><option value="definition">Inputs, files and blocks</option><option value="output">Generated files</option></select>
+            </label>
+          </div>
+          <p class="muted meta" id="diff-status" role="status"></p>
+          <div id="diff-editor" class="code-pane tall" aria-label="Differences"></div>
+        </div>
       </div>
-
-      <div class="stack-col">
-        <fieldset class="fieldset">
-          <legend>Template parameters</legend>
-          <p class="muted meta intro">What users fill in. Reference them in paths and bindings as <code>{'{{% .name %}}'}</code>.</p>
-          <div id="schema-editor"></div>
-        </fieldset>
-        <fieldset class="fieldset">
-          <legend>Example values</legend>
-          <p class="muted meta intro">Used for this preview, and checked when the template is published.</p>
-          <form id="examples-form" class="sample-grid" data-no-submit></form>
-        </fieldset>
-      </div>
-    </fieldset>
-
-    <h4 class="pane-title preview-title">Preview</h4>
-    <ul id="problems" class="problem-list" hidden></ul>
-    <div id="file-tabs" class="btn-row file-tabs" role="tablist"></div>
-    <div class="file-actions btn-row">
-      <code id="file-path" class="grow break-all"></code>
-      <button type="button" class="btn-ceramic btn-subtle" id="copy-file-btn">Copy</button>
     </div>
-    <div id="preview-editor" class="code-pane" aria-label="Generated file"></div>
-    <div id="policy-panel" class="policy-panel"></div>
   </section>
 
   <script src="../../scripts/composer.ts"></script>

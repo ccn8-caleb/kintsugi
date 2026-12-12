@@ -1790,7 +1790,156 @@ details > summary {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* ---------- Template composer ---------- */
+/* ---------- Template builder: one page with tabs ---------- */
+#workspace #editor-errors {
+  scroll-margin-top: calc(var(--topbar-h) + 7rem); /* below the sticky tabs */
+}
+
+.ws-bar {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin: 0 -0.25rem 1rem;
+  padding: 0.4rem 0.25rem 0;
+  border-bottom: 1px solid var(--rim-side);
+  background: var(--bg-surface);
+}
+
+.ws-tabs {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ws-tabs button {
+  flex: none;
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ws-tabs button:hover {
+  color: var(--text-primary);
+}
+
+.ws-tabs button:focus-visible {
+  outline-offset: -2px; /* the row scrolls, which would clip an outer ring */
+}
+
+.ws-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--rim-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .ws-tabs {
+    width: 100%;
+  }
+
+  .ws-tabs button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 0.5rem 0.3rem;
+    font-size: 0.85rem;
+  }
+
+  .ws-save {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+.ws-count {
+  display: inline-block;
+  min-width: 1.35rem;
+  margin-left: 0.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--bg-well);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.ws-count.bad {
+  background: var(--danger);
+  color: #fff;
+}
+
+.ws-count[hidden] {
+  display: none;
+}
+
+.ws-save {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+}
+
+.ws-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+/* Output and History are outside the fieldset that holds the editing tabs. */
+.ws-body[data-tab='output'] > .ws-edit,
+.ws-body[data-tab='history'] > .ws-edit {
+  display: none;
+}
+
+.ws-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+
+#panel-output {
+  gap: 0;
+}
+
+#dock-btn {
+  display: none;
+}
+
+/* Wide screens: the output beside the tab being edited. */
+@media (min-width: 1281px) {
+  #dock-btn {
+    display: inline-flex;
+  }
+
+  #dock-btn[aria-pressed='true'] {
+    border-color: var(--rim-hover);
+  }
+
+  .ws-body.docked {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .ws-body.docked > #panel-output {
+    position: sticky;
+    top: calc(var(--topbar-h) + 4rem);
+  }
+}
+
 .details-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
@@ -1799,32 +1948,228 @@ details > summary {
 
 .composer {
   display: grid;
-  grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr) minmax(15rem, 1.2fr);
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
-}
-
-@media (max-width: 1100px) {
-  .composer,
-  .details-row {
-    grid-template-columns: 1fr;
-  }
 }
 
 .composer > * {
   min-width: 0;
 }
 
-.composer-palette,
-.composer-inspector {
+.composer-palette {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin: 0;
   border: 1px solid var(--rim-side);
   border-radius: 10px;
   padding: 0.75rem;
+  gap: 0.6rem;
+  background: none;
+  color: inherit;
+}
+
+.composer-palette[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#palette-close,
+.for-tap {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .details-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  }
+
+  .details-wide {
+    grid-column: 1 / -1;
+  }
+
+  /* The palette is a sheet, opened by "Add block". */
+  .composer-palette[open] {
+    position: fixed;
+    inset: auto 0 0;
+    width: min(100%, 40rem);
+    max-height: 85dvh;
+    margin: 0 auto;
+    padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    border-radius: 16px 16px 0 0;
+    background: var(--bg-surface);
+    box-shadow: 0 -12px 40px rgba(2, 6, 16, 0.5);
+  }
+
+  .composer-palette::backdrop {
+    background: rgba(4, 9, 20, 0.6);
+  }
+
+  .composer-palette .palette-list {
+    max-height: none;
+    overscroll-behavior: contain;
+  }
+
+  #palette-close,
+  .for-tap {
+    display: inline-flex;
+  }
+
+  .for-drag,
+  .palette-grip {
+    display: none;
+  }
+}
+
+/* A selected block's settings, under its row. */
+.instance-settings {
+  padding: 0.6rem 0.75rem 0.75rem;
+  margin: 0 0 0.3rem 0.75rem;
+  border-left: 3px solid var(--rim-hover);
+  background: var(--bg-well);
+  border-radius: 0 8px 8px 0;
+}
+
+#inspector {
   display: grid;
   gap: 0.6rem;
 }
 
+#inspector p {
+  margin: 0;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: 0.6rem;
+}
+
+#override-pane {
+  margin-top: 0.6rem;
+}
+
+.add-block {
+  margin-top: 0.5rem;
+}
+
+.code-pane.plain {
+  height: auto;
+  border: 0;
+}
+
+.plain-editor {
+  width: 100%;
+  min-height: 14rem;
+  white-space: pre;
+  overflow: auto;
+}
+
+.diff-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 0.5rem;
+}
+
+/* Where the parameter table is too narrow for its columns (but not yet a phone's
+   cards), each parameter becomes a small form. */
+#schema-editor {
+  container-type: inline-size;
+}
+
+@container (max-width: 860px) {
+  .schema-table thead {
+    display: none;
+  }
+
+  .schema-table tbody {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .schema-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.5rem 0.6rem;
+    align-items: end;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--rim-side);
+    border-radius: 10px;
+  }
+
+  .schema-table tbody td {
+    grid-column: span 4;
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .schema-table tbody td:nth-child(4) {
+    grid-column: span 3;
+  }
+
+  .schema-table tbody td:nth-child(n + 6) {
+    grid-column: span 2;
+  }
+
+  .schema-table tbody td:last-child {
+    grid-column: span 1;
+  }
+
+  .schema-table input[type='checkbox'] {
+    width: auto;
+    min-width: 0;
+    margin: 0.4rem 0;
+  }
+
+  .schema-table tbody input:not([type='checkbox']),
+  .schema-table tbody select {
+    min-width: 0;
+  }
+
+  .schema-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    float: none;
+    width: auto;
+    margin: 0 0 0.2rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .schema-table tbody td:last-child::before {
+    content: none;
+  }
+}
+
+@container (max-width: 480px) {
+  .schema-table tbody td,
+  .schema-table tbody td:nth-child(4) {
+    grid-column: span 6;
+  }
+
+  .schema-table tbody td:nth-child(5) {
+    grid-column: 1 / -1;
+  }
+
+  .schema-table tbody td:nth-child(n + 6) {
+    grid-column: span 4;
+  }
+}
+
 .palette-list {
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 0.75rem;
   max-height: 32rem;
@@ -1872,7 +2217,23 @@ details > summary {
 }
 
 .file-card-head {
+  flex-wrap: wrap;
   margin-bottom: 0.4rem;
+}
+
+/* A path gets its own line rather than being cut off. */
+.file-card-head [data-file-path] {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.file-card-head select {
+  flex: 1 1 8rem;
+}
+
+#file-path {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .instance-list {
@@ -1911,6 +2272,10 @@ details > summary {
 }
 
 #new-file-drop {
+  width: 100%;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   border: 1px dashed var(--rim-side);
   border-radius: 10px;
   padding: 0.9rem;
@@ -1952,10 +2317,6 @@ details > summary {
 
 .code-pane.short {
   height: 220px;
-}
-
-.preview-title {
-  margin-top: 1.25rem;
 }
 
 /* Panels keep content at the top when a neighbour is taller. */

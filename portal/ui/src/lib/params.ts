@@ -1,6 +1,7 @@
 // Parameter forms (generated from a schema) and the schema editor.
 // Built with DOM APIs: labels and descriptions come from user-authored schemas.
 import type { Param, Schema } from './catalog';
+import { paramsInOrder } from './schema';
 
 type Values = Record<string, unknown>;
 
@@ -11,16 +12,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
   return node;
 }
 
-/** Parameter names in display order: required first, then alphabetical. */
-export function orderedParams(schema: Schema): [string, Param][] {
-  const required = new Set(schema.required ?? []);
-  return Object.entries(schema.properties ?? {}).sort(([a], [b]) => {
-    const ra = required.has(a) ? 0 : 1;
-    const rb = required.has(b) ? 0 : 1;
-    return ra - rb || a.localeCompare(b);
-  });
-}
-
 /**
  * Renders a form for the schema into container. onChange receives the
  * entered values (empty inputs are omitted so server defaults apply).
@@ -28,7 +19,7 @@ export function orderedParams(schema: Schema): [string, Param][] {
 export function renderParamsForm(container: HTMLElement, schema: Schema, values: Values, onChange: (values: Values) => void): void {
   const current: Values = { ...values };
   const required = new Set(schema.required ?? []);
-  const fields = orderedParams(schema).map(([name, p]) => {
+  const fields = paramsInOrder(schema).map(([name, p]) => {
     const id = `param-${name}`;
     let input: HTMLInputElement | HTMLSelectElement;
     if (p.enum?.length) {
@@ -99,7 +90,7 @@ interface Row {
 
 function toRows(schema: Schema): Row[] {
   const required = new Set(schema.required ?? []);
-  return orderedParams(schema).map(([name, p]) => ({
+  return paramsInOrder(schema).map(([name, p]) => ({
     name,
     type: p.type,
     title: p.title ?? '',
