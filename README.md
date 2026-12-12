@@ -34,7 +34,7 @@
 
 | | |
 | --- | --- |
-| **Version** | 0.7.1, in the badge above and the [changelog](CHANGELOG.md) (alpha: early development). A [public demo](https://kintsugi-demo.concatn8.com) runs in the browser on synthetic data |
+| **Version** | Alpha: early development. The badge above shows the latest release, and the [changelog](CHANGELOG.md) what each one changed. A [public demo](https://kintsugi-demo.concatn8.com) runs in the browser on synthetic data |
 | **Tests** | 207 Go tests (278 with subtests) in 18 packages: **75% of statements** and 89% of functions across the portal and CLI, against a real PostgreSQL. Go measures statements, not lines or branches. Plus 91 UI unit tests, 43 browser tests against the running portal and 34 against the demo; the UI's own coverage isn't measured yet. [Details](#tests-and-coverage) |
 | **Requires** | Docker, Go and Node to run it locally (PostgreSQL comes up in Docker). A secret store and Grafana are optional ([what it needs](docs/platform-requirements.md)) |
 | **Your data** | In the portal's PostgreSQL. It reads metadata only: secret values are never read from the store, and nothing is written to GitHub or the clusters |
