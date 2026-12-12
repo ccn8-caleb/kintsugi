@@ -84,7 +84,9 @@ function showBanner(m: Manifest | null, role: Role): void {
   banner.className = 'demo-banner';
   banner.setAttribute('aria-label', 'Demo');
   const text = document.createElement('p');
-  const scan = m?.infraNexus ? `public scans of infra-nexus ${m.infraNexus.ref}` : 'public scans of infra-nexus';
+  // A full commit hash is cut to the usual seven characters.
+  const ref = m?.infraNexus?.ref.replace(/^([0-9a-f]{7})[0-9a-f]{33}$/, '$1');
+  const scan = ref ? `public scans of infra-nexus ${ref}` : 'public scans of infra-nexus';
   text.append(
     Object.assign(document.createElement('strong'), { textContent: `Demo${m?.version ? ` of Kintsugi ${m.version}` : ''}:` }),
     ` synthetic data and ${scan}. Changes stay in this tab.`,

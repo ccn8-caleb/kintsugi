@@ -1074,6 +1074,10 @@ pre {
 }
 
 /* ---------- Responsive Breakpoints ---------- */
+.phone-more {
+  display: none;
+}
+
 @media (max-width: 1120px) {
   .content-split {
     grid-template-columns: 1fr;
@@ -1102,12 +1106,14 @@ pre {
     width: 250px;
     z-index: 50;
     transform: translateX(-105%);
-    transition: transform 0.2s ease;
-    box-shadow: 12px 0 30px rgba(2, 6, 16, 0.7);
+    visibility: hidden; /* closed: no shadow on the page, and Tab skips it */
+    transition: transform 0.2s ease, visibility 0.2s;
   }
 
   .sidebar.open {
     transform: translateX(0);
+    visibility: visible;
+    box-shadow: 12px 0 30px rgba(2, 6, 16, 0.7);
   }
 
   .sub-split {
@@ -1146,10 +1152,11 @@ pre {
   }
 
   /* The label sits in a left gutter; whatever the cell holds (text, pills,
-     meta lines) flows in the value column at its natural width. */
+     meta lines) flows in the value column at its natural width. The label
+     floats, so a label longer than its value makes the cell taller. */
   .table-wrap td {
-    position: relative;
-    padding: 0.3rem 0 0.3rem calc(34% + 0.6rem);
+    display: flow-root;
+    padding: 0.3rem 0 0.3rem 7.2rem;
     min-height: 1.6rem;
     border: none;
     overflow-wrap: anywhere;
@@ -1157,10 +1164,9 @@ pre {
 
   .table-wrap td::before {
     content: attr(data-label);
-    position: absolute;
-    left: 0;
-    top: 0.45rem;
-    width: 34%;
+    float: left;
+    width: 6.6rem;
+    margin: 0.15rem 0.6rem 0 -7.2rem;
     color: var(--text-muted);
     font-size: 0.7rem;
     font-weight: 700;
@@ -1186,6 +1192,31 @@ pre {
 
   .table-wrap td .btn-row {
     flex-wrap: wrap;
+  }
+
+  /* A cell of buttons: they say what they do, so no label, and side by side. */
+  .table-wrap td.btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    padding-left: 0;
+  }
+
+  .table-wrap td.btn-row::before {
+    content: none;
+  }
+
+  /* Long tables: the first rows, then more on request (lib/phone-rows.ts). */
+  .table-wrap tr.phone-folded {
+    display: none;
+  }
+
+  .phone-more:not([hidden]) {
+    display: flex;
+    justify-content: center;
+  }
+
+  .phone-more:not([hidden]) + .load-more-row {
+    display: none;
   }
 
   .table-wrap td input,
@@ -2759,7 +2790,9 @@ td.num {
 
 .demo-banner p {
   flex: 1 1 22rem;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .demo-banner strong {
