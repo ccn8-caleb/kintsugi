@@ -48,8 +48,10 @@ var pipelineRepos = []pipelineRepo{
 var pipelineRefs = []string{"development", "development", "development", "main", "feature/checkout-retry", "feature/bucket-lifecycle"}
 
 // seedPipelines uploads 30 runs per repository over the last three weeks,
-// each as the report its CI job's always-run step would send.
-func seedPipelines(cli *Client, now time.Time) error {
+// each as the report its CI job's always-run step would send. It returns the
+// runs' records by repository, oldest first.
+func seedPipelines(cli *Client, now time.Time) (map[string][][]pipeline.Record, error) {
+	seeded := map[string][][]pipeline.Record{}
 	rng := rand.New(rand.NewPCG(42, 2026))
 	const runs = 30
 	for ri, repo := range pipelineRepos {
@@ -60,14 +62,15 @@ func seedPipelines(cli *Client, now time.Time) error {
 			report := pipelineRun(rng, repo, i, number, started)
 			raw, err := json.Marshal(report)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if err := cli.Expect("POST", "/api/v1/cli/pipeline-report?repository="+url.QueryEscape(repo.name), json.RawMessage(raw), http.StatusOK, nil); err != nil {
-				return fmt.Errorf("%s run %d: %w", repo.name, number, err)
+				return nil, fmt.Errorf("%s run %d: %w", repo.name, number, err)
 			}
+			seeded[repo.name] = append(seeded[repo.name], report.Records)
 		}
 	}
-	return nil
+	return seeded, nil
 }
 
 type bhReport struct {
@@ -80,7 +83,7 @@ type bhReport struct {
 func pipelineRun(rng *rand.Rand, repo pipelineRepo, i, number int, started time.Time) bhReport {
 	ci := &pipeline.CI{
 		Platform: "github", Pipeline: strconv.Itoa(number), Job: "check",
-		Commit: fmt.Sprintf("%040x", rng.Uint64()), Ref: pipelineRefs[rng.IntN(len(pipelineRefs))],
+		Commit: inventedSHA(strconv.FormatUint(rng.Uint64(), 16)), Ref: pipelineRefs[rng.IntN(len(pipelineRefs))],
 		URL: fmt.Sprintf("https://github.example.com/%s/actions/runs/%d", repo.name, 880_000+number),
 	}
 	runID := fmt.Sprintf("%016x", rng.Uint64())

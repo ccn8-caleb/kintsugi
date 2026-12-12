@@ -32,13 +32,12 @@ CI passes on GitHub (last checked on the 0.7.1 release, 2026-12-11).
 - [ ] **Template builder:** review `docs/design/template-builder.md`, especially §4 (merge rules) and §6 (repo write security).
 - [ ] **Review the starter blocks** in `portal/internal/templates/starter/` (one YAML file per block). In particular: the AWS provider version constraint (`~> 6.0`), the default region (`ap-northeast-1`), resource requests in `k8s-deployment`, and whether the `gha-kintsugi-audit-job` fits your CI. `go test ./internal/templates/` renders them all.
 
-- [ ] **Try the template builder:** *Templates* → **+ New template**, drag blocks from the palette onto *Drop a block here*, bind parameters in the inspector, save, submit, publish (as admin), then **Use**. Also try **+ New block**. Screenshots from the browser tests are in `portal/ui/test-results/screens/` after `npm --prefix portal/ui run test:e2e`.
+- [ ] **Try the template builder:** *Templates* → **+ New template**, drag blocks from the palette onto the text (or press *+*), fill in their settings, edit the text inside and around the frames, look through the Inputs, Output and History tabs, save, submit, publish (as admin), then **Use**. Also try **+ New block**. Screenshots from the browser tests are in `portal/ui/test-results/screens/` after `npm --prefix portal/ui run test:e2e`.
 - [ ] **One-time setup for browser tests locally:** `docker exec kintsugi-postgres createdb -U kintsugi kintsugi_e2e` and `npx --prefix portal/ui playwright install chromium`.
 
 ## Builder polish (noticed in screenshots, not done)
 
 - The parameter table in the block editor is still tight at half width (it scrolls sideways).
-- Composer: blocks can only be reordered with ↑/↓ (no drag-to-reorder within a file yet); no undo.
 - Resource metrics are point-in-time only: no history or sparklines yet (would need a small samples table with retention).
 - Template builder pages load ~4 MB of editor JavaScript (≈1 MB gzipped, cached for a year after the first visit).
 

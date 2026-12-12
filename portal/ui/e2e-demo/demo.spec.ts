@@ -70,6 +70,34 @@ test('template pages and the preview answer from the recordings', async ({ page 
   await w.check();
 });
 
+test('the template builder: a version waiting for review shows what it changes', async ({ page }) => {
+  const w = watch(page);
+  await viewAs(page, 'admin');
+  await page.goto('/templates');
+  await page.locator('#review-tbody').getByRole('link', { name: 'Review' }).first().click();
+  await expect(page.locator('#history-tbody tr')).toHaveCount(2);
+  await expect(page.locator('#diff-editor')).toContainText('replicas:');
+  await expect(page.locator('#diff-editor .line-insert').first()).toBeVisible();
+  await page.selectOption('#diff-what', 'output');
+  await expect(page.locator('#diff-editor')).toContainText('replicas: 3');
+  await page.getByRole('tab', { name: 'Output' }).click();
+  await expect(page.locator('#preview-editor')).toContainText('kind: Deployment');
+  await w.check();
+});
+
+test('the template builder: the text with its frames, and adding blocks to a new template', async ({ page }) => {
+  await viewAs(page, 'admin');
+  const heads = page.locator('.frame-head');
+  for (const name of ['Service (ClusterIP)', 'Deployment (non-root)']) {
+    await page.goto('/templates/edit');
+    await page.locator('.palette-item', { hasText: name }).locator('button[data-add-block]').click();
+    if (name.startsWith('Deployment')) await page.locator('[data-set="image"]', { hasText: 'Ask for it' }).click();
+    await page.click('#block-add-btn');
+    await expect(heads).toHaveCount(1);
+    await expect(page.locator('#template-text')).toContainText('metadata:');
+  }
+});
+
 test('every summary card opens its details from the recordings', async ({ page }) => {
   const w = watch(page);
   await viewAs(page, 'admin');
@@ -88,6 +116,33 @@ test('every summary card opens its details from the recordings', async ({ page }
       await expect(page.locator('#kintsugi-modal'), id).toBeHidden();
     }
   }
+  await w.check();
+});
+
+test('repositories show pull requests, and CI runs that lead to their pipeline steps', async ({ page }) => {
+  const w = watch(page);
+  await viewAs(page, 'viewer');
+  await page.goto('/repositories');
+  await expect(page.locator('.repo-card')).toHaveCount(4);
+  await expect(page.locator('#repo-off')).toBeHidden();
+  // A failing check comes first.
+  await expect(page.locator('.repo-card').first()).toContainText('failing');
+
+  const api = page.locator('[data-repo="example-shop/api"]');
+  await api.locator('a', { hasText: '#212' }).click();
+  await expect(page.locator('#demo-note')).toContainText('GitHub');
+  await expect(page).toHaveURL(/\/repositories$/);
+
+  // Every CI pill and branch finds its runs.
+  for (const button of await page.locator('#repo-cards button[data-runs]').all()) {
+    await button.evaluate((b) => (b as HTMLElement).click());
+    await expect(page.locator('#repo-runs-title')).toContainText((await button.getAttribute('data-label'))!);
+    await expect(page.locator('#repo-runs-tbody .repo-jobs li').first()).toBeVisible();
+  }
+  await api.locator('tr', { hasText: '#212' }).locator('button').click();
+  await page.locator('#repo-runs a', { hasText: 'bh steps' }).click();
+  await expect(page).toHaveURL(/\/pipelines\?.*run=ci/);
+  await expect(page.locator('body')).toContainText('go test');
   await w.check();
 });
 

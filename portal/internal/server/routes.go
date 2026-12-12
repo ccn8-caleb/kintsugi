@@ -154,11 +154,10 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/v1/cli/report", access: accessCLI, demo: demoAbsent, handler: s.handleCLIReport},
 		{pattern: "POST /api/v1/cli/pipeline-report", access: accessCLI, demo: demoAbsent, handler: s.handleCLIPipelineReport},
 
-		// GitHub repositories, pull requests and CI runs (decision 006). The
-		// demo has no GitHub data yet (design §11).
+		// GitHub repositories, pull requests and CI runs (decision 006).
 		{pattern: "POST /api/v1/github/sync", access: accessOperator, demo: demoRefuse, handler: s.handleGitHubSync},
 		{pattern: "GET /api/v1/github/repositories", access: accessViewer, demo: demoRecord, handler: s.handleListGitHubRepositories},
-		{pattern: "GET /api/v1/github/repositories/{owner}/{repo}", access: accessViewer, demo: demoAbsent, handler: s.handleGetGitHubRepository},
+		{pattern: "GET /api/v1/github/repositories/{owner}/{repo}", access: accessViewer, demo: demoRecord, handler: s.handleGetGitHubRepository},
 		{pattern: "GET /api/v1/github/pull-requests", access: accessViewer, demo: demoRecord, handler: s.handleListGitHubPullRequests},
 
 		// Pipelines (bh run reports)
@@ -203,6 +202,7 @@ func (s *Server) routes() []route {
 		{pattern: "PUT /api/v1/templates/{id}", access: accessOperator, demo: demoKeep, handler: s.handleUpdateTemplate},
 		{pattern: "POST /api/v1/templates/{id}/new-version", access: accessOperator, demo: demoKeep, handler: s.handleNewTemplateVersion},
 		{pattern: "POST /api/v1/templates/preview", access: accessViewer, demo: demoComputed, handler: s.handlePreview},
+		{pattern: "POST /api/v1/templates/add-block", access: accessOperator, demo: demoComputed, handler: s.handleAddBlock},
 		{pattern: "POST /api/v1/templates/{id}/generate", access: accessViewer, demo: demoAbsent, handler: s.handleGenerate},
 		{pattern: "GET /api/v1/generations", access: accessViewer, demo: demoAbsent, handler: s.handleListGenerations},
 		{pattern: "GET /api/v1/generations/{id}", access: accessViewer, demo: demoAbsent, handler: s.handleGetGeneration},

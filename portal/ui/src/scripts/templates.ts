@@ -125,7 +125,7 @@ function renderReview(): void {
     return;
   }
   const waiting = [
-    ...templates.filter((t) => t.status === 'in_review').map((t) => ({ kind: 'template' as const, item: t, edit: `/templates/edit?id=${t.id}` })),
+    ...templates.filter((t) => t.status === 'in_review').map((t) => ({ kind: 'template' as const, item: t, edit: `/templates/edit?id=${t.id}#history` })),
     ...blocks.filter((b) => b.status === 'in_review').map((b) => ({ kind: 'block' as const, item: b, edit: `/templates/blocks/edit?id=${b.id}` })),
   ];
   section.hidden = waiting.length === 0;

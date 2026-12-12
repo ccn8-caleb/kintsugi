@@ -208,7 +208,7 @@ Everything from GitHub (titles, branch names, authors, workflow names) is render
 
 ### 7.3 The demo
 
-Not in the first build: the demo records the page's list reads and shows it empty (one repository's detail is left out, since only a card calls it). The static demo could show the public repositories' real data, since decision 002 allows public data (§11).
+The demo shows four invented repositories (`portal/internal/demo/repositories.go`). They're saved through the same store call as a real sync, since the demo build makes no outgoing connections. Where a repository has seeded pipeline runs, its branches take their commits and CI results from them, so a pull request's runs lead to their `bh` steps in *Pipelines*. The first build (0.7.2) showed the page empty.
 
 ## 8. How Claude uses it
 
@@ -231,7 +231,7 @@ One pull request each, in this order. Steps 2 to 5 went into one pull request in
 
 1. **This design and decision 006** (docs).
 2. **Sync, storage and API:** sources file, GitHub client (ETags, rate limit, redirects), migration `019`, the sync with its schedule, `POST /api/v1/github/sync` and the read endpoints, audit entries, `.env.example`, README. Tests against recorded GitHub responses. Before it: check the public-repository behaviour (§2) against the real API.
-3. **The *Repositories* page** and Overview card, with browser tests and demo recordings for its routes (the demo shows it empty until §7.3).
+3. **The *Repositories* page** and Overview card, with browser tests and demo recordings for its routes (the demo's data came later, §7.3).
 4. **Artifact import into *Pipelines*** (§6.2).
 5. **Kintsugi's CI** runs its steps through `bh run --report` and saves the artifacts (§6.3).
 6. **build-helpers' CI** does the same (in build-helpers).

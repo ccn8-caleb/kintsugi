@@ -4,7 +4,7 @@
 // editor.api is the same module instance, with types.
 import 'monaco-editor/editor/editor.main';
 import * as monaco from 'monaco-editor/editor/editor.api';
-import EditorWorker from 'monaco-editor/editor/editor.worker.start?worker';
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import type { Format } from './catalog';
 
 // The builder only needs Monaco's core worker (no JSON/TS language services).
@@ -16,12 +16,13 @@ export function languageFor(format: Format | string): string {
   return format === 'hcl' ? 'hcl' : 'yaml'; // JSON is valid YAML for highlighting purposes
 }
 
-const themeName = () => (document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark');
+export const themeName = () => (document.documentElement.dataset.theme === 'light' ? 'vs' : 'vs-dark');
 
 export interface Editor {
   getValue(): string;
   setValue(value: string): void;
   setLanguage(format: Format | string): void;
+  setReadOnly(readOnly: boolean): void;
   /** Marks problem lines (1-based) with messages; pass [] to clear. */
   setProblems(problems: { line: number; message: string }[]): void;
   focus(): void;
@@ -60,6 +61,7 @@ export function createEditor(
       if (value !== model.getValue()) model.setValue(value);
     },
     setLanguage: (format) => monaco.editor.setModelLanguage(model, languageFor(format)),
+    setReadOnly: (readOnly) => editor.updateOptions({ readOnly }),
     setProblems: (problems) =>
       monaco.editor.setModelMarkers(
         model,
@@ -78,6 +80,36 @@ export function createEditor(
       observer.disconnect();
       editor.dispose();
       model.dispose();
+    },
+  };
+}
+
+export interface DiffView {
+  show(before: string, after: string): void;
+}
+
+/** A read-only diff: side by side, or in one column where there's little room. */
+export function createDiff(container: HTMLElement): DiffView {
+  const diff = monaco.editor.createDiffEditor(container, {
+    readOnly: true,
+    originalEditable: false,
+    theme: themeName(),
+    automaticLayout: true,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    fontSize: 13,
+    useInlineViewWhenSpaceIsLimited: true,
+    renderSideBySideInlineBreakpoint: 760,
+    hideUnchangedRegions: { enabled: true },
+    renderOverviewRuler: false,
+  });
+  const models = { original: monaco.editor.createModel('', 'yaml'), modified: monaco.editor.createModel('', 'yaml') };
+  diff.setModel(models);
+  new MutationObserver(() => monaco.editor.setTheme(themeName())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  return {
+    show: (before, after) => {
+      models.original.setValue(before);
+      models.modified.setValue(after);
     },
   };
 }

@@ -6,6 +6,34 @@ Every release bumps the patch number; the minor number only moves for a mileston
 development: settings, policy files and the API may change in any release, so read the entries
 since the version you run before upgrading. An item that needs you to change something says so.
 
+## [0.7.3] — 2026-12-12 — A text editor for templates
+
+The template builder now shows the template's actual text, and you edit it directly. Text added by a building block keeps a labelled frame however much it changes, until you remove it. The builder is one page with tabs for the template, its inputs, its output and its version history, with undo and redo, and it works on a tablet or phone. The demo gains data for the Repositories page.
+
+### Added
+
+- **Demo: the Repositories page has data.** Four invented repositories show pull requests, branches,
+  CI runs and commits waiting for a release. A pull request's CI runs lead to their steps in
+  Pipelines, and the *Open pull requests* card has numbers.
+- **Portal: version history for templates.** The template builder's History tab lists every version and
+  shows what changed between any two, or since the last save: the inputs and files, or what they
+  generate. *Review* in the library opens it.
+- **Portal: build templates on a tablet or phone.** Blocks are added from a list instead of dragged.
+  Editing templates needed a wide screen before. The block editor still does.
+- **Portal: undo and redo in the template builder**, with buttons or Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y).
+  They cover the text, files and inputs, and still work after saving.
+
+### Changed
+
+- **Portal: the template builder is one page with tabs.** Template, Inputs, Output and History replace
+  the long page, and switching between them keeps unsaved changes. On a
+  wide screen the output can stay beside what you're editing. Ctrl+S (⌘S) saves the draft.
+- **Demo: the Web service template has a second version waiting for review.**
+- **Portal: the template builder shows the template's text, and you edit it directly.** Adding a block
+  asks for its settings and puts its text where it belongs, in a frame with the block's name. The frame
+  stays however much you change the text, until you remove it, and *Show original* shows what changed.
+  Templates saved before open as text; versions already published generate the same files as before.
+
 ## [0.7.2] — 2026-12-12 — GitHub repositories, a new Overview and HUD mode
 
 Kintsugi now shows what's happening in your GitHub repositories: open pull requests with their review and CI state, branches, and commits waiting for a release, with `bh` reports imported from Actions artifacts. The Overview is redesigned, with three styles to choose from, cards that open what's behind their number, and a full-screen HUD mode that lists what changes. Phones get shorter pages and a tidier layout, and the README is new.

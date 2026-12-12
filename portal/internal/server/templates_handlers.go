@@ -282,6 +282,9 @@ func (s *Server) readTemplateRequest(w http.ResponseWriter, r *http.Request) (db
 	}
 	var ids []string
 	for _, f := range req.Composition.Files {
+		for _, msg := range templates.CheckFile(f) {
+			problems = append(problems, f.Path+": "+msg)
+		}
 		for _, inst := range f.Blocks {
 			ids = append(ids, inst.Block)
 		}
@@ -329,6 +332,14 @@ func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
 			out = append(out, t)
 		}
 	}
+	if wantsText(r) {
+		for i := range out {
+			if _, err := s.convertToText(r.Context(), &out[i]); err != nil {
+				s.serverError(w, "convert templates to text", err)
+				return
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"templates": out})
 }
 
@@ -346,10 +357,84 @@ func (s *Server) handleGetTemplate(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "count template usage", err)
 		return
 	}
+	problems := []templates.Problem{}
+	if wantsText(r) {
+		if problems, err = s.convertToText(r.Context(), &t); err != nil {
+			s.serverError(w, "convert template to text", err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		db.Template
 		Usage db.CatalogUsage `json:"usage"`
-	}{t, usage})
+		// Problems are blocks that couldn't be placed when converting to text.
+		Problems []templates.Problem `json:"problems,omitempty"`
+	}{t, usage, problems})
+}
+
+// wantsText: ?as=text asks for files as text with frames, as the template
+// editor works on them, also for versions stored as a list of blocks. Stored
+// versions aren't changed, so what a published one generates stays the same.
+func wantsText(r *http.Request) bool { return r.URL.Query().Get("as") == "text" }
+
+func (s *Server) convertToText(ctx context.Context, t *db.Template) ([]templates.Problem, error) {
+	var comp templates.Composition
+	if err := decodeStrict(t.Composition, &comp); err != nil {
+		return nil, fmt.Errorf("stored composition of %s: %w", t.Slug, err)
+	}
+	blocks, _, err := s.blocksOf(ctx, comp, nil)
+	if err != nil {
+		return nil, err
+	}
+	converted, problems := templates.ToText(comp, blocks)
+	t.Composition, err = json.Marshal(converted)
+	return problems, err
+}
+
+// handleAddBlock adds a block's text to a file being edited, at the place the
+// block names, and returns the file. Nothing is saved.
+func (s *Server) handleAddBlock(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		File  templates.FileSpec `json:"file"`
+		Block string             `json:"block"`
+		Bind  map[string]string  `json:"bind"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request: "+err.Error())
+		return
+	}
+	if problems := templates.CheckFile(req.File); len(problems) > 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the file is not valid", "problems": problems})
+		return
+	}
+	row, err := s.store.GetTemplateBlock(r.Context(), req.Block)
+	if err != nil {
+		s.writeCatalogError(w, "block", err)
+		return
+	}
+	b, err := engineBlock(row)
+	if err != nil {
+		s.serverError(w, "decode block", err)
+		return
+	}
+	file, added, err := templates.AddBlock(req.File, b, templates.Instance{Block: b.ID, Bind: req.Bind})
+	var refused *templates.PlaceError
+	if errors.As(err, &refused) {
+		resp := map[string]any{"error": refused.Error()}
+		if len(refused.Params) > 0 {
+			resp["error"], resp["parameters"] = "some settings are not valid", refused.Params
+		}
+		writeJSON(w, http.StatusUnprocessableEntity, resp)
+		return
+	}
+	if err != nil {
+		s.serverError(w, "add block", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"file": file, "added": added})
 }
 
 func (s *Server) handleCreateTemplate(w http.ResponseWriter, r *http.Request) {
@@ -518,6 +603,15 @@ func (s *Server) render(ctx context.Context, comp templates.Composition, schema 
 // renderWith renders a composition; inline blocks (unsaved edits) take
 // precedence over stored blocks with the same ID.
 func (s *Server) renderWith(ctx context.Context, comp templates.Composition, schema templates.Schema, values map[string]any, inline map[string]templates.Block) (templates.Result, map[string]db.TemplateBlock, error) {
+	blocks, rows, err := s.blocksOf(ctx, comp, inline)
+	if err != nil {
+		return templates.Result{}, nil, err
+	}
+	return templates.Render(comp, blocks, schema, values), rows, nil
+}
+
+// blocksOf loads the blocks a composition refers to.
+func (s *Server) blocksOf(ctx context.Context, comp templates.Composition, inline map[string]templates.Block) (map[string]templates.Block, map[string]db.TemplateBlock, error) {
 	var ids []string
 	for _, f := range comp.Files {
 		for _, inst := range f.Blocks {
@@ -528,20 +622,20 @@ func (s *Server) renderWith(ctx context.Context, comp templates.Composition, sch
 	}
 	rows, err := s.store.GetTemplateBlocks(ctx, ids)
 	if err != nil {
-		return templates.Result{}, nil, err
+		return nil, nil, err
 	}
 	blocks := map[string]templates.Block{}
 	for id, row := range rows {
 		b, err := engineBlock(row)
 		if err != nil {
-			return templates.Result{}, nil, err
+			return nil, nil, err
 		}
 		blocks[id] = b
 	}
 	for id, b := range inline {
 		blocks[id] = b
 	}
-	return templates.Render(comp, blocks, schema, values), rows, nil
+	return blocks, rows, nil
 }
 
 // handlePreview renders a template (by ID, for anyone who can see it) or an
