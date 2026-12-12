@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  An operator portal for a multi-environment cloud and Kubernetes platform: containers, policy scans,<br>
+  An operator portal that brings mixed infrastructure into one control tower: containers, policy scans,<br>
   pipelines, configs and secrets, and templates in one place, with roles and an audit log.
 </p>
 
@@ -52,7 +52,6 @@ What works today, and what's sample data or still planned:
 | **VSCode bridge** ([`tools/vscode-bridge/`](tools/vscode-bridge)) | ✅ Working | Lets the portal open repository files and run CLI commands in VSCode, each command after you confirm it |
 | **Public demo** ([`kintsugi-demo`](portal/cmd/kintsugi-demo), [design](docs/design/delivery-data-and-public-demo.md)) | ✅ Live | The portal as a static site at [kintsugi-demo.concatn8.com](https://kintsugi-demo.concatn8.com): synthetic data and public scans of infra-nexus, answered in the browser from recorded API responses, with a role switcher |
 | **Clusters** | 🟡 Sample data | The Clusters page and the Overview's infrastructure panel show sample data, with a *Sample data* badge, until the cluster integration exists |
-| **Cloud foundation** (Terraform), **cluster state** (Flux), **FinOps** | ⏳ Planned | See the [roadmap](docs/roadmap.md) |
 
 ## Contents
 
@@ -66,9 +65,9 @@ What works today, and what's sample data or still planned:
 
 ### What it's for
 
-Kintsugi is the platform I've been building over the years: a modular, GitOps-driven way to run cloud infrastructure that gives `Development` fast self-service while keeping `Staging` and `Production` isolated, observable and cost-controlled. It isn't one-size-fits-all; it's meant to adapt. Some of the inspiration is DORA's [flexible infrastructure](https://dora.dev/capabilities/flexible-infrastructure/) capability.
+Kintsugi is a control tower for mixed infrastructure: it brings separate stacks together, gets meaningful data out of them, and takes you straight to the in-depth tooling when something needs doing. It isn't one-size-fits-all; it's meant to adapt. Some of the inspiration is DORA's [flexible infrastructure](https://dora.dev/capabilities/flexible-infrastructure/) capability.
 
-Today the working part is the **operator portal**: the place an operator checks what's running, whether it follows the policy rules, how the pipelines are doing and where configuration and secrets come from, without handing anyone the keys. The Terraform and GitOps layers it will manage are on the [roadmap](docs/roadmap.md).
+It's the place an operator checks what's running, whether it follows the policy rules, how the pipelines are doing and where configuration and secrets come from, without handing anyone the keys. It doesn't provision infrastructure itself: for reference Terraform modules, cloud environments and GitOps clusters, see [infra-nexus](https://github.com/ccn8-caleb/infra-nexus). What's next is on the [roadmap](docs/roadmap.md).
 
 The name comes from the Japanese art of repairing broken pottery with lacquer and gold: the mended piece is as strong as the original, and more beautiful for its history. The project's motto: *"We learn from our former failures. Through perseverance, we rebuild boldly, beautifully and with firmness."*
 
@@ -152,7 +151,7 @@ kintsugi/
 - [Platform requirements](docs/platform-requirements.md): what the portal needs from a secret store and monitoring.
 - [Where a setting belongs](docs/config-placement.md): code, configuration or the secret store.
 - [Decisions](docs/decisions/) and [designs](docs/design/): why it works the way it does.
-- [Roadmap](docs/roadmap.md): the target platform, its architecture and planned layout.
+- [Roadmap](docs/roadmap.md): what's being built, what's next, and what isn't in scope.
 
 ### Versions and releases
 

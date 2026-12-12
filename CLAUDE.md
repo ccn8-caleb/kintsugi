@@ -1,11 +1,11 @@
 # Kintsugi — notes for agents
 
-A multi-environment cloud and Kubernetes platform. Today that's the operator portal
+An operator portal for mixed infrastructure: the portal itself
 (Go API + Astro UI in `portal/`), the `kintsugi-audit` policy CLI and the VSCode bridge. It
 reads the secret store and monitoring you already run
 ([docs/platform-requirements.md](docs/platform-requirements.md)); `examples/platform-services`
-is a starter Compose stack that meets those requirements, checked in CI against them. The Terraform and GitOps
-layers are planned. What works and what's sample data: [README.md, "At a glance"](README.md#at-a-glance).
+is a starter Compose stack that meets those requirements, checked in CI against them. Reference
+infrastructure (Terraform, GitOps) belongs in `ccn8-caleb/infra-nexus`, not here. What works and what's sample data: [README.md, "At a glance"](README.md#at-a-glance).
 
 Follow the AI build rules in the private repository `ccn8-caleb/org-philosophy`
 (`ai-build-rules.md`); its `docs/project-conventions.md` holds the branch and CI

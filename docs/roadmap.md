@@ -1,123 +1,21 @@
-# Roadmap: the target platform
+# Roadmap
 
-This is where Kintsugi is headed. Most of it is **not built yet**: what works today is in the [README's status table](../README.md#at-a-glance).
+What's being built in Kintsugi, and what comes after. What works today is in the [README's status table](../README.md#at-a-glance).
 
-## 1. Platform Overview & Business Alignment
+## Now
 
-Modern engineering teams face a tension between developer speed and cloud spend. Kintsugi solves this by separating foundational cloud provisioning from declarative application delivery, tailored to distinct business requirements across environments:
+- **Repositories, pull requests and CI runs from GitHub**, read-only, with build-helpers' reports imported from Actions artifacts ([decision 006](decisions/006-kintsugi-reads-repositories-pull-requests-and-ci-runs-from-github.md)).
 
-* **Addressing Distinct Use Cases:** `Development` prioritizes fast iteration and low-cost shared resources, while `Staging` and `Production` enforce strict network segmentation, dedicated data tiers, and automated rollback guardrails.
-* **Cost Reduction & FinOps Integration:** Right-sized node pools, off-hours compute scaling in non-production environments, and automated PR cost estimation (`Infracost`) keep infrastructure spend predictable and attributable by team/service.
-* **Zero-Touch Release Management:** Declarative GitOps workflows eliminate manual cluster access and configuration drift across all environments.
+## Next
 
----
+- **Templates write into your repository**, through the VSCode bridge ([design](design/template-builder.md)).
+- **Several secret stores at once**, with rotation started through the store and approved by a second person ([decision 004](decisions/004-kintsugi-reads-several-secret-stores-and-rotates-only-through-the-store.md)).
 
-## 2. System Architecture
+## Later
 
-Kintsugi is organized into four distinct operational layers separating static cloud infrastructure from dynamic Kubernetes workloads:
+- **The Clusters page on live data** instead of samples.
+- **Cost estimates on pull requests.**
 
-```mermaid
-flowchart TB
-    subgraph L1["1. Cloud Foundation (Terraform)"]
-        ACC["Account & IAM Segmentation"]
-        NET["Base Cloud Networking (VPC / Subnets)"]
-        K8S["Managed Kubernetes Service"]
-        DB["Managed Database Tier"]
-        ACC --> NET --> K8S
-        NET --> DB
-    end
+## Not in scope
 
-    subgraph L2["2. Stack-Wide Config & Secrets"]
-        CFG["Configuration Storage (SSM / ConfigMaps)"]
-        SEC["Secrets Storage (Cloud Secret Manager + KMS)"]
-    end
-
-    subgraph L3["3. Kubernetes & Release Management (GitOps)"]
-        GIT["GitOps Controller (Pull-Based Reconciliation)"]
-        GW["Kubernetes Networking (Gateway & Services)"]
-        ENV_DEV["Development Environment"]
-        ENV_PROD["Staging & Production Environments"]
-        GIT --> GW
-        GIT --> ENV_DEV
-        GIT --> ENV_PROD
-    end
-
-    subgraph L4["4. Observability & FinOps"]
-        OBS["Stack-Wide Logging + Monitoring"]
-        FIN["FinOps Cost Allocation & Scaling Policies"]
-    end
-
-    L1 --> L2
-    L2 --> L3
-    L3 --> L4
-    L1 -.-> L4
-
-```
-
-## 3. Planned repository layout
-
-<details>
-<summary>Full target layout (most directories don't exist yet)</summary>
-
-```
-kintsugi/
-├── .github/
-│   ├── CODEOWNERS                      # Maps directories to Platform vs. App team ownership
-│   └── workflows/
-│       ├── ci-terraform.yml            # terraform fmt, validate, plan + Infracost PR comments
-│       ├── ci-gitops.yml               # kubeconform + flux diff manifest validation on PRs
-│       └── ci-portal.yml               # Astro typecheck, build, and preview deployment
-│
-├── docs/                               # Single source of truth for Markdown docs (GitHub + Astro)
-│   ├── adr/                            # Architecture Decision Records (001–004)
-│   ├── runbooks/                       # Day-2 incident response & rollback procedures
-│   ├── finops-and-sizing.md            # Cost models, off-hours schedules, and scaling tiers
-│   └── onboarding-an-app.md            # Developer "Golden Path" guide
-│
-├── infra/                              # Layer 1: Cloud Foundation (Terraform / OpenTofu)
-│   ├── README.md                       # Explains state management, module inputs, and outputs
-│   ├── modules/                        # Reusable platform building blocks
-│   │   ├── account-iam/                # Cloud account baselines, OIDC roles, least-privilege IAM
-│   │   ├── networking/                 # VPC, public/private subnets, NAT, routing
-│   │   ├── kubernetes/                 # Managed K8s control plane + node pools (Spot/On-Demand)
-│   │   ├── database/                   # Managed DB instances + automated backup policies
-│   │   ├── secrets-bridge/             # Cloud Secret Manager / SSM parameters + KMS keys
-│   │   └── flux-bootstrap/             # Bootstraps Flux controllers via the Flux Terraform Provider
-│   └── environments/                   # Isolated state roots per environment
-│       ├── dev/
-│       ├── staging/
-│       └── prod/
-│
-├── gitops/                             # Layer 2: Declarative Cluster State (Flux CD)
-│   ├── README.md                       # Explains Kustomize base/overlay structure & sync order
-│   ├── clusters/                       # Entrypoints per cluster (GitRepository & Kustomization CRDs)
-│   │   ├── dev/
-│   │   ├── staging/
-│   │   └── prod/
-│   ├── infrastructure/                 # Platform controllers & cluster-wide add-ons
-│   │   ├── bases/                      # Gateway API, External Secrets Operator, Prometheus/Grafana
-│   │   └── overlays/                   # Environment-specific sizing, ingress, and alert routing
-│   │       ├── dev/
-│   │       ├── staging/
-│   │       └── prod/
-│   └── apps/                           # Application runtimes
-│       ├── bases/                      # Base Deployments, Services, HTTPRoutes, ExternalSecrets
-│       └── overlays/                   # Environment image tags, replica counts, and FinOps schedules
-│           ├── dev/
-│           ├── staging/
-│           └── prod/
-│
-├── portal/                             # Layer 3: Astro Starlight IDP (Docs + Dashboards + PR Controls)
-│   ├── README.md                       # Local dev setup & PUBLIC_DEMO_MODE instructions
-│   ├── astro.config.mjs                # Starlight + SSR adapter configuration
-│   └── src/
-│       ├── content/docs/               # Symlinked or synced directly from root /docs
-│       ├── components/                 # Interactive islands (ClusterHealth, FinOpsCard, EnvControls)
-│       └── pages/api/                  # SSR endpoints (Prometheus proxy, GitHub PR triggers)
-│
-├── .pre-commit-config.yaml             # Local hooks: tflint, kubeconform, SOPS encryption check
-├── Taskfile.yml                        # Single command entrypoint (`task --list`) for the whole repo
-└── README.md                           # 60-second executive overview, Mermaid diagram, and quickstart
-```
-
-</details>
+Kintsugi reads and operates on infrastructure; it doesn't provide it. Reference infrastructure (Terraform modules, cloud environments, and the Kubernetes layer that Flux keeps in sync) is in [infra-nexus](https://github.com/ccn8-caleb/infra-nexus). What the portal needs from the platform it runs on is in [platform requirements](platform-requirements.md).
